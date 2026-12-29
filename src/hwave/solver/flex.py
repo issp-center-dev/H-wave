@@ -20,7 +20,7 @@ import os
 import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from .base import (ParamDict, check_scf_status_path, npz_path,
+from .base import (ParamDict, check_output_names, check_scf_status_path, npz_path,
                    scf_status_file_name, write_scf_status)
 
 try:
@@ -7319,12 +7319,24 @@ class FLEX(RPA):
                 key in flex_bond._NPZ_ARTIFACTS)
         return artifacts
 
+    # the pairing files are not listed: they are written under str(value)
+    _output_name_keys = ("energy", "chi0q", "chiq", "chiq_s", "chiq_c",
+                         "sigma", "green", "longitudinal_bond")
+
     def check_output_paths(self, info_outputfile, print_check=None):
-        """Raise ValueError when ``[file.output] scf_status`` is not a string
-        or names the same file as another output of the run. FLEX writes no
+        """Raise ValueError when an output file name
+        (``_output_name_keys``) or ``[file.output] scf_status`` is not a
+        string, or when the status file is the same file as another output
+        of the run. FLEX writes no
         ``print_check`` file: the argument is accepted and ignored. Also
         reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
         value that is not a boolean is refused here, before any work."""
+        # the bond archive name is used only when the archive is written
+        bond_archive = (getattr(self, "longitudinal_bond_output_full", False)
+                        and self.max_iter > 0)
+        check_output_names(info_outputfile,
+                           [key for key in self._output_name_keys
+                            if key != "longitudinal_bond" or bond_archive])
         check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
         self.chi_full = _chi_full_flag(info_outputfile)
 

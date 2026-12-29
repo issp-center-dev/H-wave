@@ -5,6 +5,7 @@ for Hartree-Fock calculations, including parameter handling and validation.
 
 """
 import math
+import numbers
 import os
 import sys
 from collections.abc import ItemsView, ValuesView
@@ -243,6 +244,14 @@ class solver_base():
         # Sz mode
         if "2Sz" in self.param_mod and self.param_mod["2Sz"] == "free":
             self.param_mod["2Sz"] = None
+        # not a range: refused with relaxed checks, too
+        twosz = self.param_mod["2Sz"]
+        if twosz is not None:
+            if not self._is_integral(twosz):
+                logger.error("mode.param.2Sz must be an integer or \"free\": 2Sz={!r}"
+                             .format(twosz))
+                sys.exit(1)
+            self.param_mod["2Sz"] = int(twosz)
 
         # Ncond and filling
         if "Nelec" in self.param_mod:
@@ -347,14 +356,32 @@ class solver_base():
         logger = logging.getLogger("qlms").getChild(self.name)
 
         error_code = 0
-        if "2Sz" in param_mod and param_mod["2Sz"] is not None:
-            ncond_eo = param_mod["Ncond"] % 2
-            twosz_eo = param_mod["2Sz"] % 2
-            if ((ncond_eo == 0 and twosz_eo == 1) or
-                (ncond_eo == 1 and twosz_eo == 0)):
-                logger.error("mode.param.2Sz must be even(odd) when Ncond is even(odd).")
-                error_code += 1
+        # with filling the number of electrons is not known yet:
+        # _check_ncond_range compares the parities then
+        # (and refuses a fractional Ncond in either case)
+        if ("2Sz" in param_mod and param_mod["2Sz"] is not None
+                and "filling" not in param_mod
+                and self._is_integral(param_mod["Ncond"])
+                and self._parity_differs(param_mod["Ncond"], param_mod["2Sz"])):
+            logger.error("mode.param.2Sz must be even(odd) when Ncond is even(odd).")
+            error_code += 1
         return error_code
+
+    @staticmethod
+    def _is_integral(value):
+        """Whether ``value`` is a finite number without a fractional part
+        (``2.0`` is one)."""
+        return (isinstance(value, numbers.Real) and not isinstance(value, bool)
+                and math.isfinite(value) and value == int(value))
+
+    @staticmethod
+    def _parity_differs(ncond, twosz):
+        """Whether (ncond +- twosz)/2, the electrons of each spin, are not
+        integers: one of the two is even and the other odd, or ``ncond`` is
+        fractional (``Ncond_round_mode = "as-is"``). ``twosz`` is an
+        integer."""
+        # not (ncond - twosz) % 2: the difference can round the fraction away
+        return ncond % 2 != twosz % 2
 
     def _check_param_range(self, param_mod, range_list):
         """Check if parameters are within valid ranges.
@@ -386,6 +413,51 @@ class solver_base():
                     logger.warning("mode.param.{} must be smaller than {}.".format(key, vmax))
                     error_code += 1
         return error_code
+
+    def _check_ncond_range(self, ncond, nstate, twosz=None):
+        """Refuse an electron number that the ``nstate`` one-particle states
+        (both spins) cannot hold; with ``twosz`` (fixed 2Sz) the electrons of
+        each spin must fit into ``nstate/2`` states as well, and an ``ncond``
+        made from ``filling`` must have the parity of ``twosz``. An empty or
+        a completely filled system is accepted. With relaxed parameter checks
+        a warning is logged, otherwise the program exits. A fractional
+        ``ncond`` with a fixed 2Sz always exits: the electrons of each spin
+        would be truncated to integers.
+
+        Parameters
+        ----------
+        ncond : int or float
+            Number of electrons
+        nstate : int
+            Number of one-particle states
+        twosz : int, optional
+            Fixed value of 2Sz; None in the Sz-free mode
+        """
+        logger = logging.getLogger("qlms").getChild(self.name)
+
+        if twosz is not None and not self._is_integral(ncond):
+            logger.error("Ncond must be an integer when 2Sz is fixed: Ncond={}, 2Sz={}"
+                         .format(ncond, twosz))
+            sys.exit(1)
+        # written so that a NaN fails
+        if not (0 <= ncond <= nstate):
+            msg = ("Ncond must satisfy 0 <= Ncond <= Nstate ({}): Ncond={}"
+                   .format(nstate, ncond))
+        elif twosz is not None and not (abs(twosz) <= min(ncond, nstate - ncond)):
+            msg = ("2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond) ({}): "
+                   "2Sz={}, Ncond={}, Nstate={}"
+                   .format(min(ncond, nstate - ncond), twosz, ncond, nstate))
+        elif (twosz is not None and "filling" in self.param_mod
+              and self._parity_differs(ncond, twosz)):
+            msg = ("mode.param.2Sz must be even(odd) when Ncond is even(odd): "
+                   "2Sz={}, Ncond={} (from filling)".format(twosz, ncond))
+        else:
+            return
+        if self.relax_checks:
+            logger.warning(msg)
+        else:
+            logger.error(msg)
+            sys.exit(1)
 
     def _round_to_int(self, val, mode):
         """Round a value to integer according to specified mode.
@@ -493,6 +565,11 @@ class solver_base():
             self.scf_converged = True
         return self.scf_converged
 
+    # the [file.output] keys whose values save_results uses as file names
+    _output_name_keys = ()
+    # those that are joined to a generated prefix or suffix (strings only)
+    _output_affix_keys = ()
+
     def _output_artifacts(self, info_outputfile):
         """``[(label, path)]`` of the result files ``save_results`` writes
         for ``info_outputfile``, besides the status file; the UHF solvers
@@ -500,8 +577,9 @@ class solver_base():
         return []
 
     def check_output_paths(self, info_outputfile, print_check=None):
-        """Refuse an unusable ``[file.output] scf_status`` without writing
-        anything: a value that is not a string, or a status file that would
+        """Refuse an unusable ``[file.output]`` table without writing
+        anything: an output file name (``_output_name_keys``) or
+        ``scf_status`` that is not a string, or a status file that would
         be the same file as another result file of this run (as written:
         defaults, the ``.npz`` that ``numpy.savez`` appends, generated
         prefixes; names that differ only in case count as the same file) or
@@ -513,6 +591,8 @@ class solver_base():
 
         Called by ``qlms.run`` before the SCF starts and again at the start
         of ``save_results``, so direct callers of the solver are covered."""
+        check_output_names(info_outputfile, self._output_name_keys,
+                           self._output_affix_keys)
         if print_check is None:
             print_check = getattr(self, "info_log", {}).get("print_check")
         check_scf_status_path(info_outputfile,
@@ -562,6 +642,20 @@ class solver_base():
                            .format(iteration_max, rest))
             return False
         return True
+
+
+def check_output_names(info_outputfile, keys, affix_keys=()):
+    """Raise ValueError when a ``[file.output]`` value among ``keys`` is not
+    a file name (a string, or a path object of a Python caller; only a string
+    for the ``affix_keys``, which are joined to other strings). All such keys
+    are named in one message; absent keys are skipped."""
+    bad = ["{} = {!r}".format(key, info_outputfile[key]) for key in keys
+           if key in info_outputfile
+           and not isinstance(info_outputfile[key],
+                              str if key in affix_keys else (str, os.PathLike))]
+    if bad:
+        raise ValueError("[file.output] values must be file names (strings); "
+                         "got {}".format(", ".join(bad)))
 
 
 def check_scf_status_path(info_outputfile, artifacts, print_check=None):
