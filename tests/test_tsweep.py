@@ -132,6 +132,54 @@ def test_preflight_run_eliashberg_without_section():
     ts.preflight(base, {"run_eliashberg": False})
 
 
+def test_preflight_refuses_an_unknown_frequency():
+    base = _valid_base()
+    base["eliashberg"]["frequency"] = "Dynamic"
+    with pytest.raises(ValueError, match="frequency must be"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_preflight_refuses_ncond_for_the_static_solver():
+    """hwave_sc refuses Ncond in the static solver, after the FLEX step."""
+    base = _valid_base()
+    del base["mode"]["param"]["filling"]
+    base["mode"]["param"]["Ncond"] = 4
+    del base["eliashberg"]["frequency"]
+    with pytest.raises(ValueError, match="does not support Ncond"):
+        ts.preflight(base, {"run_eliashberg": True})
+    ts.preflight(base, {"run_eliashberg": False})
+    base["eliashberg"]["frequency"] = "dynamic"
+    ts.preflight(base, {"run_eliashberg": True})
+
+
+@pytest.mark.parametrize("key", ["fft_workers", "FFT_Workers"])
+def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
+    base = _valid_base()
+    for value in (1.5, True, "many", -10**6):
+        base["eliashberg"][key] = value
+        with pytest.raises(ValueError, match="fft_workers must be an integer"):
+            ts.preflight(base, {"run_eliashberg": True})
+        ts.preflight(base, {"run_eliashberg": False})
+    base["eliashberg"][key] = -1
+    ts.preflight(base, {"run_eliashberg": True})
+    # the static solver does not read the key
+    base["eliashberg"].update({key: 1.5, "frequency": "static"})
+    ts.preflight(base, {"run_eliashberg": True})
+
+
+@pytest.mark.parametrize("frequency", ["static", "dynamic"])
+def test_preflight_checks_num_eigenvalues(frequency):
+    base = _valid_base()
+    base["eliashberg"]["frequency"] = frequency
+    for value in ("many", None, 4.5, float("nan"), "4", 4.0, True):
+        base["eliashberg"]["Num_Eigenvalues"] = value
+        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
+            ts.preflight(base, {"run_eliashberg": True})
+        ts.preflight(base, {"run_eliashberg": False})
+    base["eliashberg"]["Num_Eigenvalues"] = 4
+    ts.preflight(base, {"run_eliashberg": True})
+
+
 def test_make_rung_dicts_first_rung_no_seeds():
     base = _valid_base()
     base["file"]["input"]["sigma_init"] = "stale.npz"      # must be stripped
