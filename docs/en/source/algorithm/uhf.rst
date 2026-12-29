@@ -39,7 +39,7 @@ In H-wave, the two-body interaction terms are defined as
    &=
    \sum_{ijkl\alpha\beta\gamma\delta} \sum_{\sigma_1 \sigma_2 \sigma_3 \sigma_4}
    I_{ijkl\alpha\beta\gamma\delta} (
-   c^\dagger_{i\alpha\sigma_1} c^\dagger_{k\gamma\sigma_3} c_{l\gamma\sigma_4} c_{j\beta\sigma_2}
+   c^\dagger_{i\alpha\sigma_1} c^\dagger_{k\gamma\sigma_3} c_{l\delta\sigma_4} c_{j\beta\sigma_2}
    + c^\dagger_{i\alpha\sigma_1} c_{l\delta\sigma_4} \delta_{j,k}\delta_{\beta,\gamma}\delta_{\sigma_2,\sigma_3} ) .
    \end{aligned}
 
