@@ -81,8 +81,11 @@ def load_eigenvalues(filename):
 
 def drop_repeated_leader(ev_list, match_list):
     """Row 0 of eigenvalue.dat is the reported leader, which the list that
-    follows usually contains again; keep one of the two for the spectrum."""
-    if any(np.isclose(ev, ev_list[0], rtol=1e-6) for ev in ev_list[1:]):
+    follows usually contains again; keep one of the two for the spectrum. A row
+    of the other parity sector is a different state and does not count."""
+    flags = [None] * len(ev_list) if match_list is None else match_list
+    if any(np.isclose(ev, ev_list[0], rtol=1e-6) and flag == flags[0]
+           for ev, flag in zip(ev_list[1:], flags[1:])):
         return ev_list[1:], (None if match_list is None else match_list[1:])
     return ev_list, match_list
 
@@ -90,9 +93,14 @@ def drop_repeated_leader(ev_list, match_list):
 def fix_phase(sigma):
     """Remove the global phase of the eigenvector, which is arbitrary, so that
     the real parts can be compared: sigma_00 is made real, and positive at the
-    last k point of the file where it exceeds half of its maximum."""
-    s00 = sigma[(0, 0)]
-    ref = s00[np.abs(s00) > 0.5 * np.max(np.abs(s00))][-1]
+    last k point of the file where it exceeds half of its maximum. The largest
+    component takes its place where sigma_00 vanishes."""
+    size = {key: np.max(np.abs(val)) for key, val in sigma.items()}
+    largest = max(size, key=size.get)
+    if size[largest] == 0:
+        return sigma
+    key = (0, 0) if size[(0, 0)] > 1e-8 * size[largest] else largest
+    ref = sigma[key][np.abs(sigma[key]) > 0.5 * size[key]][-1]
     return {key: val * np.abs(ref) / ref for key, val in sigma.items()}
 
 

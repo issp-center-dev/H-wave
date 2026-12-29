@@ -40,12 +40,19 @@ This section contains settings on log outputs.
 This section contains settings on calculation mode and basic parameters.
 We choose ``mode`` to be ``"RPA"``.
 The calculation parameters are specified in ``[mode.param]`` subsection.
-In this tutorial the chemical potential is fixed by ``mu = 0.0``.
-The number of electrons can be specified instead by ``filling`` or ``Ncond``,
-for which the chemical potential is determined in the calculation.
-With ``filling = 0.5``, however, :math:`\chi_0(\vec{q})` reaches 0.266 at :math:`\vec{q}=(\pi,\pi)`,
-which exceeds :math:`1/U=0.25`. The model is then beyond the instability of RPA,
-and the susceptibilities obtained are not physical.
+The number of electrons is specified by ``filling = 0.5`` (or by ``Ncond``),
+and the chemical potential is determined in the calculation.
+It can be fixed instead by ``mu``.
+
+.. note::
+
+   The log and the figures shown below were obtained with ``mu = 0.0``, not with ``filling = 0.5``.
+   To reproduce them, comment out the line ``filling = 0.5`` of ``input.toml``
+   and activate the line ``mu = 0.0``.
+   With ``filling = 0.5`` the chemical potential is -0.397, and
+   :math:`\chi_0(\vec{q})` reaches 0.266 at :math:`\vec{q}=(\pi,\pi)`, which exceeds :math:`1/U=0.25`.
+   The model is then beyond the instability of RPA. The calculation ends normally,
+   but the susceptibilities change sign as a function of :math:`\vec{q}` and are not physical.
 
 ``[file]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -147,7 +154,7 @@ as an argument.
 
     $ hwave input.toml
 
-The calculation starts with the logs as shown below:
+The calculation starts with the logs as shown below (with ``mu = 0.0``):
 
 .. literalinclude:: ../sample/runlog.dat
 
@@ -172,7 +179,7 @@ and the spin susceptibility :math:`\chi_s(\vec{q})`
 at Matsubara frequency :math:`{\rm i}\omega_m=0`
 for each :math:`\vec{q}`
 to the standard output.
-It also produces the figures of these quantities in PNG format shown as below:
+It also produces the figures of these quantities in PNG format shown as below (with ``mu = 0.0``):
 
 .. tabularcolumns:: CC
 

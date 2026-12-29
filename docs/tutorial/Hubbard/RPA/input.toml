@@ -6,12 +6,12 @@
 
 [mode.param]
   T = 0.5
-  mu = 0.0
+  # mu = 0.0
   CellShape = [32,32,1]
   SubShape = [1,1,1]
   Nmat = 1024
   # Ncond = 1024
-  # filling = 0.5
+  filling = 0.5
   matsubara_frequency = "all"
 
 [file]

@@ -41,7 +41,10 @@ def _input_files(toml):
     table = _load(toml)["file"]["input"]
     top = table.get("path_to_input", "")
     inter = table.get("interaction", {})
-    pairs = [(top, table), (inter.get("path_to_input", top), inter)]
+    # UHFr reads the interaction files from the top-level directory; the
+    # k-space reader from the one of the nested table, "" by default
+    uhfr = _load(toml)["mode"]["mode"] == "UHFr"
+    pairs = [(top, table), (top if uhfr else inter.get("path_to_input", ""), inter)]
     return [toml.parent / folder / name for folder, entries in pairs
             for key, name in entries.items()
             if isinstance(name, str) and not key.lower().startswith("path_to_")]
@@ -79,7 +82,16 @@ def _toml_blocks(page):
 class TestPublishedInputs(unittest.TestCase):
     def test_named_files_exist(self):
         tomls = _tomls()
-        self.assertIn(RPA / "input.toml", tomls)
+        flex = ["{}/input.toml".format(name)
+                for name in ("1orb", "2orb", "iron_2orb", "iron_2orb_general")]
+        pairing = ["input.toml", "input_triplet.toml"]
+        expected = [TUTORIAL / "Hubbard" / name for name in
+                    ["UHFr/input.toml", "UHFk/input.toml", "RPA/input.toml"]
+                    + ["FLEX/" + name for name in flex] + ["SC/" + name for name in pairing]]
+        expected += [ROOT / "sample/RPA/input.toml"]
+        expected += [source / "flex/sample" / name for source in MANUAL for name in flex]
+        expected += [source / "rpa/sample_sc" / name for source in MANUAL for name in pairing]
+        self.assertEqual(set(expected) - set(tomls), set())
         for toml in tomls:
             for path in _input_files(toml):
                 with self.subTest(toml=str(toml.relative_to(ROOT)), file=path.name):
@@ -95,8 +107,9 @@ class TestPublishedInputs(unittest.TestCase):
 
     def test_loaded_susceptibility_is_written_by_the_rpa_step(self):
         """hwave_sc input*.toml reads what ``hwave input.toml`` writes."""
-        loads = [toml for toml in _tomls()
-                 if _load(toml).get("eliashberg", {}).get("chi0q_mode") == "load"]
+        # "load" is also the default of hwave_sc
+        loads = [toml for toml in _tomls() if "eliashberg" in _load(toml)
+                 and _load(toml)["eliashberg"].get("chi0q_mode", "load") == "load"]
         self.assertTrue(loads)
         for toml in loads:
             first = _load(toml.parent / "input.toml")
@@ -112,10 +125,17 @@ class TestPublishedInputs(unittest.TestCase):
             examples = [tomli.loads(text)
                         for text in _toml_blocks(source / "rpa/tutorial/sc-index.rst")
                         if "[continuation]" in text and "[mode.param]" in text]
-            self.assertTrue(examples)
-            for config in examples:
-                if config["eliashberg"].get("frequency") == "dynamic":
-                    self.assertIn("green", config["file"]["output"])
+            dynamic = [config for config in examples
+                       if config["eliashberg"].get("frequency") == "dynamic"]
+            self.assertTrue(dynamic, source)
+            for config in dynamic:
+                self.assertTrue(config["file"]["output"].get("green"))
+
+    def test_uhfr_tutorial_lists_every_site_and_spin(self):
+        path = TUTORIAL / "Hubbard/UHFr/greenone.def"
+        rows = [tuple(int(v) for v in line.split())
+                for line in path.read_text().splitlines()[5:] if line.strip()]
+        self.assertEqual(sorted(rows), [(i, s, i, s) for i in range(8) for s in (0, 1)])
 
 
 class TestRPATutorial(unittest.TestCase):
@@ -128,6 +148,10 @@ class TestRPATutorial(unittest.TestCase):
         self.assertEqual(_rows(RPA / files["CoulombIntra"]),
                          {(0, 0, 0, 1, 1): float(stan["U"])})
         neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        # not the StdFace output for the same stan.in, as the page explains
+        hopping = {(x, y, 0, 1, 1): float(stan["t"]) for x, y in neighbours}
+        hopping.update({(s, s, 0, 1, 1): float(stan["t'"]) for s in (1, -1)})
+        self.assertEqual(_rows(RPA / files["Transfer"]), hopping)
         self.assertEqual(_rows(RPA / files["CoulombInter"]),
                          {(x, y, 0, 1, 1): float(stan["V"]) for x, y in neighbours})
 

@@ -3,7 +3,6 @@
 The indices 0 and 1 below label up and down spin of the same orbital.
 """
 
-import os, sys
 import numpy as np
 import itertools
 import matplotlib.pyplot as plt
