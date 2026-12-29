@@ -37,9 +37,12 @@ jobs:
 
     - name: Build
       run: |
+        # build both languages, then fail if either of them failed
+        status=0
         for lang in ja en; do
-          make -C docs/${lang} html
+          make -C docs/${lang} html || status=1
         done
+        exit ${status}
 
   deploy:
     runs-on: ubuntu-24.04
@@ -71,10 +74,12 @@ jobs:
 
     - name: Build
       run: |
+        # build both languages, then fail if either of them failed
+        status=0
         for lang in ja en; do
-          cd ${GITHUB_WORKSPACE}/main/docs/${lang}
-          make html
+          make -C ${GITHUB_WORKSPACE}/main/docs/${lang} html || status=1
         done
+        exit ${status}
 
     - name: Deploy Configuration
       run: |
