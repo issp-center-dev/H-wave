@@ -801,7 +801,7 @@ def solve_dynamic_so(input_dict):
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
     from hwave.solver.eliashberg.eigen import _auto_lr_shift, _resolve_spectral_shift
-    from hwave.solver.eliashberg.input_keys import read_max_iter
+    from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
     from hwave.solver import so_pairing, spin_orbital
 
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
@@ -834,7 +834,7 @@ def solve_dynamic_so(input_dict):
             "requires an even, positive [mode.param] Nmat; got {}".format(nmat))
     chi0q_mode = eli.get("chi0q_mode")
     solver_mode = eli.get("solver_mode", DEFAULT_SOLVER_MODE)
-    num_eigenvalues = int(eli.get("num_eigenvalues", 10))
+    num_eigenvalues = read_num_eigenvalues(eli)
     eigenvalue_method = eli.get("eigenvalue_method", "arnoldi")
     # an absent spectral_shift means "auto" for the power iteration and no
     # shift for the eigenvalue solver; "none" means no shift for both

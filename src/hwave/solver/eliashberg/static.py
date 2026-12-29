@@ -88,6 +88,7 @@ from hwave.solver.eliashberg.io import (
 from hwave.solver.eliashberg.input_keys import (
     canonicalize_eliashberg_keys,
     read_max_iter,
+    read_num_eigenvalues,
     check_interaction_keys,
     unused_key_messages,
 )
@@ -394,7 +395,7 @@ def _read_static_options(run):
     run.max_iter = read_max_iter(run.eli_param)
     run.alpha = run.eli_param.get("alpha", 0.5)
     run.tol = run.eli_param.get("convergence_tol", 1.0e-5)
-    run.num_eigenvalues = run.eli_param.get("num_eigenvalues", 10)
+    run.num_eigenvalues = read_num_eigenvalues(run.eli_param)
     run.eigenvalue_method = run.eli_param.get("eigenvalue_method", "arnoldi")
     run.pairing_type = run.eli_param.get("pairing_type", "singlet")
     # Default the initial gap to the channel's parity (even for singlet, odd
@@ -1800,6 +1801,7 @@ def calc_eliashberg(input_dict):
         # key as it is spelled
         input_dict = canonicalize_eliashberg_keys(input_dict)
     read_max_iter(input_dict.get("eliashberg"))
+    read_num_eigenvalues(input_dict.get("eliashberg"))
     unused = unused_key_messages(input_dict)
     if unused:
         logger.warning("Configuration keys to correct for hwave_sc:\n  %s",
