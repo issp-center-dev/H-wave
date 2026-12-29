@@ -236,6 +236,20 @@ jobs:
         provision_so_reference "$onsite" hwave-ref-so HWAVE_SO_REFERENCE_CHECKOUT HWAVE_REQUIRE_SO_REFERENCE
         provision_so_reference "$bond" hwave-ref-so-static HWAVE_SO_STATIC_BOND_CHECKOUT HWAVE_REQUIRE_SO_STATIC_BOND
 
+    - name: Require the reference revisions on a tag
+      # A pull request may run without them; a release must not skip the
+      # comparisons.
+      if: github.ref_type == 'tag'
+      env:
+        SO_NAMES: ${{ matrix.python-version == '3.12' && matrix.numpy == '' && 'HWAVE_SO_REFERENCE_CHECKOUT HWAVE_SO_STATIC_BOND_CHECKOUT' || '' }}
+      run: |
+        for name in HWAVE_DEVELOP_CHECKOUT HWAVE_DEVELOP_CHECKOUT_BOND $SO_NAMES; do
+          if [ -z "$(printenv "$name")" ]; then
+            echo "::error::$name is not set: a comparison with an earlier revision would be skipped"
+            exit 1
+          fi
+        done
+
     - name: Install optional dependencies (IR basis)
       run: poetry run pip install sparse-ir
 
@@ -548,6 +562,18 @@ jobs:
         fi
         echo "HWAVE_DEVELOP_CHECKOUT_BOND=${RUNNER_TEMP}/hwave-reference-bond" >> "$GITHUB_ENV"
         echo "HWAVE_REQUIRE_DEVELOP_COMPARISON_BOND=1" >> "$GITHUB_ENV"
+
+    - name: Require the reference revisions on a tag
+      # A pull request may run without them; a release must not skip the
+      # comparisons.
+      if: github.ref_type == 'tag'
+      run: |
+        for name in HWAVE_DEVELOP_CHECKOUT HWAVE_DEVELOP_CHECKOUT_BOND; do
+          if [ -z "$(printenv "$name")" ]; then
+            echo "::error::$name is not set: a comparison with an earlier revision would be skipped"
+            exit 1
+          fi
+        done
 
     - name: Install optional dependencies (IR basis)
       run: poetry run pip install sparse-ir

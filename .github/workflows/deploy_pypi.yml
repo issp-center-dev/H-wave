@@ -42,10 +42,11 @@ jobs:
 
     - name: Check that the tag matches the version
       if: github.event_name == 'push'
-      # through the environment: a tag name is not trusted shell text
+      # through the environment: a tag name is not trusted shell text.
+      # After "--": a tag may start with "-", and is not an option.
       env:
         TAG: ${{ github.ref_name }}
-      run: python .github/scripts/check_release_version.py "${TAG}"
+      run: python .github/scripts/check_release_version.py -- "${TAG}"
 
   tests:
     needs: version
@@ -55,6 +56,8 @@ jobs:
   package:
     needs: version
     runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
     - name: Checkout
       uses: actions/checkout@v5
@@ -68,6 +71,7 @@ jobs:
       run: |
         python -m pip install --upgrade pip build twine
         python -m build
+        python .github/scripts/check_release_version.py --dist dist
         python -m twine check --strict dist/*
 
     - name: Run the installed wheel
@@ -78,6 +82,7 @@ jobs:
         wheel/bin/python "${GITHUB_WORKSPACE}/.github/scripts/check_installed_package.py"
 
     - name: Keep the files
+      id: upload
       uses: actions/upload-artifact@v6
       with:
         name: dist
@@ -95,9 +100,10 @@ jobs:
         python-version: "3.11"
 
     - name: Get the checked files
+      # by the ID of the upload above, not by a name another job could reuse
       uses: actions/download-artifact@v7
       with:
-        name: dist
+        artifact-ids: ${{ needs.package.outputs.artifact-id }}
         path: dist/
 
     - name: Publish

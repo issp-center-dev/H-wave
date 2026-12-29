@@ -6,20 +6,32 @@ package, the module and both manuals, and the release tag;
 test workflow and the package check have succeeded.
 """
 import importlib.util
+import math
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / ".github" / "scripts" / "check_release_version.py"
+SCRIPTS = REPO / ".github" / "scripts"
 DEPLOY = REPO / ".github" / "workflows" / "deploy_pypi.yml"
 CI = REPO / ".github" / "workflows" / "ci-python39.yml"
 
-_spec = importlib.util.spec_from_file_location("check_release_version", SCRIPT)
-release = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(release)
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+release = _load("check_release_version")
+with mock.patch.dict(sys.modules, check_release_version=release):
+    package = _load("check_installed_package")
 
 
 class TestReleaseVersion(unittest.TestCase):
@@ -87,14 +99,67 @@ class TestReleaseVersion(unittest.TestCase):
         self.assertEqual(len(release.problems(self.root)), 1)
 
     def test_malformed_versions(self):
-        for version in ("2.0.0-rc1", "2.0.0.dev1", "02.0.0", "2"):
+        for version in ("2.0.0-rc1", "2.0.0.dev1", "02.0.0", "2",
+                        "2.0.\u0661"):
             with self.subTest(version=version):
                 self._write(version)
                 self.assertTrue(release.problems(self.root, f"v{version}"))
 
+    def test_version_of_another_table(self):
+        path = self.root / "pyproject.toml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text('[tool.other]\nversion = "9.9.9"\n\n' + text,
+                        encoding="utf-8")
+        self.assertEqual(release.problems(self.root), [])
+        path.write_text('[tool.other]\nversion = "9.9.9"\n', encoding="utf-8")
+        self.assertIn("pyproject.toml: no version found",
+                      release.problems(self.root))
+
+    def test_built_files(self):
+        dist = self.root / "dist"
+        dist.mkdir()
+        wheel = dist / "hwave-2.0.0-py3-none-any.whl"
+        wheel.touch()
+        self.assertTrue(release.dist_problems(dist, "2.0.0"))
+        (dist / "hwave-2.0.0.tar.gz").touch()
+        self.assertEqual(release.dist_problems(dist, "2.0.0"), [])
+        self.assertTrue(release.dist_problems(dist, "2.0.1"))
+        (dist / "hwave-1.0.1.tar.gz").touch()
+        self.assertTrue(release.dist_problems(dist, "2.0.0"))
+
     def test_missing_version(self):
         (self.root / "src/hwave/__init__.py").write_text("")
         self.assertTrue(release.problems(self.root))
+
+
+class TestInstalledPackageCheck(unittest.TestCase):
+    STATUS = "converged = true\niterations = 3\n"
+
+    def test_agreement(self):
+        self.assertEqual(package.case_problems(
+            {"energy_total": -1.0 + 1e-9}, {"energy_total": -1.0},
+            self.STATUS), [])
+
+    def test_wrong_results(self):
+        reference = {"energy_total": -1.0}
+        for value in (-1.1, math.nan, math.inf):
+            with self.subTest(value=value):
+                self.assertTrue(package.case_problems(
+                    {"energy_total": value}, reference, self.STATUS))
+        for value in (math.nan, math.inf):
+            with self.subTest(both=value):
+                self.assertTrue(package.case_problems(
+                    {"energy_total": value}, {"energy_total": value},
+                    self.STATUS))
+        self.assertTrue(package.case_problems({}, reference, self.STATUS))
+        self.assertTrue(package.case_problems(reference, {}, self.STATUS))
+
+    def test_no_convergence(self):
+        energies = {"energy_total": -1.0}
+        for status in ("converged = false\n", ""):
+            with self.subTest(status=status):
+                self.assertTrue(package.case_problems(
+                    energies, energies, status))
 
 
 class TestPublicationWorkflow(unittest.TestCase):
@@ -110,7 +175,7 @@ class TestPublicationWorkflow(unittest.TestCase):
         self.assertIn("needs: [version, tests, package]", self.jobs["deploy"])
         self.assertIn("if: github.event_name == 'push'", self.jobs["deploy"])
         self.assertNotIn("always()", self.jobs["deploy"])
-        self.assertIn('check_release_version.py "${TAG}"',
+        self.assertIn('check_release_version.py -- "${TAG}"',
                       self.jobs["version"])
 
     def test_only_the_last_job_can_publish(self):
@@ -118,6 +183,28 @@ class TestPublicationWorkflow(unittest.TestCase):
             with self.subTest(job=name):
                 for word in ("secrets.", "twine upload"):
                     self.assertEqual(word in body, name == "deploy")
+
+    def test_the_published_files_are_the_checked_ones(self):
+        self.assertIn("check_release_version.py --dist dist",
+                      self.jobs["package"])
+        self.assertIn("artifact-id: ${{ steps.upload.outputs.artifact-id }}",
+                      self.jobs["package"])
+        self.assertIn(
+            "artifact-ids: ${{ needs.package.outputs.artifact-id }}",
+            self.jobs["deploy"])
+
+    def test_a_tag_requires_the_reference_revisions(self):
+        _, *steps = CI.read_text(encoding="utf-8").split(
+            "    - name: Require the reference revisions on a tag\n")
+        self.assertEqual(len(steps), 2)
+        for step in steps:
+            step = step.partition("    - name: ")[0]
+            self.assertIn("if: github.ref_type == 'tag'\n", step)
+            self.assertIn("HWAVE_DEVELOP_CHECKOUT ", step)
+            self.assertIn("HWAVE_DEVELOP_CHECKOUT_BOND", step)
+            self.assertIn("exit 1", step)
+        self.assertIn("HWAVE_SO_REFERENCE_CHECKOUT "
+                      "HWAVE_SO_STATIC_BOND_CHECKOUT", steps[0])
 
     def test_test_workflow_can_be_called(self):
         self.assertIn("uses: ./.github/workflows/ci-python39.yml",

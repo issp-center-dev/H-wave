@@ -11,12 +11,13 @@ the other three succeed.
 | Job | Content |
 |---|---|
 | `version` | The version agrees in `pyproject.toml`, `hwave.__version__` and both manuals, and the tag is `v` + this version |
-| `tests` | The whole test workflow (`ci-python39.yml`) on the tagged commit |
-| `package` | Build of the wheel and the source archive, `twine check`, and a run of the installed wheel |
+| `tests` | The whole test workflow (`ci-python39.yml`) on the tagged commit. A comparison with an earlier revision that a pull request may skip is required here |
+| `package` | Build of the wheel and the source archive, the version of both, `twine check`, and a run of the installed wheel |
 | `deploy` | Upload of the files built in `package` |
 
-- A tag of any other form, such as `test` or `2.0.0`, publishes nothing: the
-  first job fails.
+- A tag of any other form, such as `test` or `2.0.0`, uploads nothing to PyPI:
+  the first job fails. The manuals are published for every tag (see below).
+- The version is `X.Y` or `X.Y.Z`, with an optional `aN`, `bN` or `rcN`.
 - A release candidate needs its own version, such as `2.0.0rc1`, in all four
   files, and the tag `v2.0.0rc1`. The tag `v2.0.0rc1` on version `2.0.0` is
   refused. `pip` installs a release candidate only with `--pre`.
@@ -52,12 +53,13 @@ Contents
 
 Checks on the candidate commit (link or command and result)
 - [ ] CI: `test` on every Python version, `test-full`, the NumPy 1.26 legs, `lint`
-- [ ] The log has no warning that a reference revision could not be fetched
+- [ ] The logs have no warning that a reference revision could not be fetched
+      (a pull request passes without it; a tag does not)
 - [ ] Number of passed, skipped and failed tests, with the reasons of the skips
 - [ ] `python -m build` and `python -m twine check --strict dist/*`
-- [ ] Wheel installed in a new environment:
-      `python .github/scripts/check_installed_package.py`, run from outside
-      the repository
+- [ ] Wheel installed in a new environment, and from a directory outside the
+      repository:
+      `<environment>/bin/python <repository>/.github/scripts/check_installed_package.py`
 - [ ] Tutorials run with that wheel (which ones, and at which size)
 - [ ] English and Japanese manuals build with warnings as errors:
       `python -m sphinx -W --keep-going -b html docs/en/source <dir>`, and `ja`
@@ -88,3 +90,18 @@ Decision
 4. Wait for the `deploy` job. Then install the published version in a new
    environment (`pip install hwave==X.Y.Z`) and run `hwave --help`.
 5. Create the GitHub release from the tag, with the release notes.
+
+## If the upload stops halfway
+
+PyPI accepts each file once. If `deploy` fails after one of the two files was
+uploaded, running it again is refused at that file. Do not delete the release
+and do not rebuild: a new build is not the one that was checked.
+
+1. Download the artifact `dist` of the same workflow run.
+2. Compare the SHA-256 of the file on PyPI ("Download files" on the project
+   page) with `shasum -a 256 dist/*`. If they differ, stop: yank the release
+   and publish a new version.
+3. Upload only the missing file: `python -m twine upload dist/<missing file>`.
+
+The artifact is kept for the retention period of the repository (90 days by
+default).
