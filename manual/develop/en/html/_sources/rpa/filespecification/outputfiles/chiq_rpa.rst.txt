@@ -405,7 +405,9 @@ layout recorded by ``block_layout``. In the ``"sidecar"`` layout the
 always stored in the index. ``green_file`` names the companion ``green.npz``
 relative to the index's directory, and the archive's ``fp_green`` equals
 that file's. There is no ``chi_s_w``, ``chi_c_w``, ``S_bond`` or
-``C_bond``, and the non-spin-orbital bond consumers refuse the archive.
+``C_bond``, and the non-spin-orbital bond consumers refuse the archive. The
+spin-orbital dynamic bond path of ``hwave_sc`` reads it with ``chi0q_mode =
+"flex"`` (:ref:`sc_so_bond_dynamic`).
 A run that computed on the device (``gpu = true``) also writes the
 ``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
 ``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb`` and

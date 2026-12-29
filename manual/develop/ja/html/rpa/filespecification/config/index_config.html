@@ -150,14 +150,13 @@ Hartree-Fock 項、ゆらぎ部分は反対称化したスピンフル頂点に�
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">スピン軌道模型（enable_spin_orbital）</span></a>を参照。オンサイトの動的ソルバー（<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span>
 <span class="pre">&quot;dynamic&quot;</span></code>）もこれを読みます（<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照）。
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算の出力は
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が拒否します。そのような計算をフィリング指定で実行して得た
-<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>は、スピン軌道モードの静的なボンド経路で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>に
-指定して使います（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はそのボンドアーカイブを後の版で
-読みます。この版では、ソルバー側の
-読み込み処理が Python 関数<code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive</span></code>で
-読み、スクリプトでは<code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>で中身を見ます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>を
-参照）。動的なボンド分解の経路は引き続き
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を拒否します。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のオンサイトのソルバーが拒否します。そのような計算をフィリング指定で実行して得た
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>は、スピン軌道モードのボンド経路で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>に
+指定して使います（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）。そのボンドアーカイブは、
+動的なボンド経路の<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>の入力です
+（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照）。Python のコードからは、ボンドアーカイブを
+関数<code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive</span></code>で読み、スクリプトでは<code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>で中身を見ます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>を
+参照）。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、スピン軌道 FLEX とオンサイトの Eliashberg ソルバーを
 <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます（<a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。</p></li>
 </ul>
 <p><strong>Eliashberg ソルバー。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はスピン軌道模型の静的な線形化
@@ -166,7 +165,9 @@ Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight"
 解きます。適用範囲、出力、拒否される組み合わせは<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">スピン軌道模型（enable_spin_orbital）</span></a>に
 まとめています。<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>では振動数に依存するギャップを
 求めます（一様格子、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>）。
-<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照してください。</p>
+<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照してください。オフサイトの相互作用には
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>が必要です。<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>と
+<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照してください。</p>
 </li>
 </ul>
 <ul id="rpa-calc-scheme-auto">
@@ -791,9 +792,11 @@ GPU 経路が使われます。
 スピン軌道ボンドアーカイブ（スキーマ 4）を書き出します。追加の感受率パス1回で
 求めた最終 Green 関数の<span class="math notranslate nohighlight">\(\chi_B\)</span>、ボンドバーテックス、それらの来歴を持ち、
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>を対となるファイルとします（<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>が必要）。
-<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>ではアーカイブは書き出されません。この版の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は
-このアーカイブを読みません（対となる<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>は<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>で
-読みます。<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）。ソルバー側の読み込み処理は
+<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>ではアーカイブは書き出されません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、動的な
+ボンド経路の<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>でこのアーカイブを読みます
+（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照）。静的なボンド経路が読むのは対となる
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>だけで、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>で指定します
+（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）。Python のコードからは
 <code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive</span></code>で読み、スクリプトでは
 <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>で中身を見ます。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>を参照してください。</p>
 </li>
@@ -1032,7 +1035,8 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 （<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>）と動的な経路（<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>）の両方が
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>のときに読みます。動的な経路のピークメモリの見積もりは
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>と比較されます
-（<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital-dynamic-memory"><span class="std std-ref">メモリと時間</span></a>を参照）。</p>
+（<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital-dynamic-memory"><span class="std std-ref">メモリと時間</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>では
+代わりに<code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>を使います。</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code></p>
 <p><strong>型 :</strong>
@@ -1088,6 +1092,11 @@ WARNING を出します。スピン軌道モードでは<code class="docutils li
 ボンド分解バーテックスによるペアリングの節</span></a>を参照してください。ボンド分解した
 対形成は<code class="docutils literal notranslate"><span class="pre">norb</span></code>を制限しません。多軌道の結果の検証方法は
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">適用範囲の記述</span></a>を参照してください（issue #239）。</p>
+<p>以上の動的経路の説明は、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使わない計算のものです。スピン軌道
+モードでは、アーカイブはスピン軌道 FLEX のスキーマ4のもの（<code class="docutils literal notranslate"><span class="pre">flex_bond_archive</span></code>）で、
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>も使えます。<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>は拒否します。<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>は
+指定できますが、<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>では、その結果のチャネルがアーカイブのものと一致している
+必要があります。<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>（デフォルト）では、このキーは静的なボンド
 分解経路を選択します（<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Eliashberg ソルバーのチュートリアル</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が Green 関数
 （裸の Green 関数、または<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>で指定したファイル）から
@@ -1116,9 +1125,10 @@ Green 関数は、記録された状態がこの計算と異なるため拒否�
 バブルとギャップ方程式の対の伝播関数の両方でバンドの Green 関数を置き換えます。
 <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（既定値<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）はバブルのテール補正の係数です。
 以前の補正なしのバブルを再現するには<code class="docutils literal notranslate"><span class="pre">0.0</span></code>にします。対の伝播関数の補正は
-<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>で別に設定します。スピン軌道モードでは、<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の
-<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>は<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>の有無によらず拒否されます。
-<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照してください。</p>
+<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>で別に設定します。スピン軌道モードの動的なボンド経路では、
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>は<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>で使えます。<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>では
+ボンドアーカイブと対になる Green 関数を使うため、<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>は拒否されます。
+<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>と<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span></code>の場合（静的・動的とも）、オフサイトの行は RPA の
 ring や FLEX の general と同じく密度（Hartree）部分だけを持ちます。その交換
 （Fock）の寄与は q だけのバーテックスに厳密な置き場所がないため含まれません
@@ -1133,7 +1143,7 @@ WARNING で示され、密度部分を持たないオフサイトの<code class=
 <p><strong>説明 :</strong>
 <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の動的経路が読み込むボンドアーカイブの
 ファイル名です。相対パスは<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_flex_output</span></code>
-と結合されます。絶対パスはそのまま使われます
+（なければ<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">path_to_output</span></code>）と結合されます。絶対パスはそのまま使われます
 （これに対し<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>は<code class="docutils literal notranslate"><span class="pre">path_to_flex_output</span></code>とは結合されず、
 そのまま使われます。相対パスは作業ディレクトリ基準です）。
 <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>の相互作用ファイルは、アーカイブを書き出した
@@ -1141,7 +1151,13 @@ FLEX 計算のものでなければなりません。それらがアーカイブ
 ボンドバーテックスをアーカイブのものと照合し、異なる場合は拒否します
 （オフサイトの Exchange/PairHop の裸の対形成項はファイルから、揺らぎは
 アーカイブから読むためです）。FLEX 計算の<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_max_shells</span></code>を
-ここで指定する必要はありません。シェル数はアーカイブのチャネルから決まります。</p>
+ここで指定する必要はありません。シェル数はアーカイブのチャネルから決まります。
+スピン軌道モードでは、このキーは<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>で読むスピン軌道
+ボンドアーカイブ（スキーマ 4）を指定し、対となる<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>も一緒に読みます。
+バンド、状態、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、相互作用、ボンドチャネルがすべてこの計算と一致して
+いなければならないため、FLEX 計算でシェル数を制限した場合は、同じ値を
+<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>に指定してください。<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照して
+ください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ir_fit_tol</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">0.5</span></code>。両方の経路)</p>

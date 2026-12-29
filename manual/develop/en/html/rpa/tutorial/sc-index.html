@@ -697,7 +697,7 @@ spurious).</p>
 <p>The following figures show the gap function <span class="math notranslate nohighlight">\(\Sigma_{\alpha\beta}(\mathbf{k})\)</span>
 in momentum space obtained from the self-consistent iteration.</p>
 <p><strong>Singlet channel</strong> (<span class="math notranslate nohighlight">\(\lambda \approx 0.96\)</span>):</p>
-<figure class="align-center" id="id14">
+<figure class="align-center" id="id18">
 <a class="reference internal image-reference" href="../../_images/gap_singlet.png"><img alt="../../_images/gap_singlet.png" src="../../_images/gap_singlet.png" style="width: 90%;" />
 </a>
 <figcaption>
@@ -705,11 +705,11 @@ in momentum space obtained from the self-consistent iteration.</p>
 <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{00}(\mathbf{k})\)</span>.
 Right: inter-orbital component <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>.
 The inter-orbital component is about 5 times larger than the intra-orbital one,
-indicating that inter-orbital pairing is dominant.</span><a class="headerlink" href="#id14" title="Link to this image">¶</a></p>
+indicating that inter-orbital pairing is dominant.</span><a class="headerlink" href="#id18" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>Triplet channel</strong> (<span class="math notranslate nohighlight">\(\lambda \approx 0.97\)</span>):</p>
-<figure class="align-center" id="id15">
+<figure class="align-center" id="id19">
 <a class="reference internal image-reference" href="../../_images/gap_triplet.png"><img alt="../../_images/gap_triplet.png" src="../../_images/gap_triplet.png" style="width: 90%;" />
 </a>
 <figcaption>
@@ -718,7 +718,7 @@ indicating that inter-orbital pairing is dominant.</span><a class="headerlink" h
 Right: inter-orbital component <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>.
 The gap is <strong>odd</strong> under <span class="math notranslate nohighlight">\(\mathbf{k} \to -\mathbf{k}\)</span> (with the orbital
 transpose), as required for spin-triplet pairing; the inter-orbital component
-is again the larger one.</span><a class="headerlink" href="#id15" title="Link to this image">¶</a></p>
+is again the larger one.</span><a class="headerlink" href="#id19" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </section>
@@ -726,7 +726,7 @@ is again the larger one.</span><a class="headerlink" href="#id15" title="Link to
 <h3>Eigenvalue spectrum<a class="headerlink" href="#eigenvalue-spectrum" title="Link to this heading">¶</a></h3>
 <p>The eigenvalue spectrum of the linearized Eliashberg equation is shown below
 for both singlet and triplet channels.</p>
-<figure class="align-center" id="id16">
+<figure class="align-center" id="id20">
 <a class="reference internal image-reference" href="../../_images/eigenvalue_spectrum.png"><img alt="../../_images/eigenvalue_spectrum.png" src="../../_images/eigenvalue_spectrum.png" style="width: 70%;" />
 </a>
 <figcaption>
@@ -737,7 +737,7 @@ parity: even for singlet, odd for triplet); open markers are <strong>spurious</s
 opposite-parity modes. All physical eigenvalues lie below 1. The two open
 markers above 1 are even-parity solutions of the
 <em>triplet</em> kernel, which the Pauli principle forbids for spin-triplet pairing
-(see the parity note below).</span><a class="headerlink" href="#id16" title="Link to this image">¶</a></p>
+(see the parity note below).</span><a class="headerlink" href="#id20" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p>The Arnoldi eigenvalue analysis finds multiple eigenvalues.
@@ -1876,8 +1876,10 @@ in case count as equal). <code class="docutils literal notranslate"><span class=
 and does not use the FLEX solution. The bond
 channels (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code> and
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span></code>) are refused with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>:
-run a FLEX-only sweep, then <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> on each rung with
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). A FLEX-only
+run a FLEX-only sweep, then <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> on each rung, with
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>) or, when the sweep
+wrote the bond archives, with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code> (<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). A FLEX-only
 spin-orbital sweep recorded by an earlier version cannot be continued with
 <code class="docutils literal notranslate"><span class="pre">--resume</span></code>; start it again.</p>
 </div>
@@ -2821,9 +2823,9 @@ static bond path, the dynamic bond path and the in-process
 (the first four by name) where <code class="docutils literal notranslate"><span class="pre">J_Exchange</span> <span class="pre">!=</span> <span class="pre">J_Hund</span> <span class="pre">-</span> <span class="pre">2</span> <span class="pre">J_Ising</span></code> (each row taken with its
 partner); the run is not refused and no number changes. The
 spin-orbital route (<a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a>) treats such couplings
-exactly, for on-site interactions and, with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-and <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>, for off-site rows as well
-(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>). These
+exactly, for on-site interactions and, with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>,
+for off-site rows as well (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>,
+<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). These
 statements are pinned against an independent spin-orbital construction
 in <code class="docutils literal notranslate"><span class="pre">tests/test_sc_bond_pairing_oracle.py</span></code>.</p>
 </div>
@@ -2981,11 +2983,10 @@ different orbitals, whatever <code class="docutils literal notranslate"><span cl
 <td><p>accepted through their direct (Hartree-like) part only; an INFO line
 names the types (see <a class="reference internal" href="../../algorithm/rpa.html#rpa-so-offsite"><span class="std std-ref">off-site rows in spin-orbital RPA</span></a>)</p></td>
 <td><p>refused</p></td>
-<td><p>static with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>: accepted; direct part and
-exchange crossing, exactly, each on its bond
-(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>). Static without bond channels: refused;
-the message names <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>. Dynamic: refused; the
-message asks to remove the off-site rows</p></td>
+<td><p>with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>: accepted, static and dynamic; direct
+part and exchange crossing, exactly, each on its bond
+(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). Without bond
+channels: refused; the message names <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>imaginary part on <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>, <code class="docutils literal notranslate"><span class="pre">Ising</span></code>, <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>
 or <code class="docutils literal notranslate"><span class="pre">PairLift</span></code></p></td>
@@ -3002,12 +3003,12 @@ or <code class="docutils literal notranslate"><span class="pre">PairLift</span><
 </table>
 <p>Spin-orbital FLEX accepts the bond-resolved channels
 (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, <a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>);
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads its <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> through <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> on
-the static bond path (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>); it does not read the bond
-archive (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>) or the susceptibilities of that run.
-Spin-orbital
+the dynamic bond path of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads its bond archive
+(<code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>) with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>), and both bond paths read its <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>
+through <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). Spin-orbital
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> accepts <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>
-(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) and refuses it with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>.</p>
+(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) and <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> (<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>).</p>
 </section>
 <section id="spin-structure">
 <h2><span class="section-number">5.2.15. </span>Spin structure<a class="headerlink" href="#spin-structure" title="Link to this heading">¶</a></h2>
@@ -3045,9 +3046,8 @@ or even spin-free model can be written in this representation) –
 (<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>), with a full spin-matrix gap function and the
 spinful (charge, longitudinal and transverse spin) susceptibility; see
 <a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a> and <a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a> for the scope.
-The static bond path (<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>) supports it
-(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>); the dynamic bond path rejects the
-configuration up front. <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs the static and the on-site
+The bond paths (<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>) support it as well
+(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs the static and the on-site
 dynamic solver with <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code> (see <a class="reference internal" href="#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p></li>
 </ul>
 <p>Supporting a spin-polarized model in the singlet/triplet channels would
@@ -3081,13 +3081,13 @@ Exchange).</p></li>
 <li><p>Spin-orbital archives written before this version (fingerprint
 version 1 or none) must be regenerated (which command writes which
 file: see <a class="reference internal" href="#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a>).</p></li>
-<li><p>Off-site rows (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) are accepted by the static
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>); earlier versions refused <code class="docutils literal notranslate"><span class="pre">bond_channels</span>
+<li><p>Off-site rows (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) are accepted by
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, static
+(<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) and dynamic
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>); earlier versions refused <code class="docutils literal notranslate"><span class="pre">bond_channels</span>
 <span class="pre">=</span> <span class="pre">true</span></code> and every off-site row in spin-orbital mode. Without bond
 channels an off-site row is still refused, and the message now
-names <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>. The dynamic solver refuses both as
-before.</p></li>
+names <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p></li>
 </ol>
 <p>To reproduce an earlier result, remove the affected rows or imaginary
 parts, or run the non-spin-orbital solver.</p>
@@ -3107,8 +3107,8 @@ exchange crossing included, whatever <code class="docutils literal notranslate">
 (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) need the bond-resolved channels below and are
 refused otherwise (see <em>Refused combinations</em>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span></code> (the default) for the on-site path described in
-this section, or, with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-for the bond-resolved path of <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, which also takes
+this section, or <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> for the bond-resolved paths of
+<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a> and <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>, which also take
 the off-site rows;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> (the spinful <span class="math notranslate nohighlight">\(\chi_0\)</span> is computed
 internally), <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the general four-index chi0q written by a
@@ -3446,15 +3446,15 @@ digest of the scheme and the matrix;
 does not compare <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> with anything in its own input:
 after changing the key, rerun FLEX before <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p>
 <p>The gap archive of a bond-resolved run (<code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span>
-<span class="pre">&quot;sc_so_bond_static&quot;</span></code>, <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) records <code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span>
+<span class="pre">&quot;sc_so_bond_static&quot;</span></code>, <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, or
+<code class="docutils literal notranslate"><span class="pre">&quot;sc_so_bond_dynamic&quot;</span></code>, <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>) records <code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span>
 <span class="pre">&quot;so_bond&quot;</span></code> and, as <code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code>, the digest of its resolved
 bond channels, and adds the members <code class="docutils literal notranslate"><span class="pre">delta_r</span></code>, <code class="docutils literal notranslate"><span class="pre">reverse</span></code>,
 <code class="docutils literal notranslate"><span class="pre">slot_convention</span></code> and <code class="docutils literal notranslate"><span class="pre">max_shells</span></code> (<code class="docutils literal notranslate"><span class="pre">-1</span></code> without a
 <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code> cutoff) and <code class="docutils literal notranslate"><span class="pre">block_layout</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code> or
 <code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code>).</p>
 <p>In <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>, and with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> on the
-bond path, the spin-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
-checks each archive it reads against its own input, before any large array
+bond paths, the spin-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> checks each archive it reads against its own input, before any large array
 is read. The <code class="docutils literal notranslate"><span class="pre">prov_*</span></code> copies only word the difference in a message: no
 digest is recomputed from them. The stored digests are compared with the
 digests of <strong>this run’s own</strong> Transfer, Extern and interaction input.</p>
@@ -3565,7 +3565,8 @@ are read.</p></li>
 <td><p><code class="docutils literal notranslate"><span class="pre">sigma_static</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">sc_so_static</span></code>, <code class="docutils literal notranslate"><span class="pre">sc_so_dynamic</span></code>, <code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sc_so_static</span></code>, <code class="docutils literal notranslate"><span class="pre">sc_so_dynamic</span></code>, <code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sc_so_bond_dynamic</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">gap</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>spin-orbital bond archive</p></td>
@@ -3581,16 +3582,17 @@ name must be a file name without a directory part, in the archive’s
 directory, carrying the archive’s <code class="docutils literal notranslate"><span class="pre">archive_nonce</span></code>, and whose size must equal both the recorded
 <code class="docutils literal notranslate"><span class="pre">&lt;block&gt;_nbytes</span></code> and the header plus the data; a block stored both in
 the index and as a sidecar is refused.</p>
-<p>The stage <code class="docutils literal notranslate"><span class="pre">sc_so_bond_dynamic</span></code> is recognised but not read yet; it is
-refused with its own message (see the table below). The bond archive
-of <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> is read by <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> only, with its
-companion green file; <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not read it. The <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>
-of <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> is also the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> input of the static bond
-path of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>); the on-site consumers of
+<p>The bond archive of <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> is read by
+<code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> only, with its companion green file; the
+dynamic bond path of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads it that way with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code> (<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). The <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of
+<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> is also the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> input of the bond paths of
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>); the on-site consumers of
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> refuse every output of <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> (see the table
 below).</p>
 <p><em>Layout members.</em> An archive of a bond-resolved stage
-(<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>, and every archive of <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code>: chi0q,
+(<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>, <code class="docutils literal notranslate"><span class="pre">sc_so_bond_dynamic</span></code>, and every archive of
+<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code>: chi0q,
 chiq, green, sigma and the bond archive) must record <code class="docutils literal notranslate"><span class="pre">block_layout</span></code>,
 a string that is <code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code>; an archive of an
 on-site stage carries no <code class="docutils literal notranslate"><span class="pre">block_layout</span></code>. The member-name prefix
@@ -3622,17 +3624,20 @@ counts and the first differing record, e.g. <code class="docutils literal notran
 capability the run consumes. The on-site spin-orbital paths (the
 <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> inputs above) consume <code class="docutils literal notranslate"><span class="pre">&quot;so_onsite&quot;</span></code>
 artifacts; an archive that resolves bond channels (<code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code>) is
-refused. The bond-resolved path (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) writes a
-<code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code> gap archive and reads no susceptibility archive
-(<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is refused); with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> it reads
+refused. The bond-resolved paths write a <code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code> gap archive.
+The static one (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) reads no susceptibility
+archive (<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is refused); the dynamic one
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>) reads the spin-orbital bond archive
+(<code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code>) with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>. With <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> both
+read
 the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of a spin-orbital FLEX run with bond channels
-(<code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code>), and refuses the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of the on-site
+(<code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code>), and refuse the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of the on-site
 spin-orbital FLEX (<code class="docutils literal notranslate"><span class="pre">&quot;so_onsite&quot;</span></code>) with a remedy
 (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). The declared and resolved bond topologies
 are compared only by a bond-resolved consumer: the Python function
 <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> of the spin-orbital bond archive
 (<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>) and the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> reader of the
-bond path. Both consume <code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code> and require <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> to be
+bond paths. Both consume <code class="docutils literal notranslate"><span class="pre">&quot;so_bond&quot;</span></code> and require <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> to be
 identical. A declared row counts even with a zero coupling.</p></li>
 <li><p><em>State.</em> <span class="math notranslate nohighlight">\(\beta\)</span> (relative <span class="math notranslate nohighlight">\(10^{-12}\)</span>); the μ-search mode
 (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> always searches μ, so a fixed-μ archive is refused);
@@ -3686,14 +3691,13 @@ accepted with a WARNING when the run had no Extern field; it is now always
 refused.</p>
 <p><strong>What the gap archive records.</strong> <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> (<code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span>
 <span class="pre">&quot;sc_so_static&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;sc_so_bond_static&quot;</span></code> for a bond-resolved run) and
-<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;sc_so_dynamic&quot;</span></code>) carry the
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;sc_so_dynamic&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;sc_so_bond_dynamic&quot;</span></code>) carry the
 same version-2 members, describing what <em>this</em> run’s kernel used; nothing
 is copied from the producer except the state of a Green function read
 with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> (below):</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>, and every bond-resolved run without
-<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>: the run’s own
-Green function, built from its
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>, and every bond-resolved run on the
+band’s Green function: the run’s own Green function, built from its
 band and its own μ; <code class="docutils literal notranslate"><span class="pre">state_density</span></code> is the Fermi count of the band at that
 μ per cell, <code class="docutils literal notranslate"><span class="pre">state_mu_tol</span> <span class="pre">=</span> <span class="pre">|state_density</span> <span class="pre">-</span> <span class="pre">state_target|</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> is the digest of the borrowed Green function as
@@ -3701,7 +3705,8 @@ consumed, <code class="docutils literal notranslate"><span class="pre">state_mu<
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>; chiq records the μ of the last map), and <code class="docutils literal notranslate"><span class="pre">state_density</span></code>
 its closure density, computed with the routine FLEX uses (the static
 self-energy from <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>, on this run’s band);</p></li>
-<li><p>a bond-resolved run with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> is the digest of
+<li><p>a bond-resolved run with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>, or with the spin-orbital bond
+archive (its companion <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>): <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> is the digest of
 the Green function as consumed (after the <span class="math notranslate nohighlight">\(S_z\)</span> projection, when
 one was applied), <code class="docutils literal notranslate"><span class="pre">fp_green_source</span></code> the file’s <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>, written
 only when the Green function was projected, and the <code class="docutils literal notranslate"><span class="pre">state_*</span></code>
@@ -3786,8 +3791,8 @@ interaction files of this input.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;file&gt;</span> <span class="pre">was</span> <span class="pre">produced</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;</span> <span class="pre">(so_bond),</span> <span class="pre">but</span> <span class="pre">this</span> <span class="pre">run</span> <span class="pre">needs</span> <span class="pre">a</span>
 <span class="pre">so_onsite</span> <span class="pre">artifact</span></code></p></td>
 <td><p>The archive resolves bond channels, which this run does not use.
-The gap archive of a bond-resolved run (<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>) is
-refused by the stage check before this step. With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+The gap archive of a bond-resolved run (<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sc_so_bond_dynamic</span></code>) is refused by the stage check before this step. With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;flex&quot;</span></code> the on-site FLEX loader refuses the outputs of
 <code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> first, and <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> refuses a
 <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code> written by the spin-orbital FLEX with bond channels
@@ -3835,24 +3840,7 @@ of one FLEX run: a modified or mixed-up file. Use the archives of one
 FLEX run, or rerun it.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_green</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">producer_stage</span> <span class="pre">'sc_so_bond_dynamic',</span> <span class="pre">which</span>
-<span class="pre">this</span> <span class="pre">version</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span> <span class="pre">yet</span> <span class="pre">(the</span> <span class="pre">dynamic</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">path</span>
-<span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span> <span class="pre">version).</span></code></p></td>
-<td><p>No run of this version writes this stage (the dynamic bond path
-refuses <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> up front), so the file comes from a
-later version or was modified. Every spin-orbital archive reader
-refuses it in the structure check, before the band and state checks.
-Give the reader the archives of
-a run of this version: for <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, the chi0q, chiq, green and
-sigma of a spin-orbital RPA (<code class="docutils literal notranslate"><span class="pre">rpa_so</span></code>) or on-site FLEX
-(<code class="docutils literal notranslate"><span class="pre">flex_so_onsite</span></code>) run; for <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>, the bond
-archive of the spin-orbital FLEX with bond channels
-(<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code>).</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_chiq</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_green</span></code>,
-<code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>); <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>);
-the path given to <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(hwave_sc,</span> <span class="pre">issue</span> <span class="pre">#83):</span> <span class="pre">'&lt;file&gt;'</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(hwave_sc,</span> <span class="pre">issue</span> <span class="pre">#83):</span> <span class="pre">'&lt;file&gt;'</span>
 <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span> <span class="pre">channels</span> <span class="pre">([mode.param]</span>
 <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true):</span> <span class="pre">the</span> <span class="pre">chi0q,</span> <span class="pre">chiq</span> <span class="pre">and</span> <span class="pre">green</span> <span class="pre">of</span> <span class="pre">that</span>
 <span class="pre">run</span> <span class="pre">describe</span> <span class="pre">the</span> <span class="pre">bond-resolved</span> <span class="pre">run,</span> <span class="pre">which</span> <span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span>
@@ -3866,7 +3854,7 @@ for the on-site solver.</p></td>
 <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_flex_output</span></code>, <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_chiq</span></code>,
 <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_green</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code> of this run</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;load&quot;:</span> <span class="pre">'&lt;file&gt;'</span> <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span>
 <span class="pre">channels</span> <span class="pre">([mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true);</span> <span class="pre">its</span> <span class="pre">chi0q</span>
 <span class="pre">describes</span> <span class="pre">the</span> <span class="pre">bond-resolved</span> <span class="pre">run</span> <span class="pre">and</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">loaded</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">on-site</span>
@@ -3893,18 +3881,20 @@ use the bond-resolved path with <code class="docutils literal notranslate"><span
 <span class="pre">longitudinal_bond_channels</span></code> of the FLEX run; <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
 <span class="pre">bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_green</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
 <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span> <span class="pre">channels);</span> <span class="pre">the</span> <span class="pre">non-spin-orbital</span> <span class="pre">bond</span>
-<span class="pre">consumers</span> <span class="pre">cannot</span> <span class="pre">read</span> <span class="pre">it,</span> <span class="pre">and</span> <span class="pre">hwave_sc</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span> <span class="pre">it</span> <span class="pre">in</span> <span class="pre">this</span>
-<span class="pre">version</span> <span class="pre">(read</span> <span class="pre">it</span> <span class="pre">with</span>
-<span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive).</span></code></p></td>
+<span class="pre">consumers</span> <span class="pre">cannot</span> <span class="pre">read</span> <span class="pre">it.</span> <span class="pre">Set</span> <span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">in</span> <span class="pre">the</span>
+<span class="pre">input</span> <span class="pre">of</span> <span class="pre">hwave_sc</span> <span class="pre">to</span> <span class="pre">read</span> <span class="pre">it.</span></code></p></td>
 <td><p>A schema-4 archive given to the non-spin-orbital bond pairing
 (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span>
-<span class="pre">&quot;dynamic&quot;</span></code>). There is no conversion; rerun the non-spin-orbital FLEX
-for the schema-3 archive.</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_bond_archive</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code></p></td>
+<span class="pre">&quot;dynamic&quot;</span></code>). Run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> in spin-orbital mode
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). There is no conversion to the schema-3
+archive of the non-spin-orbital mode; that one needs a
+non-spin-orbital FLEX run.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span></code>; <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_bond_archive</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
 <span class="pre">&lt;schema&gt;,</span> <span class="pre">spin_orbital</span> <span class="pre">&lt;so&gt;);</span> <span class="pre">write</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">FLEX,</span> <span class="pre">[mode]</span>
 <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true,</span> <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span>
 <span class="pre">true</span> <span class="pre">and</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true.</span></code></p></td>
@@ -3915,13 +3905,13 @@ member.</p></td>
 <span class="pre">longitudinal_bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code>,
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
 <span class="pre">regenerate</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive.</span></code></p></td>
 <td><p>The index given to <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> is empty, truncated or
 not an npz file (<code class="docutils literal notranslate"><span class="pre">&lt;error&gt;</span></code> names the exception). Rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
 <span class="pre">(keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span>
 <span class="pre">re-run</span> <span class="pre">FLEX)</span></code></p></td>
 <td><p>The archive was moved or copied without its green file, or the
@@ -3930,7 +3920,7 @@ file together, keeping the green file at the relative path
 <code class="docutils literal notranslate"><span class="pre">green_file</span></code> records (<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>), or rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
 <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
 <td><p>The green file is empty, truncated, or not an npz file (<code class="docutils literal notranslate"><span class="pre">&lt;error&gt;</span></code>
@@ -3938,14 +3928,14 @@ is <code class="docutils literal notranslate"><span class="pre">a</span> <span c
 of the same run, or rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
 <span class="pre">reader</span> <span class="pre">reads</span> <span class="pre">sidecars</span> <span class="pre">only</span> <span class="pre">as</span> <span class="pre">regular</span> <span class="pre">files</span> <span class="pre">next</span> <span class="pre">to</span> <span class="pre">the</span> <span class="pre">index</span> <span class="pre">(copy</span>
 <span class="pre">the</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">link,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX).</span></code></p></td>
 <td><p>A sidecar was replaced by a symbolic link (also one pointing into
 the same directory). Copy the file itself.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
 <span class="pre">archive</span> <span class="pre">directory</span> <span class="pre">'&lt;dir&gt;';</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">index,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">that</span> <span class="pre">directory</span> <span class="pre">(the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">may</span> <span class="pre">be</span> <span class="pre">below</span>
 <span class="pre">it),</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
@@ -3955,7 +3945,7 @@ place outside the archive’s directory. Copy the file to <code class="docutils 
 in (or, for the green file, below) that directory.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
 <span class="pre">function</span> <span class="pre">this</span> <span class="pre">run</span> <span class="pre">loaded</span> <span class="pre">has</span> <span class="pre">digest</span> <span class="pre">...,</span> <span class="pre">the</span> <span class="pre">archive</span> <span class="pre">records</span> <span class="pre">...;</span>
 <span class="pre">the</span> <span class="pre">Green</span> <span class="pre">function</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">susceptibility</span> <span class="pre">do</span> <span class="pre">not</span> <span class="pre">come</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">same</span>
 <span class="pre">run.</span> <span class="pre">...</span></code></p></td>
@@ -3973,7 +3963,7 @@ and re-running</em> in <a class="reference internal" href="../../flex/tutorial/t
 or remove the stale archive.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
 <span class="pre">the</span> <span class="pre">wrong</span> <span class="pre">size</span> <span class="pre">(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span>
 <span class="pre">missing</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">name</span> <span class="pre">of</span> <span class="pre">&lt;block&gt;</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">carry</span> <span class="pre">the</span>
 <span class="pre">archive_nonce</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">payload</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span> <span class="pre">an</span> <span class="pre">unreadable</span>
@@ -3985,34 +3975,34 @@ only. Rerun FLEX (a re-run into the same path removes the replaced
 archive’s sidecars).</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
 <td><p>An output of the spin-orbital FLEX with bond channels written before
 this version (it lacks <code class="docutils literal notranslate"><span class="pre">block_layout</span></code>). Regenerate it with this
 version.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code> of the FLEX run</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">...</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code> = <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
 <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>)</p></td>
 <td><p>The bond archive needs its companion green file; the <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>
 keys are case-sensitive.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
 <span class="pre">'&lt;green&gt;'</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">same</span> <span class="pre">directory</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">below</span> <span class="pre">it</span>
 <span class="pre">...</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">green_file</span></code> is stored as a relative path without <code class="docutils literal notranslate"><span class="pre">..</span></code>.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
 <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">member</span> <span class="pre">&lt;member&gt;</span> <span class="pre">(&lt;size&gt;,</span> <span class="pre">above</span> <span class="pre">the</span> <span class="pre">small-array</span> <span class="pre">bound</span>
 <span class="pre">&lt;bound&gt;</span> <span class="pre">=</span> <span class="pre">min(1</span> <span class="pre">GiB,</span> <span class="pre">cap</span> <span class="pre">/</span> <span class="pre">8));</span> <span class="pre">...</span></code></p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">chi_w</span></code> member is too large for the single file. Set
 <code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code> or remove the key.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_output_layout</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
 <span class="pre">archive_...</span> <span class="pre">...</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">adds</span> <span class="pre">the</span> <span class="pre">archive</span>
 <span class="pre">phases</span> <span class="pre">(archive_bubble,</span> <span class="pre">archive_dressing,</span> <span class="pre">archive_write);</span> <span class="pre">setting</span> <span class="pre">it</span>
 <span class="pre">to</span> <span class="pre">false</span> <span class="pre">removes</span> <span class="pre">them.</span> <span class="pre">...</span></code></p></td>
@@ -4022,7 +4012,7 @@ Raise the cap, reduce <code class="docutils literal notranslate"><span class="pr
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_memory_cap_gb</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
 <span class="pre">archive;</span> <span class="pre">set</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">to</span> <span class="pre">skip</span> <span class="pre">that</span>
 <span class="pre">pass.</span></code></p></td>
 <td><p>The dressing guard refused in the pass of the bond archive; no
@@ -4032,13 +4022,13 @@ standard outputs.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_cond_tol</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code> (load mode,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code> (load mode,
 Zeeman field without spin-mixing hopping)</p></td>
 <td><p>The spin-orbital RPA reduces a Zeeman-only model to the spin-diagonal
 form. Use <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
 <span class="pre">&lt;expected&gt;).</span> <span class="pre">Regenerate</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">&lt;producer&gt;.</span></code> (also <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">producer</span>
 <span class="pre">did</span> <span class="pre">not</span> <span class="pre">reach</span> <span class="pre">its</span> <span class="pre">filling</span></code>)</p></td>
 <td><p>A damaged, truncated or hand-edited archive, or a producer whose
@@ -4055,23 +4045,16 @@ before any calculation:</p>
 <ul>
 <li><p>a <code class="docutils literal notranslate"><span class="pre">frequency</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> (the refusals
 specific to <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> are listed in <a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a>);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>:
-<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(hwave_sc,</span> <span class="pre">issue</span> <span class="pre">#83):</span> <span class="pre">[eliashberg]</span>
-<span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">available</span> <span class="pre">yet</span>
-<span class="pre">(issue</span> <span class="pre">#469);</span> <span class="pre">use</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;,</span> <span class="pre">or</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">for</span>
-<span class="pre">on-site</span> <span class="pre">interactions.</span></code> With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> it selects the
-bond-resolved path (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>), which has refusals of its
-own (listed there);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> is not refused: it selects the bond-resolved
+paths (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>), which have
+refusals of their own (listed there);</p></li>
 <li><p>an off-site two-body row (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) without
 <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, including off-site rows inside a <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code>
-aggregate file. With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> the message names the row
-and the key that accepts it:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = &lt;R&gt;, orbitals &lt;orbitals&gt;) in &lt;file&gt; needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true (with frequency = "static"), or remove the off-site rows.
+aggregate file. The message names the row and the key that accepts it:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = &lt;R&gt;, orbitals &lt;orbitals&gt;) in &lt;file&gt; needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true, or remove the off-site rows.
 </pre></div>
 </div>
-<p>With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> it says that the spin-orbital pairing
-vertex supports on-site and in-cell (<span class="math notranslate nohighlight">\(\mathbf{R} = 0\)</span>) interactions
-only, and asks to remove the off-site rows. Every <span class="math notranslate nohighlight">\(\mathbf{R} = 0\)</span>
+<p>Every <span class="math notranslate nohighlight">\(\mathbf{R} = 0\)</span>
 row is accepted, also between
 orbitals that <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> would label as different sites
 (<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is ignored in spin-orbital mode);</p>
@@ -4479,8 +4462,8 @@ analysis. The WARNING names the <code class="docutils literal notranslate"><span
 <section id="id8">
 <h4>Scope<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h4>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> only; with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>
-<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> is refused (see <em>Refused combinations</em>);</p></li>
+<li><p>this section describes <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>; for <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> see
+<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>;</p></li>
 <li><p>the bond bubble is built from the bare Green function of the band, or
 from the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of a spin-orbital FLEX run with bond channels
 named by <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>); no chi0q and no FLEX
@@ -4507,12 +4490,10 @@ vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and the to
 file’s Green function replaces the band’s in both the bond bubble
 <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> and the pair propagator <span class="math notranslate nohighlight">\(G(k)G(-k)\)</span> of the gap
 equation (with <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>, whose <span class="math notranslate nohighlight">\(1/(i\omega_n)\)</span> asymptote a dressed
-Green function shares). <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> is a key of the static path: with
-<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> is refused in
-spin-orbital mode, with or without <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
-</pre></div>
-</div>
+Green function shares). The dynamic bond path takes <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> with
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>, under the same requirements; with <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> it uses
+the Green function recorded with the bond archive and refuses <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>).</p>
 <p><strong>The producing FLEX run.</strong> The file is accepted only at the identical
 state point of this run: the same <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (exactly), <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code>,
 band (Transfer, Extern, <code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>, <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>),
@@ -4640,7 +4621,8 @@ function read from the file, the pair propagator <span class="math notranslate n
 from the same Green function, and the pairing vertex is dressed with
 <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> at static RPA-ladder level. The kernel is therefore not the one of the FLEX
 run: its bond susceptibility (the bond archive <code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>)
-is not read by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>. Every run says so with one WARNING, in place
+is read only by the dynamic path with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>
+(<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). Every run says so with one WARNING, in place
 of the bare-band WARNING of <em>What is exact</em>:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_channels=true in spin-orbital mode is a STATIC RPA-ladder bond dressing on the Green function read from bond_green = '&lt;path&gt;' (its approximation level, e.g. FLEX-dressed, is that of the file). The bond chi-bar is built here from that Green function at RPA-ladder level; it is NOT the bond susceptibility of the run that wrote the file, so absolute lambda values are not comparable with FLEX/dynamic references.
 </pre></div>
@@ -4902,7 +4884,7 @@ value, false included</strong>: delete them rather than switching them off:</p>
 </li>
 <li><p><strong>Remove</strong> <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> (remove the key; it is not used
 here):</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true is not available: the spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true and frequency = "static" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With frequency = "dynamic", chi0q_mode = "flex" reads the bond susceptibility of that run.)
 </pre></div>
 </div>
 <p>The value check of every spin-orbital run still applies first: a value
@@ -5144,9 +5126,8 @@ bosonic frequency, not only at <span class="math notranslate nohighlight">\(\nu 
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>: the spinful bubble of the bare Green function is
 computed at every bosonic frequency, and
 <span class="math notranslate nohighlight">\(\chi = [1 + \chi_0\Gamma]^{-1}\chi_0\)</span>;</p></li>
-<li><p>on-site and in-cell interactions, no bond channels (<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-is refused; the bond-resolved path of <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a> is static
-only);</p></li>
+<li><p>on-site and in-cell interactions; with <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> off-site
+rows as well, on the path of <a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">filling</span></code>, in both modes (the archive checks compare the
 filling target);</p></li>
 <li><p>an even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>;</p></li>
@@ -5164,9 +5145,9 @@ antisymmetric dimension minus one) the seed is ignored.</p></li>
 <section id="id11">
 <h4>Refused combinations<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h4>
 <p>In addition to the static refusals above (<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>,
-<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, …), and to <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span>
-<span class="pre">true</span></code> and every off-site row, which the dynamic solver refuses in any case
-(see <em>Refused combinations</em> of the static solver), the
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, …), and to off-site
+rows without <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (see <em>Refused combinations</em> of the static
+solver), the
 following are refused before any file is read. Each error names the key:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> and a missing <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> (its default is
@@ -5473,6 +5454,216 @@ the uniform grid as <code class="docutils literal notranslate"><span class="pre"
 stored archives, and <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> the spectrum built from an independent
 bubble of the same Green function.</p></li>
 </ul>
+</section>
+</section>
+<section id="bond-resolved-frequency-dependent-pairing-bond-channels-with-frequency-dynamic">
+<span id="sc-so-bond-dynamic"></span><h3>Bond-resolved frequency-dependent pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>)<a class="headerlink" href="#bond-resolved-frequency-dependent-pairing-bond-channels-with-frequency-dynamic" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> solves
+the gap equation of <a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a> with the bond channels of
+<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, so off-site rows (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) are
+treated exactly on their bonds at every Matsubara frequency. The pairing
+vertex is, at every bosonic frequency,</p>
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
+<span class="eqno">(5.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+\;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B ,\]</div>
+<p>with the bond vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and its exchanged form
+<span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span> of the static path, and the kernel is</p>
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
+<span class="eqno">(5.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+\sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
+\sum_{\mathbf{k}' n' BC}
+V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
+e^{-i\mathbf{k}'\cdot\mathbf{R}_\alpha}\,F_{BC}(\mathbf{k}', i\omega_{n'}) ,\]</div>
+<p>where <span class="math notranslate nohighlight">\(F = G\,\Delta\,G^{T}\)</span> is the pair amplitude,
+<span class="math notranslate nohighlight">\(F_{BC}(k) = \sum_{B'C'} G_{BB'}(k)\,\Delta_{B'C'}(k)\,G_{CC'}(-k)\)</span>.
+The gap is solved in the antisymmetric space
+<span class="math notranslate nohighlight">\(\Delta_{AB}(\mathbf{k}, i\omega_n) = -\Delta_{BA}(-\mathbf{k},
+-i\omega_n)\)</span>, both frequency parities together, as on the on-site path.</p>
+<p><strong>Where</strong> <span class="math notranslate nohighlight">\(\chi_B\)</span> <strong>comes from.</strong> <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> must be set:</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>: the dressed bond susceptibility of a spin-orbital FLEX run with
+bond channels, read from its bond archive (<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>)
+together with the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> written beside it. This is the vertex of
+the converged FLEX solution. The FLEX run needs <code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span>
+<span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, and the filling mode (<code class="docutils literal notranslate"><span class="pre">filling</span></code> set, no
+<code class="docutils literal notranslate"><span class="pre">mu</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>: the RPA ladder <span class="math notranslate nohighlight">\(\chi_B = [1 + \bar\chi_B\Gamma_B]^{-1}
+\bar\chi_B\)</span> at every bosonic frequency, where <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> is the
+bond bubble of the band’s Green function, or of the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> named by
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code> (the same file, with the same requirements, as on the static
+path: <a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). It is not a conserving FLEX result, and one
+WARNING says so:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_channels=true with chi0q_mode = "calc" is an RPA-ladder bond dressing, at every bosonic frequency, on the Green function &lt;built from the Transfer (and Extern) input|read from bond_green = '&lt;path&gt;'&gt;. It is NOT a conserving FLEX result, so absolute lambda values are not comparable with those of chi0q_mode = "flex".
+</pre></div>
+</div>
+</li>
+</ul>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
+<span class="n">enable_spin_orbital</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+
+<span class="k">[file.input]</span>
+<span class="n">path_to_flex_output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"flex_output"</span>
+
+<span class="k">[eliashberg]</span>
+<span class="n">frequency</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"dynamic"</span>
+<span class="n">bond_channels</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="n">chi0q_mode</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="s2">"flex"</span><span class="w">        </span><span class="c1"># or "calc"</span>
+<span class="c1"># flex_bond_archive = "longitudinal_bond.npz"   # the default</span>
+<span class="n">solver_mode</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="s2">"eigenvalue"</span>
+</pre></div>
+</div>
+<p>Archive and Green function must be those of this run’s state point: the same
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code>, band, interaction rows and bond channels. Any
+difference is refused, naming the file and the quantity
+(<a class="reference internal" href="#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a>). An archive that records
+<code class="docutils literal notranslate"><span class="pre">scf_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, or a FLEX run that ended past the static RPA pole
+(<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>), is accepted with one WARNING each.</p>
+<section id="id14">
+<h4>Keys<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h4>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_bond_archive</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;longitudinal_bond.npz&quot;</span></code>): the archive of
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>. A relative name is joined to <code class="docutils literal notranslate"><span class="pre">[file.input]</span>
+<span class="pre">path_to_flex_output</span></code> (falling back to <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">path_to_output</span></code>); an
+absolute path is used as given.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_green</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> (both for <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>),
+<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>, <code class="docutils literal notranslate"><span class="pre">so_bond_layout</span></code> and <code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>: as on
+the static path. The layout (dense or <span class="math notranslate nohighlight">\(S_z\)</span>-packed) is chosen by the
+same rule and changes the cost only: in either layout one problem is solved
+for the full gap, not one per <span class="math notranslate nohighlight">\(S_z\)</span> sector.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>,
+<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> and <code class="docutils literal notranslate"><span class="pre">init_gap</span></code>: as in
+<a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a>.</p></li>
+</ul>
+<p>The pair propagator is the sum over the <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> fermionic frequencies
+without a tail correction: <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> belongs to the static path. Check the
+convergence in <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p>
+<p>Keys that this path does not use (<code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chi_s</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flex_chi_c</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_green</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>, <code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>, <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>; also
+<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_bond_archive</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>) are named in one WARNING, and
+<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> is ignored with a WARNING.</p>
+<p>Refused, besides the combinations refused on the static bond path and by the
+on-site dynamic solver:</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_green</span></code> with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> (the Green function is the one
+written with the archive):</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_green with chi0q_mode = "flex" is not available: the Green function is the one recorded with the bond susceptibility archive (flex_bond_archive). Remove bond_green, or set chi0q_mode = "calc" to build the bond susceptibility from the Green function of bond_green.
+</pre></div>
+</div>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>: the bond-resolved kernel runs on the uniform
+grid;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>: the path runs on the CPU only.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> does not run this path (<a class="reference internal" href="#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>): run FLEX and
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> temperature by temperature.</p>
+</section>
+<section id="id15">
+<h4>Outputs<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h4>
+<p><code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> have the format of
+<a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a>, including the weights and the selection of
+the leading eigenvalue. <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> records <code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span>
+<span class="pre">&quot;sc_so_bond_dynamic&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span> <span class="pre">&quot;so_bond&quot;</span></code>, the bond channels
+(<code class="docutils literal notranslate"><span class="pre">delta_r</span></code>, <code class="docutils literal notranslate"><span class="pre">reverse</span></code>, <code class="docutils literal notranslate"><span class="pre">slot_convention</span></code>, <code class="docutils literal notranslate"><span class="pre">max_shells</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">block_layout</span></code>. <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> adds these <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> lines:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_n_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_delta_r</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>, <code class="docutils literal notranslate"><span class="pre">so_bond_layout</span></code>, <code class="docutils literal notranslate"><span class="pre">so_bond_layout_reason</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bond_memory_cap</span></code> and <code class="docutils literal notranslate"><span class="pre">approximation</span></code> (<code class="docutils literal notranslate"><span class="pre">FLEX</span> <span class="pre">bond</span> <span class="pre">susceptibility</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">RPA-ladder</span> <span class="pre">bond</span> <span class="pre">dressing</span> <span class="pre">at</span> <span class="pre">every</span> <span class="pre">bosonic</span> <span class="pre">frequency</span></code>, followed by <code class="docutils literal notranslate"><span class="pre">on</span> <span class="pre">a</span>
+<span class="pre">borrowed</span> <span class="pre">Green</span> <span class="pre">function</span></code> with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">flex_bond_archive</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_bond_archive_green</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_source</span></code> and, with
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> and <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span></code>;</p></li>
+<li><p>with a Green function read from a file: <code class="docutils literal notranslate"><span class="pre">bond_green_scf_converged</span></code> when
+the file records it, and <code class="docutils literal notranslate"><span class="pre">bond_green_leak</span></code> when its <span class="math notranslate nohighlight">\(S_z\)</span> leakage
+was measured.</p></li>
+</ul>
+<p>With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> a run past the static RPA pole of the bond bubble
+logs one WARNING, and <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> carry the
+<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> keys (<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>). With <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> the archive holds no
+bubble to check; when the FLEX run recorded that it ended past the pole, the
+WARNING gives the recorded indicator, and the same two files carry it in the
+same keys.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> reads the gap (<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>) and the eigenvalues
+(<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>); <code class="docutils literal notranslate"><span class="pre">detect_kind</span></code> classifies
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> as <code class="docutils literal notranslate"><span class="pre">sc_gap_dynamic</span></code> with <code class="docutils literal notranslate"><span class="pre">meta[&quot;bond&quot;]</span> <span class="pre">=</span> <span class="pre">True</span></code>.</p>
+</section>
+<section id="id16">
+<h4>Memory<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h4>
+<p>The vertex is held at all <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> bosonic frequencies, so every large array
+grows as <span class="math notranslate nohighlight">\(N_\mathrm{mat} N_k\)</span>: with <code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">B</span> <span class="pre">(2N)^2</span></code> the vertex takes
+<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">N_k</span> <span class="pre">ND^2</span></code> bytes in the dense layout and about 3/8 of that packed,
+and the kernel a copy of the same size plus its work arrays. The run is
+admitted once, before any bond array is allocated, against
+<code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code> (see <a class="reference internal" href="#sc-so-bond-memory"><span class="std std-ref">Memory</span></a> for the default cap); a
+run over the cap is refused with the table of the estimate. With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span>
+<span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, an archive in the <code class="docutils literal notranslate"><span class="pre">&quot;npz&quot;</span></code> layout adds one copy of the largest
+susceptibility block to the susceptibility stage of the estimate, which a
+<code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code> archive does not. If the refusal shows that stage as the peak,
+set <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;sidecar&quot;</span></code> in the FLEX run (when the
+key is not set, FLEX itself chooses <code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code> for a large archive). Estimated peaks,
+for <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code> and <span class="math notranslate nohighlight">\(B = 5\)</span>
+channels (nearest neighbours of the square lattice):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span>, grid, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>vertex (dense)</p></th>
+<th class="head"><p>peak (dense)</p></th>
+<th class="head"><p>peak (packed)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1, <span class="math notranslate nohighlight">\(16 \times 16\)</span>, 128</p></td>
+<td><p>0.2 GiB</p></td>
+<td><p>0.8 GiB</p></td>
+<td><p>0.5 GiB</p></td>
+</tr>
+<tr class="row-odd"><td><p>1, <span class="math notranslate nohighlight">\(32 \times 32\)</span>, 256</p></td>
+<td><p>1.6 GiB</p></td>
+<td><p>6.3 GiB</p></td>
+<td><p>3.7 GiB</p></td>
+</tr>
+<tr class="row-even"><td><p>2, <span class="math notranslate nohighlight">\(16 \times 16\)</span>, 128</p></td>
+<td><p>3.1 GiB</p></td>
+<td><p>9.5 GiB</p></td>
+<td><p>4.4 GiB</p></td>
+</tr>
+<tr class="row-odd"><td><p>2, <span class="math notranslate nohighlight">\(32 \times 32\)</span>, 256</p></td>
+<td><p>25 GiB</p></td>
+<td><p>76 GiB</p></td>
+<td><p>35 GiB</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="id17">
+<h4>Validation<a class="headerlink" href="#id17" title="Link to this heading">¶</a></h4>
+<p>The operator is compared with the solvers it reduces to
+(<code class="docutils literal notranslate"><span class="pre">tests/test_so_bond_dynamic.py</span></code>):</p>
+<ul class="simple">
+<li><p><strong>SU(2) limit.</strong> On the output of a spin-rotation invariant FLEX run with
+off-site interactions the spectrum is every eigenvalue of the
+non-spin-orbital dynamic bond solver, each singlet eigenvalue once and
+each triplet eigenvalue three times.</p></li>
+<li><p><strong>On-site interactions</strong> (<span class="math notranslate nohighlight">\(B = 1\)</span>): the operator of the on-site
+dynamic solver, to round-off.</p></li>
+<li><p><strong>Frequency-independent vertex</strong>: the static bond kernel, to round-off.</p></li>
+<li><p><strong>Layouts</strong>: packed equals dense, to round-off.</p></li>
+<li><p><strong>Archive</strong>: the susceptibility read from a FLEX archive gives the same
+operator as the ladder of the bubble of its companion Green function, to
+<span class="math notranslate nohighlight">\(10^{-9}\)</span>.</p></li>
+</ul>
+<p>There is no exact-diagonalization test of this path by itself: the bond
+vertex is tested on the static path, and the frequency structure on the
+on-site dynamic path.</p>
 </section>
 </section>
 </section>

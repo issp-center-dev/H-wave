@@ -153,7 +153,7 @@ run on the IR basis is read like a uniform one.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code> reads the eigenvalue file and
 <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> the gap (<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> in spin-orbital
 runs with on-site interactions, or <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> in dynamic runs;
-the off-site (bond) spin-orbital gap is not read). Open the run with the
+the static off-site (bond) spin-orbital gap is not read). Open the run with the
 input file given to <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p></li>
 </ul>
 <p>For example, after <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code> in the
@@ -392,7 +392,8 @@ eigen block;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_gap</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_eigenvalue</span></code>: the
 in-process FLEX bond-pairing archive <code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;eta&gt;.npz</span></code>
 and eigenvalue file <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;eta&gt;.dat</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: the static spin-orbital bond gap of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: the static spin-orbital bond gap of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+(the dynamic one is read as <code class="docutils literal notranslate"><span class="pre">sc_gap_dynamic</span></code>).</p></li>
 </ul>
 <p>These files are listed by <code class="docutils literal notranslate"><span class="pre">inventory</span></code> and never mapped to a key by
 discovery. A run opened from its input file maps them by its

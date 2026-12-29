@@ -127,7 +127,7 @@ sigma_max_im_eigenvalue = -0.05508510078822832
 <h2>残差と収束の判定規則<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
 <p><strong>通常の計算</strong> (<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>も<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>も使わない場合): <code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">relative_frobenius:flex_sigma</span></code>。残差は</p>
 <div class="math notranslate nohighlight" id="equation-rpa-filespecification-outputfiles-scf-status-flex-0">
-<span class="eqno">(5.15)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
+<span class="eqno">(5.17)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
          {\lVert \Sigma_{\rm new} \rVert_F}\]</div>
 <p>で、自己エネルギーの配列全体について計算します (<span class="math notranslate nohighlight">\(\lVert \Sigma_{\rm new} \rVert_F &lt; 10^{-30}\)</span>のときは分母で割らず、差のノルムそのものを用います)。
 ステップの後に<span class="math notranslate nohighlight">\(R &lt; \mathrm{eps}\)</span>となれば収束です。1ステップで十分です。</p>

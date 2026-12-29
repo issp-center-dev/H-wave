@@ -737,6 +737,10 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
     :math:`\chi = [1 + s\bar\chi W]^{-1}\bar\chi`\ しか持たないため、指標は
     :math:`-s\,\chi W`\ の固有値\ :math:`\mu`\ （\ :math:`\mu = \lambda / (1 - \lambda)`\ ）から
     :math:`\lambda = \mu / (1 + \mu)`\ として復元します。
+  - スピン軌道の動的\ ``hwave_sc``\ のボンド計算: ``gap_dynamic.npz``\ と
+    ``eigenvalue.dat``\ の\ ``# key = value``\ 行。\ ``chi0q_mode = "calc"``\ では
+    この計算自身のバブルの指標、\ ``"flex"``\ では FLEX の計算が記録した指標です
+    （\ :ref:`sc_so_bond_dynamic`\ ）。
 
   サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
   サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
@@ -2482,8 +2486,9 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 .. important::
 
    ``hwave_sc``\ はこの経路の\ ``green.npz``\ を\ ``[eliashberg] bond_green``\ で読みます
-   （\ :ref:`sc_so_bond_green`\ ）。この版ではボンドアーカイブは読みません（後の版で読みます）。
-   ``chi0q_mode = "flex"``\ のスピン軌道\ ``hwave_sc``\ （静的・動的）は、
+   （\ :ref:`sc_so_bond_green`\ ）。ボンドアーカイブは、動的なボンド経路が
+   ``chi0q_mode = "flex"``\ で読みます（\ :ref:`sc_so_bond_dynamic`\ ）。
+   ``[eliashberg] bond_channels = true``\ を指定しない\ ``chi0q_mode = "flex"``\ のスピン軌道\ ``hwave_sc``\ （静的・動的）は、
    この経路の chi0q、chiq、green、sigma を、すべての\ :math:`B`\ で、ファイル名を
    示して拒否します::
 
@@ -2495,10 +2500,12 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 
       [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
 
-   オフサイトのある模型のペアリングには、
-   :ref:`sc_so_bond_static`\ の静的なボンド経路を使ってください。この経路はボンドの
-   バブルを裸のバンド（Transfer と Extern）から、または\ ``[eliashberg] bond_green``\ を
-   指定すればこの FLEX の\ ``green.npz``\ から作ります（\ :ref:`sc_so_bond_green`\ ）。
+   オフサイトのある模型のペアリングには、\ ``hwave_sc``\ のボンド経路を使ってください。
+   動的な経路（\ :ref:`sc_so_bond_dynamic`\ ）は、この FLEX のボンド感受率を、
+   すべてのボソン振動数について下記のボンドアーカイブから読みます。動的な経路と
+   静的な経路（\ :ref:`sc_so_bond_static`\ ）はどちらも、ボンドのバブルを裸のバンド
+   （Transfer と Extern）から、または\ ``[eliashberg] bond_green``\ を指定すれば
+   この FLEX の\ ``green.npz``\ から作ることもできます（\ :ref:`sc_so_bond_green`\ ）。
    この FLEX はフィリング指定（\ ``filling``\ を指定し、\ ``mu``\ は指定しない）で、
    ``[file.output] green``\ を指定し、\ ``hwave_sc``\ の計算と同じ\ ``T``\ 、
    ``filling``\ 、\ ``Nmat``\ で実行してください。
@@ -2521,9 +2528,11 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 ``longitudinal_bond_output_full = true``\ のとき、計算はスピン軌道ボンドアーカイブ
 （\ ``bond_archive_schema = 4``\ ）を書き出します。中身は\ **最終**\ の Green 関数の
 ボンド分解したドレスド感受率\ :math:`\chi_B`\ 、裸のボンドバーテックス\ :math:`\Gamma_B`\ 、
-およびその両方の来歴で、それを作った Green 関数の隣に置かれます。この版の\ ``hwave_sc``\ は
-このアーカイブを読みません（対となる\ ``green.npz``\ は\ ``[eliashberg] bond_green``\ で
-読みます。\ :ref:`sc_so_bond_green`\ ）。ソルバー側の読み込み処理は Python 関数\ ``load_so_bond_archive``\ で
+およびその両方の来歴で、それを作った Green 関数の隣に置かれます。\ ``hwave_sc``\ は、
+動的なボンド経路の\ ``chi0q_mode = "flex"``\ で、このアーカイブと対となる
+``green.npz``\ を読みます（\ :ref:`sc_so_bond_dynamic`\ ）。静的なボンド経路が読むのは
+対となる\ ``green.npz``\ だけで、\ ``[eliashberg] bond_green``\ で指定します
+（\ :ref:`sc_so_bond_green`\ ）。Python のコードからは関数\ ``load_so_bond_archive``\ で
 読み（下の「読み込み」）、スクリプトでは\ ``numpy.load``\ でメンバーを見ます（下の
 「手で中身を見る」）。
 
@@ -2719,11 +2728,11 @@ to skip that pass.``\ で終わります。\ ``longitudinal_bond_output_full = f
 あれば受け付けます（\ ``has_slot("chibar_w")``\ ）。ログには、この経路のすべての計算と同じく\ ``chibar_w archive:
 none``\ が出ます。
 
-**読み込み。** この版では、アーカイブは Python 関数
+**読み込み。** Python のコードからは、アーカイブを関数
 ``hwave.solver.so_bond_archive.load_so_bond_archive(path, *, run_band, run_state,
 run_interaction, run_bond)``\ で読みます。4つのキーワード引数は、読み込む側の計算の
 バンドの表、状態、コンパイルした相互作用、ボンドの入力（フィンガープリント検査の
-入力）です。これらはアーカイブを読むソルバー側（後の版の\ ``hwave_sc``\ ）が作るもので、
+入力）です。これらはアーカイブを読むソルバー側（\ ``hwave_sc``\ の動的なボンド経路）が作るもので、
 手で書くものではありません（スクリプトでメンバーを見るには下の「手で中身を見る」を参照）。この関数が返すオブジェクトは次を持ちます。
 
 - ``layout``\ （格納したスロットのレイアウト、\ ``"dense"``\ または\ ``"sz_packed"``\ ）、
@@ -3547,8 +3556,8 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
 
 ``hwave_sc``\ は静的なボンドの経路で、このファイルを\ ``[eliashberg] bond_green``\ により
 読むこともできます（\ :ref:`sc_bond_channels_static`\ ）。スピン軌道モードでは、\ ``bond_green``\ の
-入力は\ ``longitudinal_bond_channels = true``\ のスピン軌道 FLEX の\ ``green.npz``\ です
-（\ :ref:`sc_so_bond_green`\ ）。
+入力は\ ``longitudinal_bond_channels = true``\ のスピン軌道 FLEX の\ ``green.npz``\ で、
+静的・動的どちらのボンド経路でも使えます（\ :ref:`sc_so_bond_green`\ ）。
 
 .. _flex_so_output_files:
 
@@ -3629,12 +3638,14 @@ FLEX は指定されたアーカイブだけを出力します）を読みます
 （\ :ref:`sc_spin_orbital`\ を参照）でも、すべてのボソン振動数の\ :math:`\chi`\ を使う
 動的なソルバー（\ :ref:`sc_spin_orbital_dynamic`\ を参照）でも使えます。
 これは\ ``longitudinal_bond_channels``\ を使わない計算についてです。\ ``chi0q_mode =
-"flex"``\ では、ボンドチャネル付きのスピン軌道 FLEX の出力は\ ``hwave_sc``\ が拒否します。
+"flex"``\ では、ボンドチャネル付きのスピン軌道 FLEX の出力は\ ``hwave_sc``\ のオンサイトの
+ソルバーが拒否します。
 そのような計算をフィリング指定で実行して得た\ ``green.npz``\ は、スピン軌道モードの
-``hwave_sc``\ の静的なボンド経路で\ ``bond_green``\ に指定して使います
+``hwave_sc``\ のボンド経路で\ ``bond_green``\ に指定して使います
 （\ :ref:`sc_so_bond_green`\ ）。
-そのボンドアーカイブは\ ``hwave_sc``\ では読まず、ソルバー側の
-読み込み処理が Python 関数\ ``load_so_bond_archive``\ で読み、スクリプトでは\ ``numpy.load``\ で
+そのボンドアーカイブは、動的なボンド経路の\ ``chi0q_mode = "flex"``\ の入力です
+（\ :ref:`sc_so_bond_dynamic`\ ）。Python のコードからは関数
+``load_so_bond_archive``\ で読み、スクリプトでは\ ``numpy.load``\ で
 中身を見ます（\ :ref:`flex_so_bond_archive`\ を参照）。
 
 スピン偏極した FLEX（Zeeman 磁場）
@@ -4466,8 +4477,9 @@ Tips
 
   .. note::
 
-     ``chi0q_mode = "flex"``\ は\ ``[eliashberg] bond_channels = true``
-     と併用すると **エラーになります**。ボンド分解パスは Green 関数から
+     ``frequency = "static"``\ （デフォルト）では、\ ``chi0q_mode = "flex"``\ を
+     ``[eliashberg] bond_channels = true``\ と併用すると **エラーになります**。
+     静的なボンド分解パスは Green 関数から
      直接自前の\ :math:`\bar\chi`\ バブルを構成するため、``chi0q``/``chiq``
      ファイルを読み込みません。FLEX でdressされた Green 関数をボンドパスへ
      渡す場合は、FLEX を収束まで実行し、その\ ``green.npz``\ 出力を
@@ -4475,6 +4487,10 @@ Tips
      :ref:`sc_bond_channels_static`\ を参照してください。スピン軌道モードでは、
      ``longitudinal_bond_channels = true``\ のスピン軌道 FLEX をフィリング指定で
      実行した\ ``green.npz``\ を使います。\ :ref:`sc_so_bond_green`\ を参照してください。
+     ``frequency = "dynamic"``\ では、\ ``chi0q_mode = "flex"``\ は FLEX が
+     ``longitudinal_bond_output_full = true``\ で書き出したボンドアーカイブを読みます。
+     :ref:`flex_bond_pairing_tutorial`\ と、スピン軌道モードについては
+     :ref:`sc_so_bond_dynamic`\ を参照してください。
 
 
 実装の詳細と制限事項

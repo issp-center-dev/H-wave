@@ -717,16 +717,17 @@ H-wave はスピン軌道モードをサポートしています。このモー�
 :math:`V(\mathbf{q})`\ だけでリング和に入ります。入力にオフサイトの行があると、
 スピン軌道 RPA は 1 回の計算につき 1 回、INFO レベルで次の行を記録します::
 
-   enable_spin_orbital: the off-site rows of <types> enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true (frequency = "static") or FLEX with [mode.param] longitudinal_bond_channels = true.
+   enable_spin_orbital: the off-site rows of <types> enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true or FLEX with [mode.param] longitudinal_bond_channels = true.
 
 ``<types>``\ は、オフサイトの行がゼロでない相互作用の種類を、並べ替えてコンマで
 区切ったリストです。\ ``PairHop``\ はこのリストには挙がりません。この行は FLEX
 （スピン軌道モードでは、\ ``longitudinal_bond_channels``\ なしではオフサイトの行を拒否し、
 ありではその交換を厳密に扱います。\ :ref:`flex_spin_orbital`\ を参照）と、\ ``hwave_sc``\ が
-内部で実行する RPA では記録されません。\ ``hwave_sc``\ の静的なボンド経路は、ボンドの
+内部で実行する RPA では記録されません。\ ``hwave_sc``\ のボンド経路は、ボンドの
 バブルを裸のバンドから、または\ ``[eliashberg] bond_green``\ で指定したボンドチャネル付きの
 スピン軌道 FLEX の\ ``green.npz``\ から作ります（\ :ref:`sc_so_bond_green`\ を参照）。
-その FLEX のボンドアーカイブは\ ``hwave_sc``\ では読みません。
+動的なボンド経路は、\ ``chi0q_mode = "flex"``\ では、代わりにその FLEX の
+ボンドアーカイブを読みます（\ :ref:`sc_so_bond_dynamic`\ を参照）。
 
 
 .. _flex_second_order_kernel:
@@ -1184,8 +1185,8 @@ SU(2) 対称な相互作用の場合だけです。一方\ :math:`\Gamma`\ は�
 reduced スキームはスピン軌道入力を拒否します。Eliashberg ソルバー
 （\ ``hwave_sc``\ ）は、ボンドチャネルを使わない計算のスピン軌道 FLEX の出力を
 ``frequency = "static"``\ （\ :ref:`sc_spin_orbital`\ を参照）でも
-``frequency = "dynamic"``\ （\ :ref:`sc_spin_orbital_dynamic`\ を参照）でも読みます。動的なボンド分解の経路は引き続き
-``enable_spin_orbital``\ を拒否します。\ ``hwave_tsweep``\ は
+``frequency = "dynamic"``\ （\ :ref:`sc_spin_orbital_dynamic`\ を参照）でも読みます。ボンドチャネルを
+使う計算については後述します。\ ``hwave_tsweep``\ は
 ``warm_start = false``\ で実行できます（スピン軌道 FLEX は初期値を受け付けないため）。
 
 **ボンドチャネル。** ``longitudinal_bond_channels = true``\ では、1つのスピンフルな
@@ -1218,9 +1219,9 @@ reduced スキームはスピン軌道入力を拒否します。Eliashberg ソ�
 （\ :ref:`flex_so_bond_gpu`\ ）、\ ``chi0q``\ /\ ``chiq``\ を最後の SCF 反復の
 チャネル 0 ブロックとして書き出します。\ ``longitudinal_bond_output_full = true``\ では、
 最終 Green 関数のスピン軌道ボンドアーカイブも書き出します（\ :ref:`flex_so_bond_archive`\ ）。
-``hwave_sc``\ はその\ ``green.npz``\ を静的なボンド経路で\ ``[eliashberg] bond_green``\ により
-読みます（\ :ref:`sc_so_bond_green`\ ）。この版ではボンドアーカイブは読みません（後の版で
-読みます）。FLEX のみの\ ``hwave_tsweep``\ は、上と同じく\ ``warm_start = false``\ で
+``hwave_sc``\ はその\ ``green.npz``\ をボンド経路で\ ``[eliashberg] bond_green``\ により
+読み（\ :ref:`sc_so_bond_green`\ ）、そのボンドアーカイブを動的なボンド経路で
+``chi0q_mode = "flex"``\ により読みます（\ :ref:`sc_so_bond_dynamic`\ ）。FLEX のみの\ ``hwave_tsweep``\ は、上と同じく\ ``warm_start = false``\ で
 これを実行します。
 
 .. [1] `K. Yoshimi, T. Kato, H. Maebashi, J. Phys. Soc. Jpn. 78, 104002 (2009). <https://journals.jps.jp/doi/10.1143/JPSJ.78.104002>`_

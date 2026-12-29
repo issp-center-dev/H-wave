@@ -383,7 +383,9 @@ True``\ です。追加の感受率パス1回で求めた\ **最終**\ の Green
 置かれます。\ ``green_file``\ はインデックスのディレクトリからの相対パスで対となる
 ``green.npz``\ を示し、アーカイブの\ ``fp_green``\ はそのファイルのものに等しくなります。
 ``chi_s_w``\ 、\ ``chi_c_w``\ 、\ ``S_bond``\ 、\ ``C_bond``\ はなく、非スピン軌道の
-ボンドの読み込み側はこのアーカイブを拒否します。デバイスで計算した計算（\ ``gpu = true``\ ）は、
+ボンドの読み込み側はこのアーカイブを拒否します。\ ``hwave_sc``\ のスピン軌道の
+動的なボンド経路は、\ ``chi0q_mode = "flex"``\ でこれを読みます
+（\ :ref:`sc_so_bond_dynamic`\ ）。デバイスで計算した計算（\ ``gpu = true``\ ）は、
 実行メンバー\ ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
 ``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
 ``longitudinal_bond_store_resident``\ も書き込みます（ホストでの計算にはありません。

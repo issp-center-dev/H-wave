@@ -379,7 +379,9 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 置かれます。<code class="docutils literal notranslate"><span class="pre">green_file</span></code>はインデックスのディレクトリからの相対パスで対となる
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>を示し、アーカイブの<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>はそのファイルのものに等しくなります。
 <code class="docutils literal notranslate"><span class="pre">chi_s_w</span></code>、<code class="docutils literal notranslate"><span class="pre">chi_c_w</span></code>、<code class="docutils literal notranslate"><span class="pre">S_bond</span></code>、<code class="docutils literal notranslate"><span class="pre">C_bond</span></code>はなく、非スピン軌道の
-ボンドの読み込み側はこのアーカイブを拒否します。デバイスで計算した計算（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>）は、
+ボンドの読み込み側はこのアーカイブを拒否します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のスピン軌道の
+動的なボンド経路は、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>でこれを読みます
+（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>）。デバイスで計算した計算（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>）は、
 実行メンバー<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code>も書き込みます（ホストでの計算にはありません。

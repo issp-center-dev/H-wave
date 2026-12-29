@@ -1729,8 +1729,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
    （\ ``[mode.param] longitudinal_bond_channels``\ と
    ``[eliashberg] bond_channels``\ ）は\ ``run_eliashberg = true``\ では拒否します。
-   FLEX のみの掃引を行い、その後に各段で\ ``[eliashberg] bond_green``\ を指定して
-   ``hwave_sc``\ を実行してください（\ :ref:`sc_so_bond_green`\ ）。以前の版で記録した
+   FLEX のみの掃引を行い、その後に各段で\ ``hwave_sc``\ を実行してください。
+   このとき\ ``[eliashberg] bond_green``\ を指定するか（\ :ref:`sc_so_bond_green`\ ）、
+   掃引でボンドアーカイブを書き出していれば\ ``frequency = "dynamic"``\ と
+   ``chi0q_mode = "flex"``\ を指定します（\ :ref:`sc_so_bond_dynamic`\ ）。以前の版で記録した
    FLEX のみのスピン軌道の掃引は\ ``--resume``\ で続行できません。最初から
    実行し直してください。
 
@@ -2646,9 +2648,9 @@ Eliashberg方程式ソルバーは、H-waveで利用可能な
    となるボンド（各行はその相手の行と合わせて扱います。名前を挙げるのは最初の4つまで）を
    報告する WARNING をログに出力します。計算は拒否されず、数値も変わりません。
    スピン軌道の経路（\ :ref:`sc_spin_orbital`\ ）はオンサイト相互作用について
-   このような結合を厳密に扱います。\ ``bond_channels = true``\ かつ
-   ``frequency = "static"``\ ではオフサイトの行についても厳密です
-   （\ :ref:`sc_so_bond_static`\ ）。これらは
+   このような結合を厳密に扱います。\ ``bond_channels = true``\ では
+   オフサイトの行についても厳密です（\ :ref:`sc_so_bond_static`\ 、
+   :ref:`sc_so_bond_dynamic`\ ）。これらは
    ``tests/test_sc_bond_pairing_oracle.py``\ で独立なスピン軌道の構成と
    比較して固定されています。
 
@@ -2772,10 +2774,10 @@ Eliashberg 頂点に入る相互作用
      - 直接（Hartree 型）部分のみで受け入れ。INFO の行が種類を示す
        （\ :ref:`スピン軌道 RPA のオフサイトの行 <rpa_so_offsite>`\ を参照）
      - 拒否
-     - 静的で\ ``bond_channels = true``\ : 受け入れ。直接項と交換交差を
-       それぞれのボンド上で厳密に（\ :ref:`sc_so_bond_static`\ ）。ボンド
-       チャネルなしの静的: 拒否。メッセージは\ ``bond_channels = true``\ を
-       示す。動的: 拒否。メッセージはオフサイトの行を取り除くよう伝える
+     - ``bond_channels = true``\ : 静的・動的とも受け入れ。直接項と交換交差を
+       それぞれのボンド上で厳密に（\ :ref:`sc_so_bond_static`\ 、
+       :ref:`sc_so_bond_dynamic`\ ）。ボンドチャネルなし: 拒否。
+       メッセージは\ ``bond_channels = true``\ を示す
    * - ``CoulombInter``\ ・\ ``Hund``\ ・\ ``Ising``\ ・\ ``Exchange``\ ・
        ``PairLift``\ の係数の虚部
      - 拒否
@@ -2787,12 +2789,13 @@ Eliashberg 頂点に入る相互作用
      - RPA と同じ
 
 スピン軌道の FLEX はボンド分解チャネル（\ ``longitudinal_bond_channels = true``\ 、
-:ref:`flex_so_bond_tutorial`\ ）を受け付けます。\ ``hwave_sc``\ は静的なボンドの経路で
-その計算の\ ``green.npz``\ を\ ``[eliashberg] bond_green``\ により読みます
-（\ :ref:`sc_so_bond_green`\ ）。その計算のボンドアーカイブ（\ ``longitudinal_bond.npz``\ ）
-や感受率は読みません。スピン軌道の\ ``hwave_sc``\ は
-``frequency = "static"``\ では\ ``bond_channels = true``\ を受け付け
-（\ :ref:`sc_so_bond_static`\ ）、\ ``frequency = "dynamic"``\ では拒否します。
+:ref:`flex_so_bond_tutorial`\ ）を受け付けます。\ ``hwave_sc``\ の動的なボンドの経路は
+``chi0q_mode = "flex"``\ でその計算のボンドアーカイブ（\ ``longitudinal_bond.npz``\ ）を
+読みます（\ :ref:`sc_so_bond_dynamic`\ ）。静的・動的どちらのボンドの経路も、その計算の
+``green.npz``\ を\ ``[eliashberg] bond_green``\ により読みます
+（\ :ref:`sc_so_bond_green`\ ）。スピン軌道の\ ``hwave_sc``\ は、\ ``bond_channels = true``\ を
+``frequency = "static"``\ （\ :ref:`sc_so_bond_static`\ ）と\ ``"dynamic"``
+（\ :ref:`sc_so_bond_dynamic`\ ）の両方で受け付けます。
 
 
 スピン構造の取り扱い
@@ -2832,9 +2835,9 @@ Eliashberg の pairing vertex は\ **常磁性を前提**\ としています。
   ソルバー（**\ ``frequency = "dynamic"``\ **）でサポートされます。**
   ギャップ関数はスピン行列として扱い、スピンフルな（電荷・縦スピン・横スピンの）
   感受率を用います。適用範囲は\ :ref:`sc_spin_orbital`\ と
-  :ref:`sc_spin_orbital_dynamic`\ を参照してください。静的なボンド分解の経路
-  （\ ``bond_channels = true``\ ）はこの表現をサポートします
-  （\ :ref:`sc_so_bond_static`\ ）。動的なボンド分解の経路は設定を即座に拒否します。
+  :ref:`sc_spin_orbital_dynamic`\ を参照してください。ボンド分解の経路
+  （\ ``bond_channels = true``\ ）もこの表現をサポートします
+  （\ :ref:`sc_so_bond_static`\ 、\ :ref:`sc_so_bond_dynamic`\ ）。
   ``hwave_tsweep``\ は、静的ソルバーとオンサイトの動的ソルバーを\ ``warm_start = false``\ で
   実行します（\ :ref:`sc_tsweep`\ を参照）。
 
@@ -2871,13 +2874,12 @@ pairing vertex と、reduced スキームが保存していない横成分感受
    (3) このバージョンより前に書かれたスピン軌道のアーカイブ（fingerprint version 1
        またはなし）は作り直す必要があります（どのコマンドがどのファイルを書くかは
        :ref:`sc_so_archive_checks`\ を参照）。
-   (4) 静的な\ ``hwave_sc``\ は\ ``[eliashberg] bond_channels = true``\ で
-       オフサイトの行（\ :math:`\mathbf{R} \neq 0`\ ）を受け付けます
-       （\ :ref:`sc_so_bond_static`\ ）。以前の版はスピン軌道モードで
+   (4) ``hwave_sc``\ は\ ``[eliashberg] bond_channels = true``\ で
+       オフサイトの行（\ :math:`\mathbf{R} \neq 0`\ ）を受け付けます（静的:
+       :ref:`sc_so_bond_static`\ 、動的: :ref:`sc_so_bond_dynamic`\ ）。以前の版はスピン軌道モードで
        ``bond_channels = true``\ とすべてのオフサイトの行を拒否していました。
        ボンドチャネルなしではオフサイトの行は引き続き拒否され、メッセージは
-       ``bond_channels = true``\ を示すようになりました。動的ソルバーは以前と同じく
-       両方を拒否します。
+       ``bond_channels = true``\ を示すようになりました。
 
    以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
    ソルバーを使ってください。
@@ -2897,8 +2899,8 @@ pairing vertex と、reduced スキームが保存していない横成分感受
   オフサイトの行（\ :math:`\mathbf{R} \neq 0`\ ）には下記のボンド分解チャネルが必要で、
   それ以外では拒否されます（「拒否される組み合わせ」を参照）;
 - この節で説明するオンサイトの経路では\ ``bond_channels = false``\ （既定値）。
-  ``frequency = "static"``\ では\ ``bond_channels = true``\ で
-  :ref:`sc_so_bond_static`\ のボンド分解の経路になり、オフサイトの行も扱います;
+  ``bond_channels = true``\ では\ :ref:`sc_so_bond_static`\ と
+  :ref:`sc_so_bond_dynamic`\ のボンド分解の経路になり、オフサイトの行も扱います;
 - ``chi0q_mode = "calc"``\ （スピンフルな\ :math:`\chi_0`\ を内部計算）、
   ``"load"``\ （スピン軌道 RPA が出力した一般の4添字 chi0q。**静的のみ**）、または
   ``"flex"``\ （スピン軌道 FLEX の出力。FLEX は\ ``calc_scheme = "general"``\ かつ
@@ -3231,8 +3233,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 ``flex_hf_double_counting``\ を自分の入力と比べません。このキーを変えたときは、
 ``hwave_sc``\ の前に FLEX を実行し直してください。
 
-ボンド分解した計算（\ :ref:`sc_so_bond_static`\ ）のギャップのアーカイブ
-（\ ``producer_stage = "sc_so_bond_static"``\ ）は\ ``fp_capability = "so_bond"``\ と、
+ボンド分解した計算のギャップのアーカイブ（\ ``producer_stage = "sc_so_bond_static"``\ 、
+:ref:`sc_so_bond_static`\ 、または\ ``"sc_so_bond_dynamic"``\ 、
+:ref:`sc_so_bond_dynamic`\ ）は\ ``fp_capability = "so_bond"``\ と、
 ``fp_resolved_topology``\ として分解したボンドチャネルのダイジェストを記録し、
 メンバー\ ``delta_r``\ 、\ ``reverse``\ 、\ ``slot_convention``\ 、\ ``max_shells``
 （\ ``bond_max_shells``\ のカットオフがなければ\ ``-1``\ ）と\ ``block_layout``
@@ -3329,7 +3332,8 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
         - ``flex_so_onsite``\ 、\ ``flex_so_bond``
         - ``sigma_static``
       * - ``gap.npz``\ 、\ ``gap_dynamic.npz``
-        - ``sc_so_static``\ 、\ ``sc_so_dynamic``\ 、\ ``sc_so_bond_static``
+        - ``sc_so_static``\ 、\ ``sc_so_dynamic``\ 、\ ``sc_so_bond_static``\ 、
+          ``sc_so_bond_dynamic``
         - ``gap``
       * - スピン軌道ボンドアーカイブ
         - ``flex_so_bond``
@@ -3343,16 +3347,16 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
    等しくなければなりません。インデックス内とサイドカーの両方にあるブロックは拒否
    されます。
 
-   段階\ ``sc_so_bond_dynamic``\ は認識されますが、まだ読み込めません。専用の
-   メッセージで拒否されます（下の表を参照）。\ ``flex_so_bond``\ のボンドアーカイブは
-   ``load_so_bond_archive``\ だけが対となる green ファイルとともに読み、\ ``hwave_sc``\ は
-   読みません。\ ``flex_so_bond``\ の\ ``green.npz``\ は、\ ``hwave_sc``\ の静的なボンド経路で
+   ``flex_so_bond``\ のボンドアーカイブは\ ``load_so_bond_archive``\ だけが対となる
+   green ファイルとともに読みます。\ ``hwave_sc``\ の動的なボンドの経路は
+   ``chi0q_mode = "flex"``\ でこの関数を使って読みます
+   （\ :ref:`sc_so_bond_dynamic`\ ）。\ ``flex_so_bond``\ の\ ``green.npz``\ は、\ ``hwave_sc``\ のボンドの経路で
    ``bond_green``\ に指定して使うこともできます（\ :ref:`sc_so_bond_green`\ ）。
    ``hwave_sc``\ のオンサイトの読み込み側は\ ``flex_so_bond``\ のすべての出力を拒否します
    （下の表を参照）。
 
-   *レイアウトのメンバー。*\ ボンド分解した段階のアーカイブ（\ ``sc_so_bond_static``\ と、
-   ``flex_so_bond``\ のすべてのアーカイブ: chi0q、chiq、green、sigma、ボンドアーカイブ）は、
+   *レイアウトのメンバー。*\ ボンド分解した段階のアーカイブ（\ ``sc_so_bond_static``\ 、
+   ``sc_so_bond_dynamic``\ と、\ ``flex_so_bond``\ のすべてのアーカイブ: chi0q、chiq、green、sigma、ボンドアーカイブ）は、
    ``"dense"``\ または\ ``"sz_packed"``\ の文字列\ ``block_layout``\ を記録していなければ
    なりません。オンサイトの段階のアーカイブは\ ``block_layout``\ を持ちません。メンバー名の
    接頭辞\ ``sz_sector_``\ は予約されています。セクターの対応表の3つのメンバー
@@ -3379,9 +3383,12 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
    3. *機能。*\ アーカイブの\ ``fp_capability``\ が、この計算が使う機能と等しくなければ
       なりません。オンサイトのスピン軌道の経路（上の\ ``"load"``\ と\ ``"flex"``\ の入力）は
       ``"so_onsite"``\ のアーカイブを使い、ボンド分解チャネルを含むアーカイブ
-      （\ ``"so_bond"``\ ）は拒否されます。ボンド分解の経路（\ :ref:`sc_so_bond_static`\ ）は
-      ``"so_bond"``\ のギャップのアーカイブを書き出し、感受率のアーカイブは読みません
-      （\ ``chi0q_mode = "flex"``\ は拒否）。\ ``bond_green``\ を指定すると、ボンドチャネル
+      （\ ``"so_bond"``\ ）は拒否されます。ボンド分解の経路は
+      ``"so_bond"``\ のギャップのアーカイブを書き出します。静的な経路
+      （\ :ref:`sc_so_bond_static`\ ）は感受率のアーカイブを読みません
+      （\ ``chi0q_mode = "flex"``\ は拒否）。動的な経路（\ :ref:`sc_so_bond_dynamic`\ ）は
+      ``chi0q_mode = "flex"``\ でスピン軌道ボンドアーカイブ（\ ``"so_bond"``\ ）を読みます。
+      どちらも\ ``bond_green``\ を指定すると、ボンドチャネル
       付きのスピン軌道 FLEX の\ ``green.npz``\ （\ ``"so_bond"``\ ）を読み、オンサイトの
       スピン軌道 FLEX の\ ``green.npz``\ （\ ``"so_onsite"``\ ）は対処法を示して拒否します
       （\ :ref:`sc_so_bond_green`\ ）。宣言されたボンドトポロジーと解決されたボンド
@@ -3434,12 +3441,13 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 いまは常に拒否されます。
 
 **ギャップのアーカイブに記録される内容。**\ ``gap.npz``\ （\ ``producer_stage =
-"sc_so_static"``\ 、ボンド分解した計算では\ ``"sc_so_bond_static"``\ ）と\ ``gap_dynamic.npz``\ （\ ``"sc_so_dynamic"``\ ）は同じ version 2 の
+"sc_so_static"``\ 、ボンド分解した計算では\ ``"sc_so_bond_static"``\ ）と
+``gap_dynamic.npz``\ （\ ``"sc_so_dynamic"``\ 、または\ ``"sc_so_bond_dynamic"``\ ）は同じ version 2 の
 メンバーをもち、\ *この*\ 計算のカーネルが実際に使ったものを記録します。出力側の
 値を写すことはありません。ただし\ ``bond_green``\ で読んだ Green 関数の状態は写します
 （下記）。
 
-- ``"calc"``\ と\ ``"load"``\ 、および\ ``bond_green``\ を使わないボンド分解した
+- ``"calc"``\ と\ ``"load"``\ 、およびバンドの Green 関数を使うボンド分解した
   すべての計算: 自身のバンドと
   自身の μ から作った Green 関数。
   ``state_density``\ はその μ でのバンドの1セルあたりの Fermi 分布の和、
@@ -3448,7 +3456,8 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   それを作った FLEX の μ（\ ``green.npz``\ の値。chiq は最後の写像の μ を記録します）、
   ``state_density``\ はその閉包密度で、FLEX と同じ手続き
   （\ ``flex_sigma``\ の静的自己エネルギー、この計算のバンド）で求めます;
-- ``bond_green``\ を使うボンド分解した計算: ``fp_green``\ は消費した Green 関数
+- ``bond_green``\ 、またはスピン軌道ボンドアーカイブ（対となる\ ``green.npz``\ ）を
+  使うボンド分解した計算: ``fp_green``\ は消費した Green 関数
   （\ :math:`S_z`\ の射影を適用したときは射影後のもの）のダイジェスト、
   ``fp_green_source``\ はファイルの\ ``fp_green``\ で、Green 関数を射影したときだけ
   書かれます。\ ``state_*``\ のメンバーは\ ``green.npz``\ から写します。同じ Green
@@ -3523,7 +3532,8 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
    * - ``<file> was produced by <producer> (so_bond), but this run needs a
        so_onsite artifact``
      - アーカイブはボンド分解チャネルを含みますが、この計算は使いません。
-       ボンド分解した計算のギャップのアーカイブ（\ ``sc_so_bond_static``\ ）は、この
+       ボンド分解した計算のギャップのアーカイブ（\ ``sc_so_bond_static``\ 、
+       ``sc_so_bond_dynamic``\ ）は、この
        段階より前に段階の検査で拒否されます。\ ``chi0q_mode = "flex"``\ では、
        オンサイトの FLEX の読み込み側が\ ``flex_so_bond``\ の出力を先に専用の
        メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ も、ボンドチャネル
@@ -3562,20 +3572,6 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
        （変更された、または取り違えたファイル）。ひとつの FLEX 計算のアーカイブを
        使うか、実行し直してください。
      - ``[eliashberg] flex_green``\ 、\ ``flex_sigma``\ 、\ ``flex_chiq``
-   * - ``'<file>' was written by producer_stage 'sc_so_bond_dynamic', which
-       this version does not read yet (the dynamic spin-orbital bond path
-       arrives in a later version).``
-     - この版の計算はこの段階を書き出しません（動的なボンドの経路は
-       ``enable_spin_orbital``\ を最初に拒否します）。したがってファイルは後の版で書き出
-       されたか、変更されています。スピン軌道のアーカイブの読み込み側はどれも、構造の検査で、
-       バンドと状態の検査より前にこれを拒否します。この版の計算のアーカイブを与えてください。
-       ``hwave_sc``\ にはスピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトの FLEX
-       （\ ``flex_so_onsite``\ ）の chi0q、chiq、green、sigma を、\ ``load_so_bond_archive``\ には
-       ボンドチャネル付きのスピン軌道 FLEX（\ ``flex_so_bond``\ ）のボンドアーカイブを
-       与えます。
-     - ``[eliashberg] flex_chiq``\ 、\ ``flex_chi0q``\ 、\ ``flex_green``\ 、
-       ``flex_sigma``\ （\ ``"flex"``\ ）、\ ``[file.output] chi0q``\ （\ ``"load"``\ ）、
-       ``load_so_bond_archive``\ に与えるパス
    * - ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>'
        was written by the spin-orbital FLEX with bond channels ([mode.param]
        longitudinal_bond_channels = true): the chi0q, chiq and green of that
@@ -3612,13 +3608,15 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
        ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
-       consumers cannot read it, and hwave_sc does not read it in this
-       version (read it with
-       hwave.solver.so_bond_archive.load_so_bond_archive).``
+       consumers cannot read it. Set [mode] enable_spin_orbital = true in the
+       input of hwave_sc to read it.``
      - スキーマ 4 のアーカイブを非スピン軌道のボンドのペアリング（\ ``bond_channels =
-       true``\ と\ ``frequency = "dynamic"``\ の\ ``hwave_sc``\ ）に与えました。変換は
-       ありません。スキーマ 3 のアーカイブを得るには、非スピン軌道の FLEX を実行し直してください。
-     - ``[eliashberg] flex_bond_archive``\ 、\ ``bond_channels``
+       true``\ と\ ``frequency = "dynamic"``\ の\ ``hwave_sc``\ ）に与えました。\ ``hwave_sc``\ を
+       スピン軌道モードで実行してください（\ :ref:`sc_so_bond_dynamic`\ ）。非スピン軌道
+       モードのスキーマ 3 への変換はありません。そのアーカイブを得るには、非スピン軌道の
+       FLEX を実行してください。
+     - ``[mode] enable_spin_orbital``\ 、\ ``[eliashberg] flex_bond_archive``\ 、
+       ``bond_channels``
    * - ``'<file>' is not a spin-orbital bond archive (bond_archive_schema
        <schema>, spin_orbital <so>); write it with FLEX, [mode]
        enable_spin_orbital = true, [mode.param] longitudinal_bond_channels =
@@ -3749,22 +3747,15 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
 
 - ``"static"``\ ・\ ``"dynamic"``\ 以外の\ ``frequency``\ （\ ``"dynamic"``\ に固有の
   拒否は\ :ref:`sc_spin_orbital_dynamic`\ にまとめています）;
-- ``frequency = "dynamic"``\ での\ ``bond_channels = true``\ :
-  ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg]
-  bond_channels = true with frequency = "dynamic" is not available yet
-  (issue #469); use frequency = "static", or bond_channels = false for
-  on-site interactions.``\ 。\ ``frequency = "static"``\ ではボンド分解の経路
-  （\ :ref:`sc_so_bond_static`\ ）を選び、その経路には独自の拒否があります
-  （そこに記載）;
+- ``bond_channels = true``\ は拒否されません。ボンド分解の経路
+  （\ :ref:`sc_so_bond_static`\ 、\ :ref:`sc_so_bond_dynamic`\ ）を選び、それぞれの
+  経路には独自の拒否があります（そこに記載）;
 - ``bond_channels = true``\ なしのオフサイトの2体項の行（\ :math:`\mathbf{R} \neq 0`\ ）。
-  ``Coulomb``\ 集約ファイル中のオフサイトの行も含みます。\ ``frequency = "static"``\ では
-  メッセージはその行と、それを受け付けるキーを示します::
+  ``Coulomb``\ 集約ファイル中のオフサイトの行も含みます。メッセージはその行と、それを受け付けるキーを示します::
 
-     [mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = <R>, orbitals <orbitals>) in <file> needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true (with frequency = "static"), or remove the off-site rows.
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = <R>, orbitals <orbitals>) in <file> needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true, or remove the off-site rows.
 
-  ``frequency = "dynamic"``\ では、スピン軌道の対形成頂点はオンサイトおよびセル内
-  （\ :math:`\mathbf{R} = 0`\ ）の相互作用のみを扱うことを示し、オフサイトの行を
-  取り除くよう伝えます。\ :math:`\mathbf{R} = 0`\ の行はすべて
+  :math:`\mathbf{R} = 0`\ の行はすべて
   受け入れられ、\ ``orbital_site``\ なら別のサイトとみなされる軌道間の行も同様です
   （スピン軌道モードでは\ ``orbital_site``\ は無視されます）;
 - ``CoulombInter``\ ・\ ``Hund``\ ・\ ``Ising``\ ・\ ``Exchange``\ ・\ ``PairLift``\ の
@@ -4139,8 +4130,8 @@ k 格子の上でどの対の\ :math:`S_z`\ のセクターにもフェルミオ
 適用範囲
 """"""""
 
-- ``frequency = "static"``\ のみ。\ ``frequency = "dynamic"``\ では\ ``bond_channels =
-  true``\ は拒否されます（「拒否される組み合わせ」を参照）;
+- この節は\ ``frequency = "static"``\ を説明します。\ ``"dynamic"``\ については
+  :ref:`sc_so_bond_dynamic`\ を参照してください;
 - ボンドのバブルは、バンドの裸の Green 関数、または\ ``bond_green``\ で指定した
   ボンドチャネル付きのスピン軌道 FLEX の\ ``green.npz``\ から作ります
   （\ :ref:`sc_so_bond_green`\ ）。chi0q も FLEX の感受率も読みません（\ ``chi0q_mode``\ は
@@ -4167,11 +4158,9 @@ FLEX の Green 関数（\ ``bond_green``\ ）
 ファイルの Green 関数は、ボンドのバブル\ :math:`\bar\chi_B`\ とギャップ方程式の対の
 伝播関数\ :math:`G(k)G(-k)`\ の両方でバンドの Green 関数を置き換えます（\ ``g2_tail``\
 も適用します。繰り込まれた Green 関数も同じ\ :math:`1/(i\omega_n)`\ の漸近形を持つため
-です）。\ ``bond_green``\ は静的な経路のキーです。
-スピン軌道モードでは、\ ``frequency = "dynamic"``\ の\ ``bond_channels = true``\ は
-``bond_green``\ の有無によらず拒否されます::
-
-   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
+です）。動的なボンドの経路も、\ ``chi0q_mode = "calc"``\ では同じ条件で
+``bond_green``\ を受け付けます。\ ``"flex"``\ ではボンドアーカイブと一緒に記録された
+Green 関数を使い、\ ``bond_green``\ を拒否します（\ :ref:`sc_so_bond_dynamic`\ ）。
 
 **出力側の FLEX の計算。**\ ファイルはこの計算と同一の状態点でのみ受け入れられます。
 ``Nmat``\ （完全一致）、\ ``T``\ 、\ ``filling``\ 、バンド（Transfer、Extern、
@@ -4302,7 +4291,8 @@ FLEX と\ ``hwave_sc``\ の両方で\ ``Nmat``\ を増やして収束を確認�
 対の伝播関数\ :math:`G(k)G(-k)`\ も同じ Green 関数から作り、対形成頂点は
 :math:`\bar\chi_B`\ を使って静的な RPA-ladder の水準で繰り込みます。したがって
 カーネルは FLEX の計算のものではありません。FLEX のボンドの感受率（ボンドアーカイブ
-``longitudinal_bond.npz``\ ）は\ ``hwave_sc``\ では読みません。どの計算もそのことを、
+``longitudinal_bond.npz``\ ）を読むのは、\ ``chi0q_mode = "flex"``\ の動的な経路だけです
+（\ :ref:`sc_so_bond_dynamic`\ ）。どの計算もそのことを、
 「厳密な部分」の裸のバンドの WARNING の代わりに、WARNING で 1 回示します::
 
    [eliashberg] bond_channels=true in spin-orbital mode is a STATIC RPA-ladder bond dressing on the Green function read from bond_green = '<path>' (its approximation level, e.g. FLEX-dressed, is that of the file). The bond chi-bar is built here from that Green function at RPA-ladder level; it is NOT the bond susceptibility of the run that wrote the file, so absolute lambda values are not comparable with FLEX/dynamic references.
@@ -4521,7 +4511,7 @@ Green 関数の行は裸のバンドの経路と同じです。
 
 - ``chi0q_mode = "flex"``\ を\ **削除**\ します（キーごと削除。ここでは使われません）::
 
-     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true is not available: the spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true.
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true and frequency = "static" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With frequency = "dynamic", chi0q_mode = "flex" reads the bond susceptibility of that run.)
 
   すべてのスピン軌道の計算の値の検査が先に適用されます。\ ``"calc"``\ 、\ ``"load"``\ 、
   ``"flex"``\ 以外の値（値は大文字小文字を区別するので\ ``"FLEX"``\ も含む）は、その
@@ -4750,8 +4740,8 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
   確認は\ :math:`\nu = 0`\ だけでなく\ **すべての**\ ボソン振動数で行います;
 - ``chi0q_mode = "calc"``: 裸の Green 関数のスピンフルなバブルをすべてのボソン
   振動数で計算し、\ :math:`\chi = [1 + \chi_0\Gamma]^{-1}\chi_0`\ とします;
-- オンサイトおよびセル内の相互作用のみ、ボンドチャネルなし（\ ``bond_channels = true``\ は
-  拒否されます。\ :ref:`sc_so_bond_static`\ のボンド分解の経路は静的のみです）;
+- オンサイトおよびセル内の相互作用。\ ``bond_channels = true``\ ではオフサイトの行も、
+  :ref:`sc_so_bond_dynamic`\ の経路で扱います;
 - 両方のモードで\ ``[mode.param] filling``\ が必要（アーカイブの検査がフィリングの
   目標値を比較するため）;
 - 偶数の\ ``Nmat``;
@@ -4767,8 +4757,8 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
 """"""""""""""""""""
 
 上の静的な場合の拒否（\ ``pairing_type``\ 、\ ``"arnoldi"``\ 以外の
-``eigenvalue_method``\ など）と、動的ソルバーがつねに拒否する\ ``bond_channels =
-true``\ とすべてのオフサイトの行（静的ソルバーの「拒否される組み合わせ」を参照）に
+``eigenvalue_method``\ など）と、\ ``bond_channels = true``\ なしの
+オフサイトの行（静的ソルバーの「拒否される組み合わせ」を参照）に
 加えて、次のものはファイルを読む前に拒否します。どのエラーもキーを示します。
 
 - ``chi0q_mode = "load"``\ と、\ ``chi0q_mode``\ の指定なし（既定値が\ ``"load"``\ の
@@ -5023,6 +5013,208 @@ GPU
   ある場合、固有値と主要なギャップは\ ``Nmat``\ を増やすと一様格子のものに近づきます。
 - **入力。** ``"flex"``\ は保存されたアーカイブから直接作ったスペクトルを、
   ``"calc"``\ は同じ Green 関数の独立なバブルから作ったスペクトルを再現します。
+
+.. _sc_so_bond_dynamic:
+
+ボンド分解した振動数依存の対形成（\ ``bond_channels``\ と\ ``frequency = "dynamic"``\ ）
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``[eliashberg] bond_channels = true``\ と\ ``frequency = "dynamic"``\ を指定すると、
+:ref:`sc_spin_orbital_dynamic`\ のギャップ方程式を\ :ref:`sc_so_bond_static`\ の
+ボンドチャネルで解きます。オフサイトの行（\ :math:`\mathbf{R} \neq 0`\ ）を、
+すべての松原振動数で、それぞれのボンド上で厳密に扱います。対形成頂点は、
+各ボソン振動数で
+
+.. math::
+
+   V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+   \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B
+
+です。\ :math:`\Gamma_B`\ と\ :math:`\Gamma_B^{P}`\ は静的な経路のボンド頂点と
+その交換像です。カーネルは
+
+.. math::
+
+   \lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+   \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
+   \sum_{\mathbf{k}' n' BC}
+   V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
+   e^{-i\mathbf{k}'\cdot\mathbf{R}_\alpha}\,F_{BC}(\mathbf{k}', i\omega_{n'})
+
+で、\ :math:`F = G\,\Delta\,G^{T}`\ は対の振幅
+:math:`F_{BC}(k) = \sum_{B'C'} G_{BB'}(k)\,\Delta_{B'C'}(k)\,G_{CC'}(-k)`\ です。
+ギャップは、オンサイトの経路と同じく反対称な空間
+:math:`\Delta_{AB}(\mathbf{k}, i\omega_n) = -\Delta_{BA}(-\mathbf{k},
+-i\omega_n)`\ で、両方の振動数パリティをまとめて解きます。
+
+:math:`\chi_B`\ **の求め方。**\ ``chi0q_mode``\ の指定が必要です。
+
+- ``"flex"``: ボンドチャネル付きのスピン軌道 FLEX が求めた、繰り込まれたボンドの
+  感受率を使います。ボンドアーカイブ（\ :ref:`flex_so_bond_archive`\ ）と、一緒に
+  書き出された\ ``green.npz``\ から読みます。収束した FLEX の解の頂点になります。
+  FLEX の計算には\ ``[mode.param] longitudinal_bond_channels = true``\ と
+  ``longitudinal_bond_output_full = true``\ 、\ ``[file.output] green``\ 、および
+  フィリングの指定（\ ``filling``\ を指定し、\ ``mu``\ は指定しない）が必要です;
+- ``"calc"``: 各ボソン振動数の RPA ladder
+  :math:`\chi_B = [1 + \bar\chi_B\Gamma_B]^{-1}\bar\chi_B`\ を使います。
+  :math:`\bar\chi_B`\ は、バンドの Green 関数、または\ ``bond_green``\ に指定した
+  ``green.npz``\ から作るボンドのバブルです（使えるファイルと条件は静的な経路と
+  同じです。\ :ref:`sc_so_bond_green`\ ）。これは保存則を満たす FLEX の結果では
+  なく、そのことを WARNING で 1 回示します::
+
+     [eliashberg] bond_channels=true with chi0q_mode = "calc" is an RPA-ladder bond dressing, at every bosonic frequency, on the Green function <built from the Transfer (and Extern) input|read from bond_green = '<path>'>. It is NOT a conserving FLEX result, so absolute lambda values are not comparable with those of chi0q_mode = "flex".
+
+.. code-block:: toml
+
+   [mode]
+   enable_spin_orbital = true
+
+   [file.input]
+   path_to_flex_output = "flex_output"
+
+   [eliashberg]
+   frequency     = "dynamic"
+   bond_channels = true
+   chi0q_mode    = "flex"        # または "calc"
+   # flex_bond_archive = "longitudinal_bond.npz"   # 既定値
+   solver_mode   = "eigenvalue"
+
+アーカイブと Green 関数は、この計算と同じ状態のものでなければなりません。\ ``Nmat``\ 、
+``T``\ 、\ ``filling``\ 、バンド、相互作用の行、ボンドチャネルのどれかが違えば、
+ファイルと違っている量を示して拒否します（\ :ref:`sc_so_archive_checks`\ ）。
+``scf_converged = false``\ を記録したアーカイブと、静的 RPA の極を越えて終わった
+FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出して受け入れます。
+
+キー
+""""
+
+- ``flex_bond_archive``\ （既定値\ ``"longitudinal_bond.npz"``\ ）:
+  ``chi0q_mode = "flex"``\ で読むアーカイブ。相対パスは\ ``[file.input]
+  path_to_flex_output``\ （なければ\ ``[file.output] path_to_output``\ ）に結合し、
+  絶対パスはそのまま使います。
+- ``bond_green``\ 、\ ``bond_coeff_tail``\ （どちらも\ ``chi0q_mode = "calc"``\ ）、
+  ``bond_max_shells``\ 、\ ``so_bond_layout``\ 、\ ``bond_memory_cap_gb``: 静的な経路と
+  同じです。レイアウト（dense または\ :math:`S_z`\ で分けた packed）は同じ規則で
+  選ばれ、変わるのは計算量だけです。どちらのレイアウトでも、\ :math:`S_z`\ の
+  セクターごとではなく、ギャップ全体についての 1 つの問題を解きます。
+- ``solver_mode``\ 、\ ``num_eigenvalues``\ 、\ ``spectral_shift``\ 、
+  ``seed_eigenvector``\ 、\ ``init_gap``: :ref:`sc_spin_orbital_dynamic`\ と同じです。
+
+対の伝播関数は\ ``Nmat``\ 個のフェルミオン振動数の和で、テール補正はありません
+（\ ``g2_tail``\ は静的な経路のキーです）。\ ``Nmat``\ について収束を確認して
+ください。
+
+この経路で使わないキー（\ ``chi0q_tensor``\ 、\ ``flex_chi_s``\ 、\ ``flex_chi_c``\ 、
+``flex_chiq``\ 、\ ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``flex_sigma``\ 、
+``g2_tail``\ 、\ ``mem_limit_gb``\ 、\ ``fft_workers``\ 。\ ``"flex"``\ では\ ``bond_coeff_tail``\ 、
+``"calc"``\ では\ ``flex_bond_archive``\ も）は 1 回の WARNING でまとめて示します。
+``gpu = true``\ は WARNING を出して無視します。
+
+静的なボンドの経路とオンサイトの動的ソルバーで拒否される組み合わせに加えて、
+次のものを拒否します。
+
+- ``chi0q_mode = "flex"``\ での\ ``bond_green``\ （Green 関数はアーカイブと一緒に
+  書き出されたものを使います）::
+
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_green with chi0q_mode = "flex" is not available: the Green function is the one recorded with the bond susceptibility archive (flex_bond_archive). Remove bond_green, or set chi0q_mode = "calc" to build the bond susceptibility from the Green function of bond_green.
+
+- ``matsubara_basis = "ir"``: ボンド分解のカーネルは一様格子で計算します;
+- ``gpu_required = true``: この経路は CPU のみで動作します。
+
+``hwave_tsweep``\ はこの経路を実行しません（\ :ref:`sc_tsweep`\ ）。FLEX と
+``hwave_sc``\ を温度ごとに実行してください。
+
+出力
+""""
+
+``eigenvalue.dat``\ 、\ ``gap.dat``\ 、\ ``gap_dynamic.npz``\ の形式は、ギャップの重みと
+最大固有値の選び方も含めて\ :ref:`sc_spin_orbital_dynamic`\ と同じです。
+``gap_dynamic.npz``\ は\ ``producer_stage = "sc_so_bond_dynamic"``\ 、
+``fp_capability = "so_bond"``\ 、ボンドチャネル（\ ``delta_r``\ 、\ ``reverse``\ 、
+``slot_convention``\ 、\ ``max_shells``\ ）と\ ``block_layout``\ を記録します。
+``eigenvalue.dat``\ には次の\ ``# key = value``\ の行が加わります。
+
+- ``bond_channels``\ 、\ ``bond_n_channels``\ 、\ ``bond_delta_r``\ 、
+  ``bond_max_shells``\ 、\ ``so_bond_layout``\ 、\ ``so_bond_layout_reason``\ 、
+  ``bond_memory_cap``\ 、\ ``approximation``\ （\ ``FLEX bond susceptibility``\ 、
+  または\ ``RPA-ladder bond dressing at every bosonic frequency``\ 。
+  ``bond_green``\ を使うと後者に\ ``on a borrowed Green function``\ が続きます）;
+- ``"flex"``: ``flex_bond_archive``\ と\ ``flex_bond_archive_green``;
+- ``"calc"``: ``bond_coeff_tail``\ と\ ``bond_coeff_tail_source``\ 。\ ``bond_green``\ を
+  使うと\ ``bond_green``\ と\ ``bond_coeff_tail_applied``\ も;
+- ファイルから Green 関数を読んだとき: ファイルに記録があれば
+  ``bond_green_scf_converged``\ 、\ :math:`S_z`\ の漏れを測ったときは
+  ``bond_green_leak``\ 。
+
+``chi0q_mode = "calc"``\ でボンドのバブルが静的 RPA の極を越えていると、WARNING を
+1 回出し、\ ``eigenvalue.dat``\ と\ ``gap_dynamic.npz``\ に\ ``rpa_past_pole``\ などのキーを書きます
+（\ :ref:`bond_rpa_pole`\ ）。\ ``"flex"``\ ではアーカイブに検査するバブルが
+ありません。FLEX の計算が極を越えて終わったと記録していれば、記録された指標を WARNING で
+示し、上の 2 つのファイルに同じキーで書きます。
+
+``hwave.results``\ では、ギャップを\ ``read_pairing_gap``\ で、固有値を
+``read_pairing_eigenvalues``\ で読めます。\ ``detect_kind``\ は\ ``gap_dynamic.npz``\ を
+``sc_gap_dynamic``\ と判定し、\ ``meta["bond"] = True``\ とします。
+
+メモリ
+""""""
+
+頂点を\ ``Nmat``\ 個のボソン振動数すべてについて保持するため、大きな配列はどれも
+:math:`N_\mathrm{mat} N_k`\ に比例します。\ ``ND = B (2N)^2``\ として、頂点は dense で
+``16 Nmat N_k ND^2``\ バイト、packed でその約 3/8 です。カーネルは同じ大きさの写しと
+作業配列を使います。実行の可否は、ボンドの配列を確保する前に 1 回、
+``bond_memory_cap_gb``\ と比べて決めます（既定の上限は\ :ref:`sc_so_bond_memory`\ を
+参照）。上限を超えると、見積もりの内訳を示して拒否します。\ ``chi0q_mode = "flex"``\ で
+``"npz"``\ 形式のアーカイブを読むと、見積もりのうち感受率の段階が、\ ``"sidecar"``\ 形式の場合より
+感受率の最大のブロック 1 つ分大きくなります。拒否のメッセージでこの段階がピークになっているときは、
+FLEX の計算で\ ``longitudinal_bond_output_layout = "sidecar"``\ を指定してください（このキーを
+指定しなければ、大きなアーカイブでは FLEX が\ ``"sidecar"``\ を選びます）。\ ``chi0q_mode = "calc"``\ 、
+``num_eigenvalues = 10``\ 、\ :math:`B = 5`\ （正方格子の最近接）での見積もりの
+ピークは次のとおりです。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - :math:`N`\ 、格子、\ ``Nmat``
+     - 頂点（dense）
+     - ピーク（dense）
+     - ピーク（packed）
+   * - 1、\ :math:`16 \times 16`\ 、128
+     - 0.2 GiB
+     - 0.8 GiB
+     - 0.5 GiB
+   * - 1、\ :math:`32 \times 32`\ 、256
+     - 1.6 GiB
+     - 6.3 GiB
+     - 3.7 GiB
+   * - 2、\ :math:`16 \times 16`\ 、128
+     - 3.1 GiB
+     - 9.5 GiB
+     - 4.4 GiB
+   * - 2、\ :math:`32 \times 32`\ 、256
+     - 25 GiB
+     - 76 GiB
+     - 35 GiB
+
+検証
+""""
+
+演算子を、特別な場合に一致するはずのソルバーと比較しています
+（\ ``tests/test_so_bond_dynamic.py``\ ）。
+
+- **SU(2) 極限。** オフサイト相互作用を含むスピン回転不変な FLEX の出力に対する
+  スペクトルは、非スピン軌道の動的ボンドソルバーの固有値全体に一致します
+  （一重項は 1 回、三重項は 3 回）。
+- **オンサイト相互作用**\ （\ :math:`B = 1`\ ）: オンサイトの動的ソルバーの演算子と
+  丸め誤差の範囲で一致します。
+- **振動数によらない頂点**: 静的なボンドのカーネルと丸め誤差の範囲で一致します。
+- **レイアウト**: packed と dense は丸め誤差の範囲で一致します。
+- **アーカイブ**: FLEX のアーカイブから読んだ感受率と、対となる Green 関数の
+  バブルの ladder は、\ :math:`10^{-9}`\ の精度で同じ演算子を与えます。
+
+この経路だけを対象とした厳密対角化との比較はありません。ボンド頂点は静的な経路で、
+振動数の構造はオンサイトの動的な経路で検証しています。
 
 Tips
 ----------------------------

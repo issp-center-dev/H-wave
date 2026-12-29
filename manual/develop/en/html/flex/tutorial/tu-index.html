@@ -827,7 +827,12 @@ final map it re-dresses) in <code class="docutils literal notranslate"><span cla
 <span class="math notranslate nohighlight">\(\chi = [1 + s\bar\chi W]^{-1}\bar\chi\)</span> only, so the indicator
 is recovered from the eigenvalues <span class="math notranslate nohighlight">\(\mu\)</span> of <span class="math notranslate nohighlight">\(-s\,\chi W\)</span>
 (<span class="math notranslate nohighlight">\(\mu = \lambda / (1 - \lambda)\)</span>) as
-<span class="math notranslate nohighlight">\(\lambda = \mu / (1 + \mu)\)</span>.</p></li>
+<span class="math notranslate nohighlight">\(\lambda = \mu / (1 + \mu)\)</span>;</p></li>
+<li><p>by the dynamic spin-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> bond run in
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and as <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> lines of
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>: the indicator of its own bubble with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;calc&quot;</span></code>, the one recorded by the FLEX run with <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>).</p></li>
 </ul>
 <p>The on-site paths (no bond channels) use the same keys, without a
 prefix, with <span class="math notranslate nohighlight">\(\bar\chi = \chi_0\)</span> the on-site bubble and the
@@ -2770,8 +2775,10 @@ version or later.</p></li>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
 <p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of this path through
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>); it does not read
-the bond archive in this version (a later version reads it). The spin-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>), and its bond
+archive on the dynamic bond path with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). Without <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
+the spin-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
 with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> (static and dynamic) refuses the chi0q,
 chiq, green and sigma of this path, at every <span class="math notranslate nohighlight">\(B\)</span>, naming the
 file:</p>
@@ -2785,10 +2792,13 @@ names the load route:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '&lt;file&gt;' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
 </pre></div>
 </div>
-<p>For the pairing of an off-site model use the static bond path of
-<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>. It builds its bond bubble from the bare band
-(Transfer and Extern) or, with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>, from the
-<code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of this path (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). Run this FLEX in
+<p>For the pairing of an off-site model use the bond paths of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.
+The dynamic one (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>) reads the bond
+susceptibility of this path at every bosonic frequency, from the bond
+archive below. Both it and the static one (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) can
+also build their bond bubble from the bare band (Transfer and Extern) or,
+with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>, from the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of this path
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). Run this FLEX in
 filling mode (<code class="docutils literal notranslate"><span class="pre">filling</span></code> set, no <code class="docutils literal notranslate"><span class="pre">mu</span></code>) with <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>,
 at the <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code> and <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> of the <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run.</p>
 </div>
@@ -2809,10 +2819,12 @@ is refused, as for every spin-orbital run, and so is
 spin-orbital bond archive (<code class="docutils literal notranslate"><span class="pre">bond_archive_schema</span> <span class="pre">=</span> <span class="pre">4</span></code>): the
 bond-resolved dressed susceptibility <span class="math notranslate nohighlight">\(\chi_B\)</span> of the <strong>final</strong> Green
 function, the bare bond vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and the provenance of both,
-next to the Green function it was built from. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not read
-this archive in this version (it reads the companion <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>
-through <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>, <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).
-Solver-side consumers read it through the Python function
+next to the Green function it was built from. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads this
+archive and its companion on the dynamic bond path with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>); the static bond path reads the companion
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code> only, through <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).
+Python code reads it through the function
 <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> (<em>Reading it</em> below); a script
 looks at its members with <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code> (<em>Inspecting it by hand</em> below).</p>
 <p><strong>Configuration.</strong> On top of the input of <a class="reference internal" href="#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>
@@ -3042,13 +3054,13 @@ accepts the archive with or without them</p></td>
 <p><code class="docutils literal notranslate"><span class="pre">chibar_w</span></code> (the bare <span class="math notranslate nohighlight">\(\bar\chi_B\)</span>) is not written by FLEX; the
 reader accepts it when present (<code class="docutils literal notranslate"><span class="pre">has_slot(&quot;chibar_w&quot;)</span></code>), and the log line
 <code class="docutils literal notranslate"><span class="pre">chibar_w</span> <span class="pre">archive:</span> <span class="pre">none</span></code> is logged as for every run of this path.</p>
-<p><strong>Reading it.</strong> In this version the archive is read through the Python
+<p><strong>Reading it.</strong> Python code reads the archive through the
 function <code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive(path,</span> <span class="pre">*,</span>
 <span class="pre">run_band,</span> <span class="pre">run_state,</span> <span class="pre">run_interaction,</span> <span class="pre">run_bond)</span></code>. The four keyword
 arguments are the consuming run’s band tables, state, compiled interaction
 and bond inputs (the inputs of the fingerprint checks); they are built by
-the solver-side consumers of the archive (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads it in a later
-version), not written by hand. The function returns an object with</p>
+the solver-side consumer of the archive (the dynamic bond path of
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>), not written by hand. The function returns an object with</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">layout</span></code> (the stored slot layout, <code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code>),
 <code class="docutils literal notranslate"><span class="pre">bond_archive_layout</span></code>, the dimensions <code class="docutils literal notranslate"><span class="pre">B</span></code>, <code class="docutils literal notranslate"><span class="pre">nd</span></code>, <code class="docutils literal notranslate"><span class="pre">nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">nvol</span></code>,
@@ -3920,7 +3932,8 @@ older <code class="docutils literal notranslate"><span class="pre">green.npz</sp
 <p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> also reads this file through <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> on
 the static bond path (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>). In spin-orbital mode
 the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> input is the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of a spin-orbital FLEX run
-with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).</p>
+with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, on the static and the dynamic bond
+path (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).</p>
 </section>
 <section id="spin-orbital-runs">
 <span id="flex-so-output-files"></span><h3>Spin-orbital runs<a class="headerlink" href="#spin-orbital-runs" title="Link to this heading">¶</a></h3>
@@ -4004,14 +4017,14 @@ runs, as in UHFk).</p></li>
 it is requested), both in the static solver (see <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a>) and
 in the dynamic one, which uses <span class="math notranslate nohighlight">\(\chi\)</span> at every bosonic frequency (see
 <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a>). This holds for a run without
-<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>: with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> refuses the outputs of the spin-orbital FLEX with bond
-channels. The <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of such a run, written in filling mode, is
-the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> input of the static spin-orbital bond path of
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). Its bond archive is not read by
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>; it is read by
-solver-side consumers through the Python function <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>,
-and a script inspects it with <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code> (see
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>: with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> the
+on-site solvers of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> refuse the outputs of the spin-orbital FLEX
+with bond channels. The <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of such a run, written in filling mode, is
+the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> input of the spin-orbital bond paths of
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>), and its bond archive is the
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> input of the dynamic one
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>). Python code reads the archive through the
+function <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>, and a script inspects it with <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code> (see
 <a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>).</p>
 </section>
 <section id="spin-polarized-flex-zeeman-field">
@@ -4997,16 +5010,21 @@ vertex. See
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is <strong>rejected</strong> together with
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>: the bond-resolved path builds its
-own bond-resolved <span class="math notranslate nohighlight">\(\bar\chi\)</span> bubble directly from the Green
-function, so it never reads a <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>/<code class="docutils literal notranslate"><span class="pre">chiq</span></code> file. To feed a
+<p>With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is
+<strong>rejected</strong> together with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>: the
+static bond-resolved path builds its own bond-resolved
+<span class="math notranslate nohighlight">\(\bar\chi\)</span> bubble directly from the Green function, so it never
+reads a <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>/<code class="docutils literal notranslate"><span class="pre">chiq</span></code> file. To feed a
 FLEX-dressed Green function into the bond path, run FLEX to convergence
 and point <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> at its <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> output; see
 <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>. In spin-orbital mode use the
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of a spin-orbital FLEX run with
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, in filling mode; see
-<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>.</p>
+<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>. With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code> reads the bond archive that FLEX writes with
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>; see
+<a class="reference internal" href="#flex-bond-pairing-tutorial"><span class="std std-ref">Pairing eigenvalues with the bond-resolved vertex</span></a> and, in spin-orbital mode,
+<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>.</p>
 </div>
 </li>
 </ul>

@@ -153,7 +153,7 @@ q についての静的なピーク、q 点の経路に沿った静的な値、q
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>は固有値ファイルを、
 <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>はギャップ（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>、オンサイトの相互作用の
 スピン軌道の計算では<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、動的な計算では<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）を
-読み込みます。オフサイト（ボンド）のスピン軌道のギャップは読み込みません。
+読み込みます。静的なオフサイト（ボンド）のスピン軌道のギャップは読み込みません。
 計算は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>に与えた入力ファイルで開いてください。</p></li>
 </ul>
 <p>例えば、超伝導のチュートリアル（<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>）のディレクトリで
@@ -367,7 +367,8 @@ FLEX の実行中のボンドペアリングのギャップのテキスト
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_gap</span></code>と<code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_eigenvalue</span></code>: FLEX の
 実行中のボンドペアリングのアーカイブ<code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;eta&gt;.npz</span></code>と
 固有値ファイル<code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;eta&gt;.dat</span></code>。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の静的なスピン軌道のボンドのギャップ。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の静的なスピン軌道のボンドのギャップ
+（動的なものは<code class="docutils literal notranslate"><span class="pre">sc_gap_dynamic</span></code>として読みます）。</p></li>
 </ul>
 <p>これらのファイルは<code class="docutils literal notranslate"><span class="pre">inventory</span></code>に一覧され、検出でキーに対応づけられることは
 ありません。入力ファイルから開いた計算では、その設定によって対応づけられます。

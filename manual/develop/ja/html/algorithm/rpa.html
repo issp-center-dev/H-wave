@@ -666,17 +666,18 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。</p></li>
 オフサイトの行は非スピン軌道の RPA と同じく、直接（Hartree 型）部分
 <span class="math notranslate nohighlight">\(V(\mathbf{q})\)</span>だけでリング和に入ります。入力にオフサイトの行があると、
 スピン軌道 RPA は 1 回の計算につき 1 回、INFO レベルで次の行を記録します:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>enable_spin_orbital: the off-site rows of &lt;types&gt; enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true (frequency = "static") or FLEX with [mode.param] longitudinal_bond_channels = true.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>enable_spin_orbital: the off-site rows of &lt;types&gt; enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true or FLEX with [mode.param] longitudinal_bond_channels = true.
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">&lt;types&gt;</span></code>は、オフサイトの行がゼロでない相互作用の種類を、並べ替えてコンマで
 区切ったリストです。<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>はこのリストには挙がりません。この行は FLEX
 （スピン軌道モードでは、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>なしではオフサイトの行を拒否し、
 ありではその交換を厳密に扱います。<a class="reference internal" href="#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>を参照）と、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が
-内部で実行する RPA では記録されません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の静的なボンド経路は、ボンドの
+内部で実行する RPA では記録されません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のボンド経路は、ボンドの
 バブルを裸のバンドから、または<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>で指定したボンドチャネル付きの
 スピン軌道 FLEX の<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>から作ります（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）。
-その FLEX のボンドアーカイブは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>では読みません。</p>
+動的なボンド経路は、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では、代わりにその FLEX の
+ボンドアーカイブを読みます（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>を参照）。</p>
 <section id="flex-2">
 <span id="flex-second-order-kernel"></span><h3>一般 FLEX 経路の2次<a class="headerlink" href="#flex-2" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>では、ゆらぎ
@@ -1082,8 +1083,8 @@ Zeeman 場です（<a class="reference internal" href="../rpa/tutorial/sc-index.
 <p>reduced スキームはスピン軌道入力を拒否します。Eliashberg ソルバー
 （<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>）は、ボンドチャネルを使わない計算のスピン軌道 FLEX の出力を
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">スピン軌道模型（enable_spin_orbital）</span></a>を参照）でも
-<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照）でも読みます。動的なボンド分解の経路は引き続き
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を拒否します。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
+<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照）でも読みます。ボンドチャネルを
+使う計算については後述します。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
 <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます（スピン軌道 FLEX は初期値を受け付けないため）。</p>
 <p><strong>ボンドチャネル。</strong> <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>では、1つのスピンフルな
 チャネルをスピン軌道 Eliashberg のボンド経路（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）と同じ
@@ -1112,9 +1113,9 @@ W = P_B\left[\Gamma_B\left(\chi_B - \tfrac{1}{2}\bar\chi_B\right)\Gamma_B\right]
 （<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>/<code class="docutils literal notranslate"><span class="pre">chiq</span></code>を最後の SCF 反復の
 チャネル 0 ブロックとして書き出します。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>では、
 最終 Green 関数のスピン軌道ボンドアーカイブも書き出します（<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>）。
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はその<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>を静的なボンド経路で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>により
-読みます（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。この版ではボンドアーカイブは読みません（後の版で
-読みます）。FLEX のみの<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、上と同じく<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はその<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>をボンド経路で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>により
+読み（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）、そのボンドアーカイブを動的なボンド経路で
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>により読みます（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">ボンド分解した振動数依存の対形成（bond_channelsとfrequency = &quot;dynamic&quot;）</span></a>）。FLEX のみの<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、上と同じく<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で
 これを実行します。</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="id8" role="doc-footnote">

@@ -404,7 +404,9 @@ layout recorded by <code class="docutils literal notranslate"><span class="pre">
 always stored in the index. <code class="docutils literal notranslate"><span class="pre">green_file</span></code> names the companion <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>
 relative to the index’s directory, and the archive’s <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> equals
 that file’s. There is no <code class="docutils literal notranslate"><span class="pre">chi_s_w</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_w</span></code>, <code class="docutils literal notranslate"><span class="pre">S_bond</span></code> or
-<code class="docutils literal notranslate"><span class="pre">C_bond</span></code>, and the non-spin-orbital bond consumers refuse the archive.
+<code class="docutils literal notranslate"><span class="pre">C_bond</span></code>, and the non-spin-orbital bond consumers refuse the archive. The
+spin-orbital dynamic bond path of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads it with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code> (<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>).
 A run that computed on the device (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>) also writes the
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code> and
