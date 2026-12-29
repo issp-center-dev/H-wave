@@ -75,7 +75,7 @@ Parameters
 
    **Description :**
    The value of the energy which is derived from
-   the eigenvalues of the Hamiltonian obtained by the UHF mothod.
+   the eigenvalues of the Hamiltonian obtained by the UHF method.
 
 -  ``[energy_interall]``
 

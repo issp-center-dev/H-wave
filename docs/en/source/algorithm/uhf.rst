@@ -84,7 +84,7 @@ Starting from a one-body Green's function given as an initial value, it is updat
 
 .. math::
    \begin{aligned}
-   \langle c_{i}^\dagger c_{j}\rangle = \sum_{l} U_{il}^* U_{jl} \langle d_l^\dagger d_l \rangle = \sum_{l} \frac{U_{il}^* U_{jl}}{1+\exp^{\beta(\xi_l -\mu)}}
+   \langle c_{i}^\dagger c_{j}\rangle = \sum_{l} U_{il}^* U_{jl} \langle d_l^\dagger d_l \rangle = \sum_{l} \frac{U_{il}^* U_{jl}}{1+e^{\beta(\xi_l -\mu)}}
    \end{aligned}
 
 until the one-body Green's function converges. 
@@ -112,8 +112,9 @@ with the new one obtained in *n+1*-th step as
    \end{aligned}
 
 where :math:`\alpha` is a parameter between 0 and 1.
-There are other update algorithms such as Anderson mixing, though they are not supported
-in the present version of H-wave.
+There are other update algorithms such as Anderson mixing, which the UHF solvers do not support
+(the FLEX solver does; see ``mixing_scheme`` in
+:doc:`../rpa/filespecification/config/index_config`).
 
 In the coordinate-space UHF mode of H-wave, all interactions are mapped to InterAll form.
 The free energy at finite temperature is given by

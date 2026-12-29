@@ -72,7 +72,7 @@ Parameters
    Float
 
    **Description :**
-   The value of the energy calculated from the eigenvectors obtained by the UHF mothod.
+   The value of the energy calculated from the eigenvectors obtained by the UHF method.
 
 -  ``[energy_band]``
 
