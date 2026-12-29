@@ -40,6 +40,12 @@ This section contains settings on log outputs.
 This section contains settings on calculation mode and basic parameters.
 We choose ``mode`` to be ``"RPA"``.
 The calculation parameters are specified in ``[mode.param]`` subsection.
+In this tutorial the chemical potential is fixed by ``mu = 0.0``.
+The number of electrons can be specified instead by ``filling`` or ``Ncond``,
+for which the chemical potential is determined in the calculation.
+With ``filling = 0.5``, however, :math:`\chi_0(\vec{q})` reaches 0.266 at :math:`\vec{q}=(\pi,\pi)`,
+which exceeds :math:`1/U=0.25`. The model is then beyond the instability of RPA,
+and the susceptibilities obtained are not physical.
 
 ``[file]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
