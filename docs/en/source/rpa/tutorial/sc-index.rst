@@ -5556,10 +5556,11 @@ and the kernel a copy of the same size plus its work arrays. The run is
 admitted once, before any bond array is allocated, against
 ``bond_memory_cap_gb`` (see :ref:`sc_so_bond_memory` for the default cap); a
 run over the cap is refused with the table of the estimate. With ``chi0q_mode
-= "flex"``, reading an archive written with
-``longitudinal_bond_output_layout = "npz"`` (the default) takes one more copy
-of the largest susceptibility block than ``"sidecar"``; choose ``"sidecar"`` in
-the FLEX run of a large model. Estimated peaks,
+= "flex"``, an archive in the ``"npz"`` layout adds one copy of the largest
+susceptibility block to the susceptibility stage of the estimate, which a
+``"sidecar"`` archive does not. If the refusal shows that stage as the peak,
+set ``longitudinal_bond_output_layout = "sidecar"`` in the FLEX run (when the
+key is not set, FLEX itself chooses ``"sidecar"`` for a large archive). Estimated peaks,
 for ``chi0q_mode = "calc"``, ``num_eigenvalues = 10`` and :math:`B = 5`
 channels (nearest neighbours of the square lattice):
 

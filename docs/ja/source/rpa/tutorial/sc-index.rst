@@ -5151,9 +5151,10 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
 作業配列を使います。実行の可否は、ボンドの配列を確保する前に 1 回、
 ``bond_memory_cap_gb``\ と比べて決めます（既定の上限は\ :ref:`sc_so_bond_memory`\ を
 参照）。上限を超えると、見積もりの内訳を示して拒否します。\ ``chi0q_mode = "flex"``\ で
-``longitudinal_bond_output_layout = "npz"``\ （デフォルト）のアーカイブを読むと、
-``"sidecar"``\ の場合より、感受率の最大のブロック 1 つ分多くメモリを使います。大きな模型では、FLEX の計算で
-``"sidecar"``\ を選んでください。\ ``chi0q_mode = "calc"``\ 、
+``"npz"``\ 形式のアーカイブを読むと、見積もりのうち感受率の段階が、\ ``"sidecar"``\ 形式の場合より
+感受率の最大のブロック 1 つ分大きくなります。拒否のメッセージでこの段階がピークになっているときは、
+FLEX の計算で\ ``longitudinal_bond_output_layout = "sidecar"``\ を指定してください（このキーを
+指定しなければ、大きなアーカイブでは FLEX が\ ``"sidecar"``\ を選びます）。\ ``chi0q_mode = "calc"``\ 、
 ``num_eigenvalues = 10``\ 、\ :math:`B = 5`\ （正方格子の最近接）での見積もりの
 ピークは次のとおりです。
 

@@ -1152,8 +1152,7 @@ TOML形式
   スキーマ2のアーカイブは、宣言されたオフサイト相互作用が実行時の格子上で
   :math:`R \to -R`\ について対称な場合にのみ受け付けられます。
   古いスキーマ1のアーカイブは再計算を求めるメッセージとともに拒否
-  されます。\ ``bond_green`` / ``bond_max_shells``\ （後者はスピン軌道モードでは
-  指定できます。\ :ref:`sc_so_bond_dynamic`\ を参照。Green 関数と
+  されます。\ ``bond_green`` / ``bond_max_shells``\ （Green 関数と
   ボンドトポロジーはこれらの静的ボンド経路のキーではなく
   ``path_to_flex_output``\ とアーカイブから取得されます）、および
   ``zero_chi_s`` / ``zero_chi_c``\ （ボンド経路では未実装）と
@@ -1166,6 +1165,12 @@ TOML形式
   <flex_bond_pairing_tutorial>`\ を参照してください。ボンド分解した
   対形成は\ ``norb``\ を制限しません。多軌道の結果の検証方法は
   :ref:`適用範囲の記述 <sc_bond_channels_static>`\ を参照してください（issue #239）。
+
+  以上の動的経路の説明は、\ ``enable_spin_orbital``\ を使わない計算のものです。スピン軌道
+  モードでは、アーカイブはスピン軌道 FLEX のスキーマ4のもの（\ ``flex_bond_archive``\ ）で、
+  ``chi0q_mode = "calc"``\ も使えます。\ ``pairing_type``\ は拒否します。\ ``bond_max_shells``\ は
+  指定できますが、\ ``"flex"``\ では、その結果のチャネルがアーカイブのものと一致している
+  必要があります。\ :ref:`sc_so_bond_dynamic`\ を参照してください。
 
   ``frequency = "static"``\ （デフォルト）では、このキーは静的なボンド
   分解経路を選択します（\ :ref:`Eliashberg ソルバーのチュートリアル

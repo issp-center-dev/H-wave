@@ -469,14 +469,14 @@ class TestEntry(unittest.TestCase):
 
     def test_unused_keys_warning(self):
         given = {"g2_tail": True, "mem_limit_gb": 10.0, "gpu": True,
-                 "flex_bond_archive": "x.npz"}
+                 "flex_bond_archive": "x.npz", "Flex_Sigma": "sigma.npz"}
         log = mock.Mock()
         sc_config._so_bond_entry_warnings(
             dict(given, frequency="dynamic", chi0q_mode="calc"), log)
         self.assertEqual(
             [c.args for c in log.warning.call_args_list],
             [(sc_config._SO_BOND_DYNAMIC_KEYS_UNUSED,
-              "flex_bond_archive, g2_tail, mem_limit_gb", "calc"),
+              "Flex_Sigma, flex_bond_archive, g2_tail, mem_limit_gb", "calc"),
              (sc_config._SO_BOND_GPU_IGNORED,)])
 
 

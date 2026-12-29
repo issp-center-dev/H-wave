@@ -1445,8 +1445,7 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   older schema-1 archive is refused with a message asking for a re-run, and
   a schema-2 archive is accepted only when the declared off-site
   interactions are symmetric under :math:`R \to -R` on the run's grid.
-  Refused together with ``bond_green`` / ``bond_max_shells`` (the latter
-  is accepted in spin-orbital mode, see :ref:`sc_so_bond_dynamic`; the Green
+  Refused together with ``bond_green`` / ``bond_max_shells`` (the Green
   function and the bond topology come from ``path_to_flex_output`` and the
   archive, not from these static-bond-path keys) and ``zero_chi_s`` /
   ``zero_chi_c`` (not implemented on the bond path). Exactly one
@@ -1458,6 +1457,13 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   dependency and worked examples. The bond-resolved pairing has no
   ``norb`` restriction; see :ref:`the scope note <sc_bond_channels_static>`
   for how multi-orbital results are validated (issue #239).
+
+  The dynamic path above is that of runs without ``enable_spin_orbital``. In
+  spin-orbital mode the archive is the schema-4 one of the spin-orbital FLEX
+  (``flex_bond_archive``), ``chi0q_mode = "calc"`` is available as well,
+  ``pairing_type`` is refused, and ``bond_max_shells`` is accepted, but with
+  ``"flex"`` the resulting channels must be those of the archive; see
+  :ref:`sc_so_bond_dynamic`.
 
   With ``frequency = "static"`` (the default) the key selects the static
   bond-resolved path instead, described in :ref:`the Eliashberg solver
