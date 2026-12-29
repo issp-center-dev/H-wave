@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Tuple
 
+import numpy as np
 import tomli
 
 from hwave.model import _toml
@@ -137,7 +138,12 @@ def _apply(tables, overrides):
 
 
 def _apply_table(table, name, changes):
-    spelling = {k.lower(): k for k in table}
+    from hwave.qlms import MODE_TABLE_KEYS   # loads the solvers
+
+    preset_keys = {k.lower(): k for k in table}
+    # the solvers read the keys of [mode] in one spelling only
+    known = {k.lower(): k for k in MODE_TABLE_KEYS} if name == "mode" else {}
+    spelling = {**known, **preset_keys}
     seen = set()
     for key, value in changes.items():
         if not isinstance(key, str):
@@ -157,6 +163,8 @@ def _apply_table(table, name, changes):
                 hint="the bond-resolved calculation accepts other models than the ones "
                      "checked by hwave.model; see its section of the manual and edit the "
                      "input file by hand")
+        if isinstance(value, np.bool_):
+            value = bool(value)
         if low in _REFUSED_KEYS and value is not _REFUSED_KEYS[low][0]:
             raise ModelError("overrides: {} = {!r} is not supported here: {}".format(
                 key, value, _REFUSED_KEYS[low][1]))
@@ -165,10 +173,10 @@ def _apply_table(table, name, changes):
                 "overrides: {} in [file.input] cannot be set".format(key),
                 hint="the keys that can be set are " + ", ".join(_FREE_INPUT))
         if value is None:
-            if low not in spelling:
+            if low not in preset_keys:
                 raise ModelError("overrides: {} in [{}] is not in the preset and cannot "
                                  "be removed".format(key, name))
-            del table[spelling[low]]
+            del table[preset_keys[low]]
             continue
         try:
             value = _toml.plain(value)

@@ -254,8 +254,23 @@ class TestArguments(WriteCase):
             doc["file"]["input"]["path_to_input"] = str(w.toml.parent)
             doc["file"]["input"]["interaction"]["path_to_input"] = str(w.toml.parent)
             doc["file"]["output"]["path_to_output"] = str(w.toml.parent / "output")
-            with self.subTest(key=key), self.assertRaises(SystemExit):
+            with self.subTest(key=key), self.assertRaises(SystemExit), \
+                    self.assertLogs("qlms", "ERROR") as log:
                 qlms.run(input_dict=doc)
+            self.assertIn("2Sz", " ".join(log.output))
+
+    def test_spelling_of_mode_keys(self):
+        """[mode] keys are written as the solvers read them."""
+        from hwave.qlms import check_mode_tables
+        w = write_input(self.model, self.target, "RPA", overrides={
+            "mode": {"Calc_Scheme": "reduced"},
+            "mode.param": {"Spinful_Vertex_Exchange": np.bool_(True)}})
+        mode = tomli.loads(w.toml.read_text())["mode"]
+        self.assertEqual(mode["calc_scheme"], "reduced")
+        self.assertIs(mode["param"]["Spinful_Vertex_Exchange"], True)
+        self.assertEqual(check_mode_tables(mode), [])
+        self.refused(ModelError, "not in the preset", self.model, self.tmp / "other", "RPA",
+                     overrides={"mode": {"Calc_Type": None}})
 
     def test_reduced_scheme(self):
         def model(interaction, mixing):
