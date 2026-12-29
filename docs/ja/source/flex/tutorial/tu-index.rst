@@ -326,12 +326,13 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. math::
 
-   H = -\sum_{\langle i,j \rangle, \sigma} t_{ij}\,
+   H = \sum_{i,j,\sigma} T_{ij}\,
        c^\dagger_{i\sigma} c_{j\sigma}
      + U \sum_i n_{i\uparrow} n_{i\downarrow}
 
-最近接ホッピング\ :math:`t = 1.0`\ 、
-次近接ホッピング\ :math:`t' = 0.5`\ 、
+最近接の行列要素\ :math:`T = 1.0`\ 、
+一方の対角方向のみ（変位\ :math:`(1,1)`\ と\ :math:`(-1,-1)`\ ）の
+次近接の行列要素\ :math:`T' = 0.5`\ 、
 オンサイトクーロン斥力\ :math:`U = 4.0`\ 、
 温度\ :math:`T = 0.5`\ を使用します。
 
@@ -376,7 +377,10 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
+正方格子上の最近接 (:math:`T = 1.0`) および次近接 (:math:`T' = 0.5`) の行列要素。
+このファイルには\ :math:`c^\dagger_{i\sigma} c_{j\sigma}`\ の係数を、
+負号を付けずにそのまま書きます。対角方向は\ :math:`(1,1)`\ のみで、
+:math:`(1,-1)`\ 方向は含まれません。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
 
 **オンサイト相互作用** (``coulombintra.dat``):
 
@@ -3297,12 +3301,14 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
        \varepsilon_{\alpha\beta}(\mathbf{k})\,
        c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
      + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-     + V \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-     - 2J \sum_{i,\alpha\neq\beta}
-       \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
+     + V \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+     - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
 
 :math:`U = 4.0`, :math:`V = 1.0`, :math:`J = 0.5`,
 温度\ :math:`T = 1.0`\ を使用します。
+
+:math:`V`\ の項が\ ``CoulombInter``\ 、\ :math:`J`\ の項が\ ``Hund``\ です。このサンプルには
+``Exchange``\ ファイルがないため、フント結合のスピンフリップ部分は含まれません。
 
 入力ファイルの準備
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -4072,13 +4078,22 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
 .. math::
 
    H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-   + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-   - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
-   + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
-     c_{i\beta\downarrow} c_{i\beta\uparrow}
+   + U' \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+   - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
+   - J \sum_{i,\alpha<\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)
 
-:math:`U = 1.5`, :math:`J = J' = 0.25`, :math:`U' = U - 2J = 1.0`,
+:math:`U = 1.5`, :math:`J = 0.25`, :math:`U' = U - 2J = 1.0`,
 温度\ :math:`T = 0.1`\ 、ハーフフィリング (:math:`n = 2`)。
+各項は順に\ ``CoulombIntra``\ 、\ ``CoulombInter``\ 、\ ``Hund``\ 、\ ``Exchange``
+に対応します。ファイルには\ :math:`(\alpha, \beta)`\ と\ :math:`(\beta, \alpha)`
+の両方の行を書きますが、軌道の組は1回だけ数えます
+（\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください）。
+後ろの3項の和は
+:math:`(U' - J/2) \sum n_{i\alpha} n_{i\beta} - 2J \sum \mathbf{S}_{i\alpha}
+\cdot \mathbf{S}_{i\beta}`\ に等しくなります。完全なKanamori相互作用に現れる
+ペアホッピング\ :math:`J' \sum_{\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}`\ は、
+このサンプルには **含まれません** 。含める場合は\ ``PairHop``\ ファイルを追加してください。
 
 フェルミ面は\ :math:`\Gamma`\ 点のホールポケットと
 :math:`M = (\pi, 0)` / :math:`(0, \pi)`\ の電子ポケットから成ります。

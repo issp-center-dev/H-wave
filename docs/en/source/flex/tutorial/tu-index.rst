@@ -347,12 +347,13 @@ two-dimensional square lattice at half filling (:math:`n = 1`).
 
 .. math::
 
-   H = -\sum_{\langle i,j \rangle, \sigma} t_{ij}\,
+   H = \sum_{i,j,\sigma} T_{ij}\,
        c^\dagger_{i\sigma} c_{j\sigma}
      + U \sum_i n_{i\uparrow} n_{i\downarrow}
 
-with nearest-neighbor hopping :math:`t = 1.0`,
-next-nearest-neighbor hopping :math:`t' = 0.5`,
+with the nearest-neighbor matrix element :math:`T = 1.0`, the
+next-nearest-neighbor matrix element :math:`T' = 0.5` along one diagonal
+only (the displacements :math:`(1,1)` and :math:`(-1,-1)`),
 on-site Coulomb repulsion :math:`U = 4.0`,
 and temperature :math:`T = 0.5`.
 
@@ -399,8 +400,11 @@ A single orbital at the origin.
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-Nearest-neighbor (:math:`t = 1.0`) and next-nearest-neighbor
-(:math:`t' = 0.5`) hopping on the square lattice. FLEX applies the same
+Nearest-neighbor (:math:`T = 1.0`) and next-nearest-neighbor
+(:math:`T' = 0.5`) matrix elements on the square lattice. The file holds
+the coefficients of :math:`c^\dagger_{i\sigma} c_{j\sigma}` themselves,
+without a minus sign, and lists the :math:`(1,1)` diagonal but not the
+:math:`(1,-1)` diagonal. FLEX applies the same
 checks to the Transfer and Extern files as RPA (non-finite coefficients are
 refused, and for Extern the orbital indices, the header and Hermiticity are
 checked); see :doc:`/rpa/filespecification/inputfiles/interaction`.
@@ -3556,12 +3560,15 @@ inter-orbital Coulomb interaction and Hund's coupling:
        \varepsilon_{\alpha\beta}(\mathbf{k})\,
        c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
      + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-     + V \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-     - 2J \sum_{i,\alpha\neq\beta}
-       \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
+     + V \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+     - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
 
 with :math:`U = 4.0`, :math:`V = 1.0`, :math:`J = 0.5`,
 and temperature :math:`T = 1.0`.
+
+The :math:`V` term is ``CoulombInter`` and the :math:`J` term is ``Hund``. This sample
+has no ``Exchange`` file, so the spin-flip part of the Hund's coupling is
+not included.
 
 Prepare input files
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -4383,13 +4390,23 @@ The interactions follow the Kanamori parameterization:
 .. math::
 
    H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-   + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-   - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
-   + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
-     c_{i\beta\downarrow} c_{i\beta\uparrow}
+   + U' \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+   - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
+   - J \sum_{i,\alpha<\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)
 
-with :math:`U = 1.5`, :math:`J = J' = 0.25`, :math:`U' = U - 2J = 1.0`,
+with :math:`U = 1.5`, :math:`J = 0.25`, :math:`U' = U - 2J = 1.0`,
 at temperature :math:`T = 0.1` and half filling (:math:`n = 2`).
+The terms are, in this order, ``CoulombIntra``, ``CoulombInter``, ``Hund``
+and ``Exchange``; each pair of orbitals is counted once, although the files
+list both :math:`(\alpha, \beta)` and :math:`(\beta, \alpha)`
+(see :doc:`/rpa/filespecification/inputfiles/interaction`). The last three
+terms together equal
+:math:`(U' - J/2) \sum n_{i\alpha} n_{i\beta} - 2J \sum \mathbf{S}_{i\alpha}
+\cdot \mathbf{S}_{i\beta}`. The pair hopping
+:math:`J' \sum_{\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}` of the full
+Kanamori interaction is **not** part of this sample; to include it, add a
+``PairHop`` file.
 
 The Fermi surface consists of hole pockets at :math:`\Gamma` and
 electron pockets at :math:`M = (\pi, 0)` / :math:`(0, \pi)`.
