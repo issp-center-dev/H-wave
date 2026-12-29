@@ -2188,6 +2188,7 @@ Example
 
     [file.output]
       path_to_output = "output"
+      green          = "green"   # required by the dynamic pairing step
 
     [eliashberg]
       frequency     = "dynamic"
@@ -2212,10 +2213,9 @@ Example
    ``general`` FLEX path accepts the off-site ``CoulombInter`` this
    workflow uses (as its Hartree vertex only, with a warning; it is
    spin-free only), so under the default the sweep would run on the
-   ``general`` path and produce different susceptibilities from the ones
-   this tutorial's reference results were made with. Requesting
-   ``reduced`` explicitly reproduces those results, and is what H-wave
-   1.0.x did for this input:
+   ``general`` path and produce different susceptibilities. Requesting
+   ``reduced`` explicitly keeps the scheme that H-wave 1.0.x used for this
+   input:
 
    .. code-block:: toml
 
