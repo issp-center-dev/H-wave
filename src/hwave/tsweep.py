@@ -208,6 +208,7 @@ def preflight(base, cont):
             "[mode.param] must set exactly one of `filling`/`Ncond`.")
     if cont.get("run_eliashberg", True) or in_process_pairing(base):
         read_max_iter(base.get("eliashberg"))
+        read_num_eigenvalues(base.get("eliashberg"))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(
@@ -231,7 +232,6 @@ def preflight(base, cont):
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
         # hwave_sc meets these settings only after the FLEX step of the rung.
-        read_num_eigenvalues(base["eliashberg"])
         from hwave.solver.eliashberg.config import _eliashberg_frequency
         if _eliashberg_frequency(base) == "dynamic":
             from hwave.solver.threaded import validate_fft_workers

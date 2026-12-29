@@ -176,6 +176,11 @@ def test_preflight_checks_num_eigenvalues(frequency):
         with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
             ts.preflight(base, {"run_eliashberg": True})
         ts.preflight(base, {"run_eliashberg": False})
+        # the FLEX step reads the key too when it solves the pairing itself
+        base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
+            ts.preflight(base, {"run_eliashberg": False})
+        del base["mode"]["param"]["longitudinal_bond_pairing"]
     for value in (4, 4.0):
         base["eliashberg"]["Num_Eigenvalues"] = value
         ts.preflight(base, {"run_eliashberg": True})
