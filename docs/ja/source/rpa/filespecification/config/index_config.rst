@@ -1126,17 +1126,129 @@ TOML形式
 ================================
 
 このセクションは\ ``hwave_sc``\ （線形化 Eliashberg 方程式ソルバー）が
-読み込みます。下記で「インプロセス」と記した2つのキーは、
-``[mode.param] longitudinal_bond_pairing``\ （前述）がそれを要求する
-場合に\ ``hwave``\ 自身も読み込みます。すべてのキーは大文字・小文字を
+読み込みます。\ ``[mode.param] longitudinal_bond_pairing``\ （前述）で FLEX
+計算の最後に対形成の計算（下記の「インプロセス」）を行う場合は、
+``hwave``\ 自身も読み込みます。すべてのキーは大文字・小文字を
 区別せずに読みます。H-wave の知るキーを表記を変えて二度書いたテーブルは拒否します
-（スピン軌道モードの\ ``hwave_sc``\ は最後のものを使います）。ここではボンド分解した
-**動的** ペアリング経路に固有のキーのみを説明します。\ ``[eliashberg]``
-テーブルの全体（``frequency``\ ・\ ``pairing_type``\ ・\ ``solver_mode``\ ・
-``matsubara_basis``\ ・\ ``ir_tol``\ ・\ ``ir_wmax``\ など）は
-:ref:`Eliashberg ソルバーのチュートリアルの動的振動数の節
-<sc_dynamic_frequency>`\ で説明しています。スピン軌道の経路（静的・動的）の
-2つのキー（\ ``flex_chiq``\ と\ ``flex_chi0q``\ ）を先に示します。どちらも静的な経路
+（スピン軌道モードの\ ``hwave_sc``\ は最後のものを使います）。
+
+一般的なキーの一覧を次の表に示します。詳細は
+:doc:`Eliashberg ソルバーのチュートリアル <../../tutorial/sc-index>`\ （表にリンクがある場合は
+その節）で説明しています。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 24 52
+
+   * - キー
+     - 形式（デフォルト）
+     - 説明
+   * - ``frequency``
+     - str型（\ ``"static"``\ ）
+     - ``"static"``\ はゼロ振動数の相互作用で、\ ``"dynamic"``\ は振動数に依存する相互作用で解きます（\ :ref:`sc_dynamic_frequency`\ ）。
+   * - ``chi0q_mode``
+     - str型（\ ``"load"``\ ）
+     - 感受率の取得元です。\ ``"load"``\ 、\ ``"calc"``\ 、\ ``"flex"``\ のいずれかを指定します。動的ソルバーでは\ ``"flex"``\ （スピン軌道モードでは\ ``"calc"``\ も可）の指定が必要です。
+   * - ``chi0q_tensor``
+     - str型（\ ``"auto"``\ ）
+     - 軌道の構造の扱い方です。\ ``"general"``\ （すべての軌道ペア）、\ ``"reduced"``\ （軌道対角の近似）、\ ``"auto"``\ のいずれかを指定します。
+   * - ``pairing_type``
+     - str型（\ ``"singlet"``\ ）
+     - ``"singlet"``\ または\ ``"triplet"``\ を指定します。スピン軌道モードでは拒否されます（\ :ref:`sc_spin_orbital`\ ）。
+   * - ``init_gap``
+     - str型（\ ``"cos"``\ （一重項）、\ ``"p_x"``\ （三重項）、\ ``"random"``\ （スピン軌道モード））
+     - 初期ギャップ関数の形です。\ ``cos``, ``s``, ``s_ext``, ``s_ext_2d``, ``d_x2y2``, ``d_y2z2``, ``d_xy``, ``d_xz``, ``d_yz``, ``d_z2``, ``p_x``, ``p_y``, ``p_z``, ``f_x``, ``f_y``, ``random``\ のいずれかを指定します。
+   * - ``solver_mode``
+     - str型（\ ``"eigenvalue"``\ ）
+     - ``"eigenvalue"``\ （固有値解析）、\ ``"iteration"``\ （べき乗反復）、\ ``"both"``\ のいずれかを指定します。
+   * - ``eigenvalue_method``
+     - str型（\ ``"arnoldi"``\ ）
+     - ``"arnoldi"``, ``"subspace"``, ``"shift-invert-gmres"``, ``"shift-invert-bicgstab"``, ``"shift-invert-lgmres"``\ のいずれかを指定します。スピン軌道モードで使えるのは\ ``"arnoldi"``\ だけです。
+   * - ``num_eigenvalues``
+     - int型（10）
+     - 計算する固有値の数です。
+   * - ``max_iter``
+     - int型（1000）
+     - 反復回数の上限です。
+   * - ``convergence_tol``
+     - float型（1e-5）
+     - べき乗反復の収束条件です（\ :ref:`sc_eigen_convergence`\ ）。
+   * - ``alpha``
+     - float型（0.5）
+     - べき乗反復の混合パラメータ（前回のベクトルの重み）です。\ ``spectral_shift = "none"``\ の場合だけ使います。
+   * - ``spectral_shift``
+     - float, str（べき乗反復では\ ``"auto"``\ 、それ以外ではなし）
+     - 実部が最大の固有値を優勢にするためのスペクトルのシフトです。正の数、\ ``"auto"``\ 、\ ``"none"``\ のいずれかを指定します。
+   * - ``sigma_shift``
+     - float型（ソルバーが決定）
+     - シフト反転法で狙う固有値の位置です。
+   * - ``seed_eigenvector``
+     - str型（指定なし）
+     - 初期ベクトルとして使う、以前の計算の\ ``gap_dynamic.npz``\ です。動的ソルバーのみで使います（\ :ref:`sc_seed_eigenvector`\ ）。
+   * - ``output_gap``
+     - str型（\ ``"gap.dat"``\ ）
+     - 静的ソルバーのギャップ関数の出力ファイル名です。
+   * - ``output_eigenvalue``
+     - str型（\ ``"eigenvalue.dat"``\ ）
+     - 静的ソルバーの固有値の出力ファイル名です（\ :ref:`sc_eigenvalue_dat`\ ）。
+   * - ``flex_chi_s``, ``flex_chi_c``
+     - str型（\ ``"chiq_s.npz"``, ``"chiq_c.npz"``\ ）
+     - ``chi0q_mode = "flex"``\ で読む、FLEX 計算のスピン感受率と電荷感受率のファイルです。スピン軌道モードでは拒否されます（\ ``flex_chiq``\ と\ ``flex_chi0q``\ を使います）。
+   * - ``flex_green``
+     - str型（\ ``"green.npz"``\ ）
+     - ``chi0q_mode = "flex"``\ で読む、FLEX 計算の Green 関数のファイルです。
+   * - ``flex_sigma``
+     - str型（\ ``"sigma.npz"``\ ）
+     - FLEX 計算の自己エネルギーのファイルです。スピン軌道モードのみで使います（\ :ref:`sc_spin_orbital`\ ）。
+   * - ``g2_tail``
+     - bool型（true）
+     - 静的ソルバーで、ペア伝播関数の振動数和に高振動数の補正を加えます。
+   * - ``spin_free_tol``
+     - float型（1e-10）
+     - 平均場のバンドがスピンに依存しないことの検査の許容誤差（エネルギーの単位）です（\ :ref:`平均場のバンドに関する注意 <sc_mean_field_band_note>`\ ）。
+   * - ``accept_up_block_only``
+     - bool型（false）
+     - 上向きスピンのブロックだけをもつ感受率のファイルを受け入れます（\ :ref:`sc_supported_inter`\ ）。
+   * - ``zero_chi_s``, ``zero_chi_c``
+     - bool型（false）
+     - スピンまたは電荷の揺らぎを 0 にして、もう一方のチャネルの寄与を調べます。オンサイトの動的ソルバーのみで使えます（\ :ref:`sc_channel_decomposition`\ ）。
+   * - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``
+     - str, float, float（\ ``"uniform"``, 1e-8, 自動推定）
+     - 動的ソルバーの振動数の格子（\ ``"uniform"``\ または\ ``"ir"``\ ）と、IR 基底の精度およびバンド幅です（\ :ref:`sc_dynamic_ir`\ ）。
+   * - ``ir_keep_static_chi``
+     - bool型（false）
+     - ``matsubara_basis = "ir"``\ のとき、感受率の振動数によらない部分を分けて扱います（\ :ref:`sc_dynamic_ir`\ ）。
+   * - ``gpu``, ``gpu_required``
+     - bool型（false）
+     - カーネルを GPU で計算します。\ ``gpu_required = true``\ では、CPU に切り替えずに停止します（\ :ref:`sc_dynamic_gpu`\ ）。
+   * - ``fft_workers``
+     - int型（1）
+     - 動的ソルバーの空間 FFT のスレッド数です。規則は\ ``[mode.param] fft_workers``\ と同じです。
+   * - ``mem_limit_gb``
+     - float型（利用可能なメモリの 80%）
+     - ボンドチャネルを使わない動的ソルバーのメモリの上限（GiB）です。0 で上限をなくします（\ :ref:`sc_dynamic_memory_packing`\ ）。
+   * - ``bond_max_shells``
+     - int型（制限なし）
+     - ``bond_channels = true``\ のとき、残すオフサイトのシェル数です（0 ではオンサイトのみ）。\ :ref:`sc_bond_channels_static`\ を参照してください。
+   * - ``bond_green``
+     - str型（指定なし）
+     - ボンド計算で使う Green 関数のパスです。静的な計算では、指定しない場合に平均場の Green 関数を使います（\ :ref:`sc_bond_channels_static`\ 、\ :ref:`sc_so_bond_green`\ ）。
+   * - ``bond_diagnostics``
+     - bool型（false）
+     - 静的なボンド計算の追加の診断情報を出力します。スピン軌道モードでは拒否されます（\ :ref:`sc_bond_channels_static`\ ）。
+   * - ``bond_precondition_atol``, ``bond_precondition_rtol``, ``bond_precondition_dense_limit``
+     - float, float, int（1e-8, 1e-8, 1024）
+     - 静的なボンド計算の前に行う整合性の検査の許容誤差と、ノルムを厳密に計算する行列の大きさの上限です。スピン軌道モードでは拒否されます（\ :ref:`sc_bond_channels_static`\ ）。
+   * - ``bond_coeff_tail``
+     - float型（1.0）
+     - スピン軌道モードのボンド計算での高振動数の補正の重みです（\ :ref:`sc_so_bond_static`\ ）。
+   * - ``so_bond_layout``
+     - str型（\ ``"auto"``\ ）
+     - スピン軌道モードのボンド計算での行列の扱いです。\ ``"auto"``\ または\ ``"dense"``\ を指定します（\ :ref:`sc_so_bond_static`\ ）。
+
+以下のキーはここで説明します。まずスピン軌道の経路（静的・動的）の2つのキー
+（\ ``flex_chiq``\ と\ ``flex_chi0q``\ ）、続いてボンド分解した対形成の計算のキーを
+示します。\ ``flex_chiq``\ と\ ``flex_chi0q``\ は、どちらも静的な経路
 （\ ``frequency = "static"``\ ）と動的な経路（\ ``frequency = "dynamic"``\ ）の両方が
 ``chi0q_mode = "flex"``\ のときに読みます。動的な経路のピークメモリの見積もりは
 ``[eliashberg] mem_limit_gb``\ と比較されます
@@ -1145,8 +1257,8 @@ TOML形式
 
 - ``flex_chiq``
 
-  **型 :**
-  文字列（デフォルト値は\ ``"chiq.npz"``\ 。\ ``[mode] enable_spin_orbital = true``\ の
+  **形式 :**
+  str型（デフォルトは\ ``"chiq.npz"``\ 。\ ``[mode] enable_spin_orbital = true``\ の
   ``hwave_sc``\ のみ）
 
   **説明 :**
@@ -1162,8 +1274,8 @@ TOML形式
 
 - ``flex_chi0q``
 
-  **型 :**
-  文字列（デフォルト値は\ ``"chi0q.npz"``\ 。\ ``[mode] enable_spin_orbital = true``\ の
+  **形式 :**
+  str型（デフォルトは\ ``"chi0q.npz"``\ 。\ ``[mode] enable_spin_orbital = true``\ の
   ``hwave_sc``\ のみ）
 
   **説明 :**
@@ -1301,12 +1413,12 @@ TOML形式
   経路)
 
   **説明 :**
-  ボンドカーネルが各回の求解の前に実行するパリティ交換確率の拒否
-  閾値です（直接項のみのカーネルが物理的に正しいのは確定したパリティ
+  ボンドカーネルがパリティと交換することを各回の求解の前に確かめる検査の
+  拒否閾値です（直接項のみのカーネルが物理的に正しいのは確定したパリティ
   部分空間上のみのため、この閾値を超える漏れは黙って解かず拒否
   します）。一様 FFT アーカイブの IR 表現はそれ自体が\ ``Nmat^-2``
-  で減衰するパリティの非対称性を持ちます（単一バンドのテストフィク
-  スチャで Nmat 64 / 128 においてそれぞれ 7.6e-3 / 1.3e-3 と実測）。
+  で減衰するパリティの非対称性を持ちます（単一バンドのテスト用
+  模型で Nmat 64 / 128 においてそれぞれ 7.6e-3 / 1.3e-3 と実測）。
   これが IR のデフォルトが一様格子より緩い理由です。
   ``0.1 * parity_leakage_tol``\ を超える漏れは警告となり、実測値は
   出力に\ ``bond_parity_leakage``\ として記録されます。
@@ -1314,7 +1426,7 @@ TOML形式
 - ``bond_memory_cap_gb``
 
   **形式 :** float型 (デフォルトは計測された空きホストメモリの
-  80%。両方の経路)
+  80%。スピン軌道モードでない静的な計算では 8。両方の経路)
 
   **説明 :**
   動的なボンド分解対形成ステップの推定ホストメモリの上限で、
@@ -1361,6 +1473,49 @@ TOML形式
 の項で説明します。
 
 
+``continuation``\ セクション
+================================
+
+このセクションは\ ``hwave_tsweep``\ が読み込みます。\ ``hwave_tsweep``\ は、FLEX と
+``hwave_sc``\ を一連の温度で繰り返し実行します（\ :ref:`sc_tsweep`\ を参照）。
+他のセクションと異なり、キーは大文字・小文字も含めてこのとおりに書いてください。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 24 52
+
+   * - キー
+     - 形式（デフォルト）
+     - 説明
+   * - ``temperatures``
+     - floatのlist型（指定なし）
+     - 計算する温度です。書いた順に計算します。\ ``T_start``, ``T_stop``, ``num``\ より優先されます。
+   * - ``T_start``, ``T_stop``, ``num``
+     - float, float, int（\ ``temperatures``\ がない場合は必須）
+     - 最初と最後の温度、および温度の数です。
+   * - ``spacing``
+     - str型（\ ``"linear"``\ ）
+     - ``T_start``\ から\ ``T_stop``\ までの刻み方です。\ ``"linear"``\ または\ ``"log"``\ を指定します。
+   * - ``warm_start``
+     - bool型（true）
+     - 各温度の FLEX を直前の温度の自己エネルギーから始めます。スピン軌道モードでは\ ``false``\ にする必要があります。
+   * - ``seed_gap``
+     - bool型（true）
+     - 各温度の動的な Eliashberg 計算を、直前の温度のギャップ関数から始めます。
+   * - ``run_eliashberg``
+     - bool型（true）
+     - 各温度の FLEX の後に\ ``hwave_sc``\ を実行します。\ ``[eliashberg]``\ セクションが必要です。
+   * - ``output_dir``
+     - str型（\ ``"tsweep"``\ ）
+     - 結果を出力するディレクトリです。相対パスは入力ファイルのあるディレクトリを基準とします。
+   * - ``summary_file``
+     - str型（\ ``"lambda_vs_T.dat"``\ ）
+     - ``output_dir``\ の中に書き出す、結果の一覧のファイル名です。
+   * - ``resume``
+     - bool型（false）
+     - 計算済みの温度を飛ばします。オプション\ ``--resume``\ と同じです。
+
+
 ``log``\ セクション
 ================================
 
@@ -1386,6 +1541,12 @@ TOML形式
 
   **説明 :** 入力ファイルの格納されているディレクトリを指定します。
 
+
+- ``path_to_flex_output``
+
+  **形式 :** str型 (デフォルトは\ ``file.output``\ セクションの\ ``path_to_output``\ 。\ ``hwave_sc``\ のみ)
+
+  **説明 :** ``chi0q_mode = "flex"``\ のとき\ ``hwave_sc``\ が読み込む、FLEX の出力ファイルのディレクトリを指定します。\ ``hwave_tsweep``\ は温度ごとにこの値を設定します。
 
 - ``chi0q_init``
 
