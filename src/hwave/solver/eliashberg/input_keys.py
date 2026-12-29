@@ -54,6 +54,10 @@ PARAM_KEYS = (
 _EXACT_CASE_PARAM_KEYS = ("T", "Nmat", "filling", "mu", "coeff_tail")
 
 
+#: The values of ``[eliashberg] solver_mode``.
+SOLVER_MODES = ("iteration", "eigenvalue", "both")
+
+
 def _read_integer(table, key, default):
     """``key`` of the ``[eliashberg]`` ``table`` (any case) as an int.
     Anything but an integer (``50.0`` counts as one) raises ValueError."""
@@ -81,6 +85,21 @@ def read_num_eigenvalues(table):
     where :func:`read_max_iter` is: a quoted number would fail only in the
     eigensolver, and ARPACK can crash the interpreter on a float."""
     return _read_integer(table, "num_eigenvalues", 10)
+
+
+def read_solver_mode(table):
+    """``solver_mode`` of the ``[eliashberg]`` ``table`` (any case of the key;
+    an absent key gives ``DEFAULT_SOLVER_MODE``). The value must be one of
+    ``SOLVER_MODES`` in this exact spelling, else ValueError: an unknown one
+    selected no solver on the static path, which then ended without a result,
+    and the eigenvalue solver on the dynamic one."""
+    from requests.structures import CaseInsensitiveDict
+    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
+    value = CaseInsensitiveDict(table or {}).get("solver_mode", DEFAULT_SOLVER_MODE)
+    if value not in SOLVER_MODES:
+        raise ValueError("[eliashberg] solver_mode must be one of {}, got {!r}".format(
+            ", ".join('"{}"'.format(mode) for mode in SOLVER_MODES), value))
+    return value
 
 
 def canonicalize_eliashberg_table(table):
