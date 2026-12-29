@@ -540,27 +540,31 @@ RPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照し�
 .. code-block:: text
 
     hwave_sc: === Self-consistent iteration ===
-    hwave_sc: Iteration    0: eigenvalue = 0.925449, diff = 3.540384e-01
-    hwave_sc: Iteration    1: eigenvalue = 0.818387, diff = 7.885727e-02
     ...
-    hwave_sc: Iteration  192: eigenvalue = 0.961078, diff = 9.752299e-06
-    hwave_sc: Converged at iteration 193
-    hwave_sc: Iteration result: eigenvalue = 0.961078, converged = True, n_iter = 193
+    hwave_sc: Iteration    0: iterate norm = 0.889973, diff = 1.393550e-01
+    hwave_sc: Iteration    1: iterate norm = 0.848402, diff = 4.511370e-02
+    ...
+    hwave_sc: Iteration  284: iterate norm = 0.961079, diff = 4.920622e-07
+    hwave_sc: Converged at iteration 285 (contraction rate 0.9485, estimated remaining distance 9.55e-06)
+    ...
+    hwave_sc: Iteration result: eigenvalue = 0.961079, converged = True, n_iter = 285
 
 引き続き固有値解析の結果が表示されます:
 
 .. code-block:: text
 
     hwave_sc: === Eigenvalue analysis ===
+    ...
     hwave_sc: Leading eigenvalues:
     hwave_sc:     0: 0.961079 (|ev| = 0.961079)
-    hwave_sc:     1: 0.837896 (|ev| = 0.837896)
-    hwave_sc:     2: 0.812195 (|ev| = 0.812195)
-    hwave_sc:     3: -0.889340 (|ev| = 0.889340)
-    hwave_sc:     4: -1.072771 (|ev| = 1.072771)
-    hwave_sc:     5: -1.351573 (|ev| = 1.351573)
-    hwave_sc:     6: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
-    hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
+    hwave_sc:     1: 0.961079 (|ev| = 0.961079)
+    hwave_sc:     2: 0.837896 (|ev| = 0.837896)
+    hwave_sc:     3: 0.812195 (|ev| = 0.812195)
+    hwave_sc:     4: -0.889340 (|ev| = 0.889340)
+    hwave_sc:     5: -1.072771 (|ev| = 1.072771)
+    hwave_sc:     6: -1.351573 (|ev| = 1.351573)
+    hwave_sc:     7: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
+    hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
     ...
 
 正の固有値\ :math:`\lambda > 1`\ は、その温度で超伝導不安定性が
@@ -580,6 +584,13 @@ RPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照し�
 不安定性を表しません（下記のパリティに関する注記を参照）。
 ``eigenvalue.dat``\ の末尾列\ ``match``\ がこれを記録します（``1`` = チャネルのパリティ
 セクター、``0`` = 逆パリティセクター）。
+
+三重項チャネルは、\ ``input_triplet.toml``\ を用いて同様に計算します。
+同じ感受率を使用し、\ ``gap_triplet.dat``\ と\ ``eigenvalue_triplet.dat``\ を出力します:
+
+.. code-block:: bash
+
+    $ hwave_sc input_triplet.toml
 
 
 計算結果
@@ -651,7 +662,9 @@ Arnoldi固有値解析は複数の固有値を検出します。
 描画スクリプト
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-上記の図はサンプルディレクトリに含まれる描画スクリプトで再現できます:
+上記の図は、一重項と三重項の両方の計算を行った後、サンプルディレクトリに含まれる
+描画スクリプトで再現できます。ギャップ関数の全体の位相は任意ですので、スクリプトでは
+:math:`\Sigma_{00}(\mathbf{k})`\ が実数になるように位相を選んでいます:
 
 .. code-block:: bash
 
@@ -687,14 +700,15 @@ Arnoldi固有値解析は複数の固有値を検出します。
     # Iteration eigenvalue
     # iteration_converged = true
     # solver_mode='both' with spectral_shift='auto': ... (abridged)
-    9.61078331e-01
+    9.61078565e-01
     # eigen_converged = true
     # leading value: the largest real part of the 'singlet' parity sector, ...
-    # leading_eigenvalue = 9.61078596e-01 -3.64174908e-12
+    # leading_eigenvalue = 9.61078596e-01 -3.64203336e-12
     # Eigenvalue analysis
     # index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=channel-parity)
-       0  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
-       1  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
+       0  9.61078596e-01 -3.64203336e-12  9.61078596e-01 1
+       1  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
+       2  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
        ...
 
 （\ ``solver_mode = "both"``\ の例です。\ ``# Iteration eigenvalue``\ の下の値は反復の値で、

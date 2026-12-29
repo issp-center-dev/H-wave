@@ -5,6 +5,7 @@ Run from the sample_sc directory after completing the RPA and Eliashberg
 calculations:
     $ hwave input.toml
     $ hwave_sc input.toml
+    $ hwave_sc input_triplet.toml
     $ python plot_results.py
 """
 
@@ -78,8 +79,27 @@ def load_eigenvalues(filename):
     return ev_iter, ev_list, (match_list if has_match else None)
 
 
+def drop_repeated_leader(ev_list, match_list):
+    """Row 0 of eigenvalue.dat is the reported leader, which the list that
+    follows usually contains again; keep one of the two for the spectrum."""
+    if any(np.isclose(ev, ev_list[0], rtol=1e-6) for ev in ev_list[1:]):
+        return ev_list[1:], (None if match_list is None else match_list[1:])
+    return ev_list, match_list
+
+
+def fix_phase(sigma):
+    """Remove the global phase of the eigenvector, which is arbitrary, so that
+    the real parts can be compared: sigma_00 is made real, and positive at the
+    last k point of the file where it exceeds half of its maximum."""
+    s00 = sigma[(0, 0)]
+    ref = s00[np.abs(s00) > 0.5 * np.max(np.abs(s00))][-1]
+    return {key: val * np.abs(ref) / ref for key, val in sigma.items()}
+
+
 def plot_gap_kspace(kx, ky, sigma, title, filename, N=32):
     """Plot gap function in k-space as a 2D color map."""
+    sigma = fix_phase(sigma)
+
     # Shift to first Brillouin zone [-pi, pi]
     kx = np.where(kx > np.pi, kx - 2 * np.pi, kx)
     ky = np.where(ky > np.pi, ky - 2 * np.pi, ky)
@@ -207,6 +227,8 @@ def main():
                     "gap_triplet.png", N)
 
     # Fig 3: Eigenvalue spectrum comparison
+    ev_list_s, match_s = drop_repeated_leader(ev_list_s, match_s)
+    ev_list_t, match_t = drop_repeated_leader(ev_list_t, match_t)
     plot_eigenvalue_spectrum(ev_list_s, match_s, ev_list_t, match_t,
                              ev_iter_s, ev_iter_t,
                              "eigenvalue_spectrum.png")
