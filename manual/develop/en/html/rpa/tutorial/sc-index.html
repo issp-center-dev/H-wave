@@ -491,8 +491,10 @@ applies to the projected and the unprojected solve alike. A seeded
 every rung after the first of <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>, gets the same projected
 solve and the same automatic re-solve: the seed is only the ARPACK start
 vector and does not change which eigenvalue is reported, the largest real
-part. Setting <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> for a repulsive-dominant
-temperature scan still saves the extra solve.</p></li>
+part. For a repulsive-dominant temperature scan, a <em>number</em> for
+<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> (the warning of the re-solve prints the shift it used)
+saves the extra solve; <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> does not, because sizing its shift takes a
+largest-magnitude solve as well.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code>: <code class="docutils literal notranslate"><span class="pre">true</span></code> runs the kernel-apply (matvec/matmat, the FFT convolution)
 on the GPU (CuPy) for <strong>both</strong> <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> and
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> (default <code class="docutils literal notranslate"><span class="pre">false</span></code>). The eigensolver itself (ARPACK
@@ -1668,8 +1670,8 @@ criterion was used is recorded as <code class="docutils literal notranslate"><sp
 <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> (no certified leader, the value is
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>) – both as an npz key and as the
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code> header line of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Setting
-<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> up front avoids the extra solve on the
-unprojected path. Power iteration does not use <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>.
+<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> to a number up front (the warning of the re-solve prints
+the shift it used) avoids the extra solve on the unprojected path. Power iteration does not use <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>.
 When it projects onto a wider sector or not at all, it reports an
 eigenvalue only if the converged state has more than half of its weight
 in the channel, and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> otherwise. Inspect the weights to see how
@@ -2349,7 +2351,8 @@ tensors on the IR nodes only. Two stages scale with the configured <code class="
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (<code class="docutils literal notranslate"><span class="pre">seed</span></code>, <span class="math notranslate nohighlight">\(2.25\, T_2(N_c)\)</span>) and the densified
 output gap with its gauge-fixed copy and four sector reflections
 (<code class="docutils literal notranslate"><span class="pre">output</span></code>, <span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>). The <code class="docutils literal notranslate"><span class="pre">output</span></code> stage also counts the
-<span class="math notranslate nohighlight">\(k\)</span> eigenvectors on the IR nodes twice, as returned and as reordered
+matrix from the <span class="math notranslate nohighlight">\(n_F\)</span> fermionic nodes to the output grid
+(<span class="math notranslate nohighlight">\(16\, N_c\, n_F\)</span> bytes) and the <span class="math notranslate nohighlight">\(k\)</span> eigenvectors on the IR nodes twice, as returned and as reordered
 (none for the power iteration). The IR axes also keep the fit and
 evaluation matrices of the uniform grid for the rest of the solve, complex
 and of size <span class="math notranslate nohighlight">\(N_c \times L\)</span>: with uniform archives the bosonic pairs
@@ -2429,7 +2432,7 @@ device and <code class="docutils literal notranslate"><span class="pre">fft_work
 representation (IR) basis – typically 50-100 nodes, improving with lower
 temperature. Requires the optional
 <a class="reference external" href="https://sparse-ir.readthedocs.io">sparse-ir</a> package
-(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">sparse-ir</span></code>). The kernel, the eigen-iteration, and the parity
+(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">&quot;sparse-ir&gt;=2.1.5&quot;</span> <span class="pre">&quot;pylibsparseir&gt;=0.10&quot;</span></code>). The kernel, the eigen-iteration, and the parity
 filtering all run on the sparse nodes, cutting the frequency-axis memory and
 compute by <code class="docutils literal notranslate"><span class="pre">Nmat/L</span></code> (20-40x). Note that <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> keeps its role: the
 preceding FLEX run still produces (and must converge on) the uniform
@@ -2538,6 +2541,32 @@ Re-run an earlier IR run if its log carried the “does not
 commute with parity” warning (its projection was off) or if its gap
 function is used, in particular triplet runs; eigenvalues of
 parity-projected singlet runs are unchanged.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><strong>Changed in this version.</strong> With <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, the gap
+function written on the <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grid (<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code> taken from it) is now right when the gap has a
+frequency-independent part, as it does for a frequency-independent
+attraction or, more weakly, for any instantaneous part of the vertex.
+The IR basis cannot represent a constant, so earlier files are right at
+the IR nodes only and oscillate between them with an error of the size of
+the constant. Eigenvalues are not affected. Recompute an earlier IR run
+if its gap function is used.</p>
+<p>The values on the uniform grid are a regularized reconstruction from the
+values at the nodes, which alone do not determine the constant uniquely.
+Its error is of the order of <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code> only when the spectrum of the
+frequency-dependent part lies inside <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>. A warning is given when
+the coefficients at the end of the basis still hold more than 1 % of the
+gap (more than 30 times <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code> if that is larger); the written values are then wrong by about that much. The usual
+reason is the finite <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> of the susceptibilities: increase <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> of
+the run that wrote them and of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>. If that does not help, raise
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>.</p>
+<p>sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
+indices <span class="math notranslate nohighlight">\(|n| \ge 40\,\beta\,\omega_{\max}\)</span>. A run that needs such
+frequencies, i.e. a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> at high temperature, now stops with a
+message instead of using them. Upgrading sparse-ir alone may keep the old
+backend, so upgrade both with the command above.</p>
 </div>
 </section>
 <section id="gpu-execution-cupy">
@@ -5228,8 +5257,8 @@ the largest real part (its largest real part is below its smallest
 magnitude; in particular when its leading eigenvalue is negative), the
 solver, seeded or not, re-solves once with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
 (largest real part), logs a WARNING, writes <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span>
-<span class="pre">LR_retry</span></code> and a note in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Set <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
-yourself to avoid the extra solve. When <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> reaches the
+<span class="pre">LR_retry</span></code> and a note in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Set <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> to
+a number (the WARNING prints the shift it used) to avoid the extra solve. When <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
 (<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">dense-LR</span></code>, or <code class="docutils literal notranslate"><span class="pre">LR</span></code> with a <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>, and

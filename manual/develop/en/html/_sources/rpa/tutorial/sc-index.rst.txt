@@ -446,8 +446,10 @@ parameters:
   every rung after the first of ``hwave_tsweep``, gets the same projected
   solve and the same automatic re-solve: the seed is only the ARPACK start
   vector and does not change which eigenvalue is reported, the largest real
-  part. Setting ``spectral_shift = "auto"`` for a repulsive-dominant
-  temperature scan still saves the extra solve.
+  part. For a repulsive-dominant temperature scan, a *number* for
+  ``spectral_shift`` (the warning of the re-solve prints the shift it used)
+  saves the extra solve; ``"auto"`` does not, because sizing its shift takes a
+  largest-magnitude solve as well.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -1669,8 +1671,8 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
    ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
-   ``spectral_shift = "auto"`` up front avoids the extra solve on the
-   unprojected path. Power iteration does not use ``num_eigenvalues``.
+   ``spectral_shift`` to a number up front (the warning of the re-solve prints
+   the shift it used) avoids the extra solve on the unprojected path. Power iteration does not use ``num_eigenvalues``.
    When it projects onto a wider sector or not at all, it reports an
    eigenvalue only if the converged state has more than half of its weight
    in the channel, and ``NaN`` otherwise. Inspect the weights to see how
@@ -2370,7 +2372,8 @@ tensors on the IR nodes only. Two stages scale with the configured ``Nmat``
 ``seed_eigenvector`` (``seed``, :math:`2.25\, T_2(N_c)`) and the densified
 output gap with its gauge-fixed copy and four sector reflections
 (``output``, :math:`6\, T_2(N_c)`). The ``output`` stage also counts the
-:math:`k` eigenvectors on the IR nodes twice, as returned and as reordered
+matrix from the :math:`n_F` fermionic nodes to the output grid
+(:math:`16\, N_c\, n_F` bytes) and the :math:`k` eigenvectors on the IR nodes twice, as returned and as reordered
 (none for the power iteration). The IR axes also keep the fit and
 evaluation matrices of the uniform grid for the rest of the solve, complex
 and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
@@ -2457,7 +2460,7 @@ IR-basis (sparse-ir) compression of the Matsubara axis
 representation (IR) basis -- typically 50-100 nodes, improving with lower
 temperature. Requires the optional
 `sparse-ir <https://sparse-ir.readthedocs.io>`_ package
-(``pip install sparse-ir``). The kernel, the eigen-iteration, and the parity
+(``pip install -U "sparse-ir>=2.1.5" "pylibsparseir>=0.10"``). The kernel, the eigen-iteration, and the parity
 filtering all run on the sparse nodes, cutting the frequency-axis memory and
 compute by ``Nmat/L`` (20-40x). Note that ``Nmat`` keeps its role: the
 preceding FLEX run still produces (and must converge on) the uniform
@@ -2573,6 +2576,34 @@ re-run FLEX with ``write_densified = true``.
    commute with parity" warning (its projection was off) or if its gap
    function is used, in particular triplet runs; eigenvalues of
    parity-projected singlet runs are unchanged.
+
+.. warning::
+
+   **Changed in this version.** With ``matsubara_basis = "ir"``, the gap
+   function written on the ``Nmat`` grid (``gap_dynamic.npz``, and
+   ``gap.dat`` taken from it) is now right when the gap has a
+   frequency-independent part, as it does for a frequency-independent
+   attraction or, more weakly, for any instantaneous part of the vertex.
+   The IR basis cannot represent a constant, so earlier files are right at
+   the IR nodes only and oscillate between them with an error of the size of
+   the constant. Eigenvalues are not affected. Recompute an earlier IR run
+   if its gap function is used.
+
+   The values on the uniform grid are a regularized reconstruction from the
+   values at the nodes, which alone do not determine the constant uniquely.
+   Its error is of the order of ``ir_tol`` only when the spectrum of the
+   frequency-dependent part lies inside ``ir_wmax``. A warning is given when
+   the coefficients at the end of the basis still hold more than 1 % of the
+   gap (more than 30 times ``ir_tol`` if that is larger); the written values are then wrong by about that much. The usual
+   reason is the finite ``Nmat`` of the susceptibilities: increase ``Nmat`` of
+   the run that wrote them and of ``hwave_sc``. If that does not help, raise
+   ``ir_wmax``.
+
+   sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
+   indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
+   frequencies, i.e. a large ``Nmat`` at high temperature, now stops with a
+   message instead of using them. Upgrading sparse-ir alone may keep the old
+   backend, so upgrade both with the command above.
 
 .. _sc_dynamic_gpu_en:
 
@@ -5185,8 +5216,8 @@ the largest real part (its largest real part is below its smallest
 magnitude; in particular when its leading eigenvalue is negative), the
 solver, seeded or not, re-solves once with ``spectral_shift = "auto"``
 (largest real part), logs a WARNING, writes ``eigenvalue_selection:
-LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
-yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
+LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift`` to
+a number (the WARNING prints the shift it used) to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
 (``eigenvalue_selection: dense-LR``, or ``LR`` with a ``spectral_shift``, and

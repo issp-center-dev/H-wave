@@ -60,8 +60,9 @@ Without CuPy, <code class="docutils literal notranslate"><span class="pre">gpu</
 <li><p>sparse-ir module (optional; only for the IR-basis Matsubara axis of the
 dynamic Eliashberg solver, <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, and
 of the FLEX solver, <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>.
-Requires sparse-ir 2.0 or later. Install with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[ir]&quot;</span></code>
-(or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;sparse-ir&gt;=2&quot;</span></code>); without it, <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code> is a
+Requires sparse-ir 2.1.5 or later and its backend pylibsparseir 0.10 or
+later. Install with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[ir]&quot;</span></code>
+(or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;sparse-ir&gt;=2.1.5&quot;</span> <span class="pre">&quot;pylibsparseir&gt;=0.10&quot;</span></code>); without it, <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code> is a
 fail-fast error with this install hint.)</p></li>
 <li><p>h5netcdf, h5py, xarray and pandas modules (optional; only for the
 NetCDF output of <code class="docutils literal notranslate"><span class="pre">hwave.results.export</span></code> and <code class="docutils literal notranslate"><span class="pre">export_scan</span></code>,

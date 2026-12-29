@@ -562,7 +562,9 @@ upper bound. Every map that can be the last one – the map of
 criterion – runs the exact decomposition, so the
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_min_s</span></code> / <code class="docutils literal notranslate"><span class="pre">_c</span></code> written to the outputs are
 always exact. <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> decomposes exactly in every map (the
-behaviour of previous versions). The setting changes nothing on the
+behaviour of previous versions). The same setting governs the
+re-dressing of the susceptibilities by the in-process pairing
+(<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>). The setting changes nothing on the
 CPU path, nor with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>.
 Ignored with a warning unless <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.
 With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> (FLEX) the same rule applies to a run
@@ -1197,10 +1199,19 @@ matrices of the solve have dimension <code class="docutils literal notranslate">
 orbitals in the general scheme, or 8 orbitals in the reduced one) and
 <code class="docutils literal notranslate"><span class="pre">nmat</span> <span class="pre">*</span> <span class="pre">nvol</span> <span class="pre">*</span> <span class="pre">ndx^2</span></code> is at least <span class="math notranslate nohighlight">\(10^6\)</span>; smaller solves run
 serially. The pool takes at most <code class="docutils literal notranslate"><span class="pre">nmat</span> <span class="pre">//</span> <span class="pre">4</span></code> workers, so that every
-worker has at least four frequencies. The worker count in the start-up
+worker has at least four frequencies. The same setting also gives the
+threads of the transforms between Matsubara frequency and imaginary time
+(for complex arrays of at least <span class="math notranslate nohighlight">\(2^{20}\)</span> elements; <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>
+covers only the spatial FFTs) and, in FLEX, of the effective interaction
+of the general scheme and of the eigenvalues used in the search for the
+chemical potential (for blocks of dimension 3 or more; these are computed
+on the CPU in GPU runs too). The transforms of the dynamic Eliashberg
+solver of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, and of its static solver with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;calc&quot;</span></code>, use it as well (a GPU run does its transforms on the device). The worker count in the start-up
 log line is the configured upper bound. The threads give the serial
-result bit for bit. The number of workers is also capped one below the
-thread limit of the loaded OpenBLAS build (its <code class="docutils literal notranslate"><span class="pre">MAX_THREADS</span></code> build
+result bit for bit, except on macOS (arm64) with numpy older than 2, where
+the transforms agree up to rounding. The number of workers is also capped one
+below the thread limit of the loaded OpenBLAS build (its <code class="docutils literal notranslate"><span class="pre">MAX_THREADS</span></code> build
 option, for example 64 in the numpy 1.26 wheel): OpenBLAS limits the
 number of threads that call it at once, and a pool above that limit
 crashed it (128 workers did, 64 did not). A request that is reduced logs

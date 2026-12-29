@@ -3369,7 +3369,7 @@ archive members) do not fit in memory, set <code class="docutils literal notrans
 sparse sampling nodes (typically 50-100), shrinking every frequency-axis
 row above by roughly <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">/</span> <span class="pre">L</span></code>. It requires the optional
 <a class="reference external" href="https://sparse-ir.readthedocs.io">sparse-ir</a> package
-(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">sparse-ir</span></code>). <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_memory_cap_gb</span></code> caps the
+(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">&quot;sparse-ir&gt;=2.1.5&quot;</span> <span class="pre">&quot;pylibsparseir&gt;=0.10&quot;</span></code>). <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_memory_cap_gb</span></code> caps the
 host side of this path explicitly (the existing static-bond key of the
 same name, reused here); when even the streaming residency would not fit,
 the in-process entry refuses BEFORE the first FLEX map (a long FLEX run is
@@ -4279,7 +4279,7 @@ times the available memory, not <code class="docutils literal notranslate"><span
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><strong>Running FLEX on the IR basis.</strong> Install the optional dependency once
-(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">sparse-ir</span></code>), then add a single line under
+(<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">&quot;sparse-ir&gt;=2.1.5&quot;</span> <span class="pre">&quot;pylibsparseir&gt;=0.10&quot;</span></code>), then add a single line under
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> of any existing FLEX input — every other line, including
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, stays as it is:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
@@ -4952,13 +4952,16 @@ where <span class="math notranslate nohighlight">\(N_d = N_{\mathrm{orb}} \times
 bit-for-bit agreement with earlier releases) sets the threads of the
 spatial FFTs; for a large run set it to the number of cores given to the
 job. The environment variable <code class="docutils literal notranslate"><span class="pre">HWAVE_RPA_THREADS</span></code> sets the threads of
-the RPA solve of the spin and charge channels (default: the number of
+the RPA solve of the spin and charge channels, of the transforms between
+Matsubara frequency and imaginary time, and of the effective interaction
+and the eigenvalues of the general scheme (default: the number of
 cores, at most 4; capped below the thread limit of OpenBLAS; used only
-for large problems). Leaving it unset is usually enough: the solve is
-limited by memory bandwidth, and in our measurements it stopped getting
-faster at about four threads. <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> and
-<code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS</span></code> set neither of the two; H-wave pins the BLAS to
-one thread around its batched small-matrix solves, so there is no need to
+for large problems). Leaving it unset is usually enough: several of these
+steps are limited by memory bandwidth, and in our measurements most of
+the gain was reached at four threads. The results do not
+depend on it (with numpy older than 2 on macOS, up to rounding).
+<code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> and <code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS</span></code> set neither of the two;
+H-wave pins the BLAS to one thread around its batched small-matrix solves, so there is no need to
 set <code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS=1</span></code> yourself. FLEX logs the settings at the
 start of a CPU run (<code class="docutils literal notranslate"><span class="pre">CPU</span> <span class="pre">threads:</span> <span class="pre">fft_workers</span> <span class="pre">=</span> <span class="pre">...,</span> <span class="pre">RPA</span> <span class="pre">solve</span> <span class="pre">pool:</span> <span class="pre">up</span>
 <span class="pre">to</span> <span class="pre">...</span> <span class="pre">workers</span></code>). See <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code> in <a class="reference internal" href="../../rpa/filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">Parameter files</span></a> for the
