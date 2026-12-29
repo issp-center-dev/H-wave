@@ -23,7 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BIN = pathlib.Path(sys.executable).parent
 COMMANDS = ("hwave", "hwave_dos", "hwave_sc", "hwave_sigma_split",
             "hwave_tsweep")
-CASES = ("uhfr/coulombintra", "uhfk/coulombintra")
+CASES = ("uhfr/coulombintra", "uhfk/CoulombIntra")
 
 
 def energies(path):

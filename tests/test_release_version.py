@@ -135,6 +135,16 @@ class TestReleaseVersion(unittest.TestCase):
 class TestInstalledPackageCheck(unittest.TestCase):
     STATUS = "converged = true\niterations = 3\n"
 
+    def test_cases_exist(self):
+        # compared with the directory listing: on a case-insensitive file
+        # system a path with the wrong case opens as well
+        for case in package.CASES:
+            with self.subTest(case=case):
+                solver, name = case.split("/")
+                directory = REPO / "tests" / solver
+                self.assertIn(name, [p.name for p in directory.iterdir()])
+                self.assertTrue((directory / name / "output_ref").is_dir())
+
     def test_agreement(self):
         self.assertEqual(package.case_problems(
             {"energy_total": -1.0 + 1e-9}, {"energy_total": -1.0},
