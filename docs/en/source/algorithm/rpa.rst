@@ -821,7 +821,7 @@ of **both** pairs swapped, :math:`(\mu m) \leftrightarrow (m \mu)`. In this
 orientation every order of the ring is the functional derivative of
 :math:`\mathrm{Tr}\,(\bar\chi \hat{U})^n`, so the self-energy is
 conserving (derivable from a Luttinger-Ward functional), and it is the
-orientation of the exact second order :math:`W^{(2)}`. Earlier versions
+orientation of the exact second order :math:`W^{(2)}`. Earlier development versions
 contracted the ring from third order on without the swap (issue #251); the
 results of multi-orbital models with any inter-orbital interaction
 (CoulombInter, Hund, Exchange, Ising, PairHop) change, while an intra-orbital
@@ -980,7 +980,7 @@ names ``"local"``. The results of development versions before 2.0.0 can therefor
 longer be reproduced by a setting; use an earlier revision for that.
 
 Single-band inputs containing only ``CoulombIntra`` agree with those
-releases to round-off, while every multi-orbital on-site interaction
+versions to round-off, while every multi-orbital on-site interaction
 (:math:`U'`, ``Hund``, ``Ising``, ``Exchange``, ``PairHop``,
 ``PairLift``) and every off-site interaction changes the general-path
 result.
@@ -1028,7 +1028,7 @@ the interaction file occupies the slot :math:`(m, a, b)` of the channel
 with :math:`R_m = -R`, and its reverse row :math:`V_{ba}(-R)` the slot
 :math:`(-m, b, a)`: that is the channel whose exchange crossing acts on
 the bond of a transfer row :math:`(R, a, b)` (issue #232; earlier
-releases filed the row on the channel :math:`R_m = R`, i.e. on the
+development versions filed the row on the channel :math:`R_m = R`, i.e. on the
 opposite bond). The dressed objects
 :math:`\chi_s = [1 - \bar\chi S]^{-1}\bar\chi` and
 :math:`\chi_c = [1 + \bar\chi C]^{-1}\bar\chi` and their
