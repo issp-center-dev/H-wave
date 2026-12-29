@@ -169,7 +169,7 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
 
 def test_preflight_checks_num_eigenvalues_of_the_dynamic_solver():
     base = _valid_base()
-    for value in ("many", None, float("nan"), float("inf")):
+    for value in ("many", None, 4.5, "4.5", float("nan"), float("inf")):
         base["eliashberg"]["Num_Eigenvalues"] = value
         with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
             ts.preflight(base, {"run_eliashberg": True})

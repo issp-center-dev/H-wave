@@ -238,10 +238,13 @@ def preflight(base, cont):
                                  "[eliashberg] fft_workers")
             num = base["eliashberg"].get("num_eigenvalues", 10)
             try:
+                valid = isinstance(num, str) or int(num) == num
                 int(num)        # as the dynamic solvers read it
             except (TypeError, ValueError, OverflowError):
+                valid = False
+            if not valid:
                 raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
-                                 % (num,)) from None
+                                 % (num,))
         elif has_ncond:
             raise ValueError(
                 "[mode.param] Ncond: the static solver of hwave_sc needs filling; "
@@ -283,6 +286,7 @@ def _check_so_output_names(base, rung_outs):
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
         return
+    from hwave.solver.base import _same_file_key, npz_path
     from hwave.solver.eliashberg.dynamic_so import check_output_names
     eli = base["eliashberg"]
     names = {"output_gap": eli.get("output_gap", "gap.dat"),
@@ -290,14 +294,11 @@ def _check_so_output_names(base, rung_outs):
     flex_out = base.get("file", {}).get("output", {})
     for rung_out in rung_outs:
         check_output_names(rung_out, *names.values())
-        archives = {}
-        for key in ("chiq", "chi0q", "green", "sigma"):
-            name = str(flex_out.get(key) or "")
-            if name:
-                name = name if name.endswith(".npz") else name + ".npz"
-                archives[os.path.realpath(os.path.join(rung_out, name))] = key
+        archives = {_same_file_key(npz_path(os.path.join(rung_out, flex_out[key]))): key
+                    for key in ("chiq", "chi0q", "green", "sigma")
+                    if isinstance(flex_out.get(key), str)}   # else refused by FLEX
         for key, name in names.items():
-            path = os.path.realpath(os.path.join(rung_out, name))
+            path = _same_file_key(os.path.join(rung_out, name))
             if path in archives:
                 raise ValueError(
                     "[eliashberg] %s = %r would overwrite the %s archive of the FLEX "

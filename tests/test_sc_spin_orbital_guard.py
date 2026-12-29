@@ -381,8 +381,9 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         import hwave.tsweep as ts
         with tempfile.TemporaryDirectory() as d:
             for key, name, archive in (("output_gap", "sigma.npz", "sigma"),
+                                       ("output_gap", "Sigma.npz", "sigma"),
                                        ("output_eigenvalue", "./green.npz", "green")):
-                with self.subTest(key):
+                with self.subTest(key=key, name=name):
                     base, cont = self._base({"enable_spin_orbital": True})
                     cont.update(warm_start=False, output_dir="tsweep", temperatures=[0.2, 0.1])
                     base["continuation"] = cont
