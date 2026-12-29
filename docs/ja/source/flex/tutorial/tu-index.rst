@@ -3365,11 +3365,11 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 3.587e-01
+      convergence: |dSigma|/|Sigma| = 2.996e-01
     ...
     FLEX iteration 59/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 8.870e-07
+      convergence: |dSigma|/|Sigma| = 8.345e-07
     FLEX converged after 59 iterations
 
 （粒子ホール対称なハーフフィリング模型のため\ :math:`\mu = 0`\ となります。）
@@ -4135,12 +4135,12 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
     FLEX._find_mu_dressed: mu = 1.562757
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
-    FLEX._find_mu_dressed: mu = 1.551623
-      convergence: |dSigma|/|Sigma| = 7.139e-01
+    FLEX._find_mu_dressed: mu = 1.553287
+      convergence: |dSigma|/|Sigma| = 7.989e-01
     ...
     FLEX iteration 62/200
-    FLEX._find_mu_dressed: mu = 1.512917
-      convergence: |dSigma|/|Sigma| = 8.716e-07
+    FLEX._find_mu_dressed: mu = 1.519494
+      convergence: |dSigma|/|Sigma| = 9.156e-07
     FLEX converged after 62 iterations
 
 
