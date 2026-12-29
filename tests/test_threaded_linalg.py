@@ -3,7 +3,9 @@ must reproduce the serial numpy result to rounding, and dress_batch /
 dress_and_build_w must not move under ``workers``. Not bit for bit: the
 serial reference may run on multithreaded BLAS while the workers pin BLAS to
 one thread, so the summation order (last digit) can differ."""
+import threading
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -271,6 +273,57 @@ class TestDressAndBuildWWorkers(unittest.TestCase):
                                 res.collapse_c, res.static_s, res.static_c, res.cond_min_s)
         for a, b in zip(out[1], out[3]):
             np.testing.assert_allclose(a, b, rtol=RTOL, atol=ATOL)
+
+
+@needs_pool
+class TestRunSlicesAndEigvals(unittest.TestCase):
+
+    def test_slices_cover_the_range_once(self):
+        for n, workers, split in ((7, 3, 1), (7, 3, 4), (100, 4, 4), (2, 8, 1), (5, 1, 4)):
+            with self.subTest(n=n, workers=workers, split=split):
+                hits = np.zeros(n, dtype=int)
+                sizes = []
+
+                def work(s):
+                    hits[s] += 1
+                    sizes.append(s.stop - s.start)
+
+                tl.run_slices(n, work, workers=workers, min_rows=1, split=split)
+                np.testing.assert_array_equal(hits, 1)
+                expected = 1 if workers == 1 else min(n, min(n, workers) * split)
+                self.assertEqual(len(sizes), expected)
+
+    def test_short_stacks_stay_in_the_calling_thread(self):
+        names = []
+        work = lambda s: names.append(threading.current_thread().name)
+        tl.run_slices(4, work, stack=16, workers=4)            # 64 matrices < _MIN_ROWS
+        self.assertEqual(names, [threading.current_thread().name])
+
+    def test_error_of_a_chunk_is_raised_after_all_chunks(self):
+        done = []
+
+        def work(s):
+            if s.start == 0:
+                raise ValueError("first chunk")
+            done.append(s.start)
+
+        with self.assertRaisesRegex(ValueError, "first chunk"):
+            tl.run_slices(4, work, workers=4, min_rows=1)
+        self.assertEqual(sorted(done), [1, 2, 3])
+
+    def test_eigvals_equal_numpy_bit_for_bit(self):
+        rng = np.random.default_rng(5)
+        a = rng.standard_normal((6, 7, 4, 4)) + 1j * rng.standard_normal((6, 7, 4, 4))
+        with tl.single_blas_thread():
+            ref = np.linalg.eigvals(a)
+        with mock.patch.object(tl, "_run", side_effect=tl._run) as run:
+            out = tl.eigvals(a, workers=3, min_rows=1)
+        self.assertEqual(len(run.call_args[0][0]), 3)
+        self.assertEqual(out.shape, ref.shape)
+        np.testing.assert_array_equal(out, ref)
+        np.testing.assert_array_equal(tl.eigvals(a[0, 0], workers=3, min_rows=1), ref[0, 0])
+        real = a.real
+        np.testing.assert_array_equal(tl.eigvals(real, workers=3), np.linalg.eigvals(real))
 
 
 if __name__ == "__main__":

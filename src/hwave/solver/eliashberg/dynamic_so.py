@@ -670,6 +670,8 @@ def solve_dynamic_so(input_dict):
     # checked before anything is read (issue #391)
     from hwave.solver.threaded import validate_fft_workers
     fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
+    from hwave.solver.rpa import rpa_solve_workers
+    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
     max_iter = read_max_iter(eli)
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
