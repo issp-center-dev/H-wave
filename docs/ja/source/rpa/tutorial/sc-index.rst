@@ -414,8 +414,10 @@ once with different spellings``\ というエラーで拒否します（スピ�
   非射影の求解にも適用されます。シード（固有ベクトル継続、\ ``seed_eigenvector``\ ）付きの
   ``arnoldi``\ の実行（\ ``hwave_tsweep``\ の 2 段目以降など）も、同じ射影の求解と同じ
   自動の解き直しを受けます。シードは ARPACK の開始ベクトルにすぎず、報告する固有値
-  （実部最大）を変えません。斥力優勢な温度スキャンで\ ``spectral_shift = "auto"``\ を
-  指定すると、余分な求解を省けます。
+  （実部最大）を変えません。斥力優勢な温度スキャンでは、\ ``spectral_shift``\ に
+  *数値* を指定すると（解き直しの警告に、使ったシフトの値が表示されます）余分な求解を
+  省けます。\ ``"auto"``\ では、シフトを決めるためにも絶対値最大の求解を行うので
+  省けません。
 - ``gpu``: ``true``\ でカーネル適用（matvec/matmat、FFT 畳み込み）を GPU（CuPy）で
   実行します。``frequency = "dynamic"``\ と\ ``frequency = "static"``\ の **両方** に
   対応します（デフォルト\ ``false``\ ）。固有値ソルバー本体（ARPACK Arnoldi・べき乗
@@ -1524,8 +1526,8 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
    ``"dense-LR"``\ ・``"shift-invert"``\ ・``"iteration"``\ ・``"not-converged"``
    （保証された主固有値が無く、値は\ ``NaN``\ ））。npz のキーとしても、
    ``eigenvalue.dat``\ の\ ``# eigenvalue_selection: ...``\ ヘッダー行としても
-   書き出されます。あらかじめ\ ``spectral_shift = "auto"``\ を指定しておけば非射影
-   経路での追加の求解は生じません。べき乗反復では\ ``num_eigenvalues``\ を使いません。
+   書き出されます。あらかじめ\ ``spectral_shift``\ に数値（解き直しの警告に、使った
+   シフトの値が表示されます）を指定しておけば、非射影経路での追加の求解は生じません。べき乗反復では\ ``num_eigenvalues``\ を使いません。
    より広いセクターへ射影した場合や射影しない場合は、収束した状態の重みの半分より
    多くがチャネルにあるときだけ固有値を報告し、それ以外は\ ``NaN``\ とします。
    その状態がどの程度純粋かは重みで確認してください。
@@ -4805,7 +4807,8 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
 絶対値の最小値を下回るとき。特に主要固有値が負のとき）は、seed の有無によらず
 ``spectral_shift = "auto"``\ （実部最大）で一度だけ解き直し、WARNING を出して
 ``eigenvalue.dat``\ に\ ``eigenvalue_selection: LR_retry``\ と注記を書きます。
-余分な求解を避けるには\ ``spectral_shift = "auto"``\ を自分で指定してください。
+余分な求解を避けるには\ ``spectral_shift``\ に数値（WARNING に、使ったシフトの値が
+表示されます）を指定してください。
 ``num_eigenvalues``\ が反対称空間の次元マイナス1に達すると縮約演算子を密行列として
 対角化し、実部最大の固有値を残します（\ ``eigenvalue_selection: dense-LR``\ 、
 ``spectral_shift``\ を指定したときは\ ``LR``\ 、その行列が厳密にゼロなら\ ``null-operator``\ ）。

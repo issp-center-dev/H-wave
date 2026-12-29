@@ -4,12 +4,14 @@ The on-site FLEX, RPA and hwave_sc runs use the parent of the bond FLEX
 work (SO_REFERENCE_COMMIT). FLEX now writes scf_status.dat by default.
 Disable that extra file in both inputs to compare the original output set.
 
-The two static hwave_sc bond runs use the first commit that sums the
-static bubble over frequency chunks (SO_STATIC_BOND_COMMIT, #345). As in
-#413, the pin before it, the new summation order changed the last bits
-and with them the eigenvector phases and the basis of a degenerate pair.
-Pinning just these two rows to the first revision with the new contraction
-keeps the bitwise check on the production path.
+The two static hwave_sc bond runs use the first commit that sizes the shift
+of the largest-real re-solve from the eigenvalues already found
+(SO_STATIC_BOND_COMMIT, #298). The shift moved in its last digits, and with
+it the rounding of the eigenvalues (5e-15) and the phase of the second
+eigenvector; with the former shift the outputs still equal the previous pin,
+the first commit that sums the static bubble over frequency chunks (#345).
+As there and in #413, moving the pin of just these two rows keeps the
+bitwise check on the production path.
 
 Run the same inputs on the corresponding checkout and on this tree, each
 in its own subprocess (``PYTHONPATH=<tree>/src``, BLAS/OpenMP threads
@@ -99,7 +101,7 @@ SO_REFERENCE_PATH_ENV = "HWAVE_SO_REFERENCE_CHECKOUT"
 #: set to a true-ish value: an unusable reference checkout is a failure
 SO_REFERENCE_REQUIRE_ENV = "HWAVE_REQUIRE_SO_REFERENCE"
 
-SO_STATIC_BOND_COMMIT = "0d7a1fe19503c2c9de571e45e06280e31f0aceab"
+SO_STATIC_BOND_COMMIT = "875f1ee92d5dcab2d256dd78359643ea3fd3a078"
 SO_STATIC_BOND_PATH_ENV = "HWAVE_SO_STATIC_BOND_CHECKOUT"
 SO_STATIC_BOND_REQUIRE_ENV = "HWAVE_REQUIRE_SO_STATIC_BOND"
 

@@ -5,6 +5,7 @@ leading lambda; spectral_shift asks ARPACK for the largest-REAL eigenvalue
 (which='LR') on the right-half-plane-shifted operator A + sigma*I, recovering
 the physical SC eigenvalue even for complex (non-Hermitian) spectra."""
 import unittest
+from unittest import mock
 
 import numpy as np
 from scipy.sparse.linalg import LinearOperator
@@ -49,6 +50,24 @@ class TestArnoldiSpectralShiftSelection(unittest.TestCase):
         lead, _, info = sc_eigen._solve_leading(mk, n, "arnoldi", num_eigenvalues=3)
         np.testing.assert_allclose(lead.real, 0.05, rtol=0, atol=1e-6)
         assert info["selection"] == "LR_retry"
+
+    def test_retry_takes_its_shift_from_the_lm_set(self):
+        """The re-solve makes no second which='LM' solve for the spectral
+        radius (issue #298); an explicit "auto" still samples it."""
+        real_eigs = sc_eigen.eigs
+        for option, expected in ((None, ["LM", "LR"]), ("auto", ["LM", "LR"])):
+            solves = []
+
+            def eigs(A, *a, **k):
+                solves.append(k["which"])
+                return real_eigs(A, *a, **k)
+
+            mk, n = _make_operator_for(SPECTRUM)
+            with mock.patch.object(sc_eigen, "eigs", eigs):
+                lead, _, _info = sc_eigen._solve_leading(
+                    mk, n, "arnoldi", num_eigenvalues=3, spectral_shift=option)
+            assert solves == expected, (option, solves)
+            np.testing.assert_allclose(lead.real, 0.05, rtol=0, atol=1e-6)
 
     def test_lm_set_that_certifies_its_leading_is_kept(self):
         """A LM set whose largest real part is at least its smallest

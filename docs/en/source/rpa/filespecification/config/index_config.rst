@@ -546,7 +546,9 @@ that has no effect under the current settings.
   criterion -- runs the exact decomposition, so the
   ``longitudinal_bond_cond_min_s`` / ``_c`` written to the outputs are
   always exact. ``"always"`` decomposes exactly in every map (the
-  behaviour of previous versions). The setting changes nothing on the
+  behaviour of previous versions). The same setting governs the
+  re-dressing of the susceptibilities by the in-process pairing
+  (``longitudinal_bond_pairing``). The setting changes nothing on the
   CPU path, nor with ``longitudinal_bond_guard_freqs = "static"``.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
   With ``enable_spin_orbital = true`` (FLEX) the same rule applies to a run

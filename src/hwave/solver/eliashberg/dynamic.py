@@ -2631,7 +2631,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     from hwave.solver.eliashberg.output import (
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
-    from hwave.solver.eliashberg.eigen import _resolve_spectral_shift, _solve_leading
+    from hwave.solver.eliashberg.eigen import (
+        _auto_lr_shift, _resolve_spectral_shift, _solve_leading)
 
     if parity_leakage_policy not in ("warn", "refuse"):
         raise ValueError("parity_leakage_policy must be 'warn' or 'refuse', got {!r}"
@@ -3002,6 +3003,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 uncertified = (not no_match and not negative
                                and leading_re < m_min - tol_c)
                 if no_match or negative or uncertified:
+                    # The set already holds the largest |lambda|, which sizes
+                    # the "auto" shift: no second LM solve for it (issue #298)
+                    retry_shift = _auto_lr_shift(vals_arr)
                     if uncertified:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d): the "
@@ -3010,29 +3014,32 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             "eigenvalue with a larger real part may lie outside "
                             "the computed set; re-solving with spectral_shift = "
                             "\"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or raise num_eigenvalues "
-                            "to avoid the extra solve",
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) or raise num_eigenvalues to avoid the "
+                            "extra solve",
                             logger_label, num_eigenvalues, pairing_type,
-                            leading_re, m_min)
+                            leading_re, m_min, retry_shift)
                     elif no_match:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no eigenpair that belongs to the '%s' "
                             "channel; re-solving with spectral_shift = "
                             "\"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or raise "
-                            "num_eigenvalues to avoid the extra solve",
-                            logger_label, num_eigenvalues, pairing_type)
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) or raise num_eigenvalues to avoid the "
+                            "extra solve",
+                            logger_label, num_eigenvalues, pairing_type,
+                            retry_shift)
                     else:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no positive '%s' eigenvalue (leading "
                             "Re(lambda) = %.4g); re-solving with spectral_shift "
                             "= \"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" to avoid the extra "
-                            "solve",
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) to avoid the extra solve",
                             logger_label, num_eigenvalues, pairing_type,
-                            leading_re)
+                            leading_re, retry_shift)
                     # the first solve's eigenvectors (ARPACK's and their
                     # reordered copy) are replaced by the re-solve's: drop
                     # them so they are not held through it (issue #393)
@@ -3041,7 +3048,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                         make_operator, vec_size, eigenvalue_method,
                         num_eigenvalues=num_eigenvalues,
                         sigma_shift=eli_param.get("sigma_shift"),
-                        spectral_shift="auto",
+                        spectral_shift=retry_shift,
                         start_vec=arnoldi_start)
                     eigenvalues_all = info.get("eigenvalues")
                     vecs_all = info.get("eigenvectors")

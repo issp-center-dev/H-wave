@@ -446,8 +446,10 @@ parameters:
   every rung after the first of ``hwave_tsweep``, gets the same projected
   solve and the same automatic re-solve: the seed is only the ARPACK start
   vector and does not change which eigenvalue is reported, the largest real
-  part. Setting ``spectral_shift = "auto"`` for a repulsive-dominant
-  temperature scan still saves the extra solve.
+  part. For a repulsive-dominant temperature scan, a *number* for
+  ``spectral_shift`` (the warning of the re-solve prints the shift it used)
+  saves the extra solve; ``"auto"`` does not, because sizing its shift takes a
+  largest-magnitude solve as well.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -1669,8 +1671,8 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
    ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
-   ``spectral_shift = "auto"`` up front avoids the extra solve on the
-   unprojected path. Power iteration does not use ``num_eigenvalues``.
+   ``spectral_shift`` to a number up front (the warning of the re-solve prints
+   the shift it used) avoids the extra solve on the unprojected path. Power iteration does not use ``num_eigenvalues``.
    When it projects onto a wider sector or not at all, it reports an
    eigenvalue only if the converged state has more than half of its weight
    in the channel, and ``NaN`` otherwise. Inspect the weights to see how
@@ -5185,8 +5187,8 @@ the largest real part (its largest real part is below its smallest
 magnitude; in particular when its leading eigenvalue is negative), the
 solver, seeded or not, re-solves once with ``spectral_shift = "auto"``
 (largest real part), logs a WARNING, writes ``eigenvalue_selection:
-LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
-yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
+LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift`` to
+a number (the WARNING prints the shift it used) to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
 (``eigenvalue_selection: dense-LR``, or ``LR`` with a ``spectral_shift``, and

@@ -2709,10 +2709,11 @@ def _arpack_retained_bytes(dim, k, shift_kind):
     * ``"numeric"``: ``0`` (one largest-real solve, nothing kept);
     * ``"auto"``: ``16 p (dim + 1)``, the eigenvectors and eigenvalues of the
       which='LM' spectral-radius solve that sizes the shift;
-    * ``"none"`` (unshifted): ``16 (p (dim + 1) + k)``, the same set (its
-      largest-real re-solve runs that spectral-radius solve) plus the
-      eigenvalues of the first which='LM' solve, whose eigenvectors are one
-      of the ``3 k`` reduced columns of the ARPACK branch."""
+    * ``"none"`` (unshifted): ``16 (p (dim + 1) + k)``: the eigenvalues of
+      the first which='LM' solve, whose eigenvectors are one of the ``3 k``
+      reduced columns of the ARPACK branch, plus the allowance of
+      ``"auto"``. The largest-real re-solve sizes its shift from the first
+      set and runs no spectral-radius solve, so that allowance is a margin."""
     if shift_kind == "numeric":
         return 0
     radius_set = max(0, min(_SHIFT_ESTIMATE_PAIRS, dim - 2)) * (dim + 1)

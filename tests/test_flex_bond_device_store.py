@@ -18,6 +18,7 @@ parsing. The real-device counterparts are in ``tests/test_flex_bond_gpu.py``
 """
 import contextlib
 import math
+import sys
 import tempfile
 import types
 import unittest
@@ -670,6 +671,133 @@ class TestStoreLeavesTheDeviceBeforeThePairingKernel(unittest.TestCase):
         # leaves the kernel no room, which is the situation the release fixes
         _kept, res_k = self._run("device", release=False)
         self.assertEqual(res_k, ["host"])
+
+
+class TestPairingRedressGuard(unittest.TestCase):
+    """The pairing's re-dressing runs under the FLEX map's guard setting and
+    worker count (issue #298), with unchanged results; the log gives the time
+    of each phase."""
+
+    def _run(self, guard_exact):
+        from hwave.solver import flex_bond as fb
+        real, calls = fb._dress, []
+
+        def spy(*a, **k):
+            if a[7] is None:                       # the pairing's own calls
+                calls.append((k.get("guard_exact"), k.get("workers")))
+            return real(*a, **k)
+
+        with mock.patch.object(fb, "_dress", spy), \
+                self.assertLogs("qlms.solver.eliashberg_bond", level="INFO") as cm:
+            out = _solve("device", "singlet", half=self.half,
+                         extra={"longitudinal_bond_guard_exact": guard_exact,
+                                "fft_workers": 2})
+        return out, calls, "\n".join(cm.output)
+
+    def test_guard_setting_reaches_the_redressing(self):
+        for self.half in (False, True):
+            with self.subTest(half=self.half):
+                ref, calls_a, _ = self._run("always")
+                out, calls_d, log = self._run("decide")
+                self.assertTrue(calls_a)
+                self.assertEqual(set(calls_a), {("always", 2)})
+                self.assertEqual(set(calls_d), {("decide", 2)})
+                self.assertNotIn("pairing_singlet_error", out[1])
+                lam, lam0 = (float(g[1]["pairing_singlet_eigenvalue"]) for g in (out, ref))
+                self.assertLessEqual(abs(lam - lam0), _EIG_TOL * abs(lam0))
+                gap, gap0 = (g[1]["pairing_singlet_gap"] for g in (out, ref))
+                _close_modulo_phase(self, gap, gap0, "gap", _phase(gap, gap0))
+                for text in ("pairing vertex built in", "device memory released in",
+                             "kernel prepared in", "eigenvalue problem solved in"):
+                    self.assertIn(text, log)
+
+    def test_refusal_does_not_depend_on_the_setting(self):
+        """With the floor just above the last map's worst score both settings
+        refuse the re-dressing, with the same message."""
+        from hwave.solver import bond_channels as bc
+        from hwave.solver.eliashberg import bond_io as io
+        real = io._run_inprocess_pairing
+        for half in (False, True):
+            gi = _solve("device", half=half)[1]
+            worst = min(float(gi["longitudinal_bond_cond_min_s"]),
+                        float(gi["longitudinal_bond_cond_min_c"]))
+            for factor, refused in ((1.0 + 1e-6, True), (1.0 - 1e-6, False)):
+                def wrapped(*a, **k):
+                    with mock.patch.object(bc, "_BOND_COND_FLOOR", worst * factor):
+                        return real(*a, **k)
+
+                errors = []
+                for guard_exact in ("always", "decide"):
+                    with mock.patch.object(io, "_run_inprocess_pairing", wrapped):
+                        out = _solve("device", "singlet", half=half,
+                                     extra={"longitudinal_bond_guard_exact": guard_exact})
+                    errors.append(out[1].get("pairing_singlet_error"))
+                with self.subTest(half=half, refused=refused):
+                    self.assertEqual(errors[0], errors[1])
+                    if refused:
+                        self.assertTrue(errors[0].startswith("vertex: BondConditioningError"),
+                                        errors[0])
+                    else:
+                        self.assertIsNone(errors[0])
+
+    def _solve_with_stream(self, fail_at=None, unavailable=False):
+        """A "both" solve in which the ``fail_at``-th synchronization of the
+        timing raises (a deferred error of the preceding device work), or the
+        stream interface is missing there; returns green_info and the number
+        of timing calls."""
+        calls = []
+
+        class Stream:
+            def synchronize(self):
+                # the solver's own transfers synchronize too: leave them alone
+                if sys._getframe(1).f_code.co_name == "clock":
+                    calls.append(True)
+                    if len(calls) == fail_at:
+                        raise RuntimeError("deferred device error")
+
+        def get_current_stream():
+            if unavailable and sys._getframe(1).f_code.co_name == "clock":
+                calls.append(True)
+                raise AttributeError("no stream interface")
+            return Stream()
+
+        def setup(cp):
+            cp.cuda.get_current_stream = get_current_stream
+
+        return _solve("device", "both", setup=setup)[1], len(calls)
+
+    def test_deferred_device_error_fails_its_phase(self):
+        """The synchronization before a time is read may raise the deferred
+        error of the preceding device work: that phase fails, and no eigenpair
+        computed from it is published. The other channel is not affected."""
+        _, total = self._solve_with_stream()
+        # setup, then per channel: start, vertex, release, start, kernel, solve
+        self.assertEqual(total, 13)
+        both = ("singlet", "triplet")
+        phases = [(both, "setup")]
+        for eta in both:
+            phases += [((eta,), "vertex")] * 3 + [((eta,), "kernel/solver")] * 3
+        for n, (failed, phase) in enumerate(phases, 1):
+            with self.subTest(call=n, phase=phase):
+                info, _ = self._solve_with_stream(fail_at=n)
+                for eta in both:
+                    error = info.get("pairing_{}_error".format(eta))
+                    if eta in failed:
+                        self.assertEqual(
+                            error, phase + ": RuntimeError: deferred device error")
+                        self.assertNotIn("pairing_{}_eigenvalue".format(eta), info)
+                        self.assertNotIn("pairing_{}_gap".format(eta), info)
+                    else:
+                        self.assertIsNone(error)
+                        self.assertIn("pairing_{}_eigenvalue".format(eta), info)
+
+    def test_missing_stream_interface_harms_no_channel(self):
+        """Without a stream to wait for, only the times lose their meaning."""
+        info, calls = self._solve_with_stream(unavailable=True)
+        self.assertEqual(calls, 13)
+        for eta in ("singlet", "triplet"):
+            self.assertNotIn("pairing_{}_error".format(eta), info)
+            self.assertIn("pairing_{}_eigenvalue".format(eta), info)
 
 
 def _store_spy():
