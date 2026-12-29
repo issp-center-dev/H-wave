@@ -195,7 +195,7 @@ def _check_so_flex_handover(base):
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import (
-        canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
+        SOLVER_MODES, canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
     # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
     # in hwave_sc
     base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
@@ -210,6 +210,12 @@ def preflight(base, cont):
     if cont.get("run_eliashberg", True) or in_process_pairing(base):
         read_max_iter(base.get("eliashberg"))
         read_num_eigenvalues(base.get("eliashberg"))
+    if in_process_pairing(base):
+        # read in any case by the pairing step of FLEX
+        smode = base.get("eliashberg", {}).get("solver_mode", SOLVER_MODES[0])
+        if str(smode).lower() not in SOLVER_MODES:
+            raise ValueError("[eliashberg] solver_mode must be one of %s, got %r"
+                             % (", ".join(map(repr, SOLVER_MODES)), smode))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(

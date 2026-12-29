@@ -186,6 +186,44 @@ def test_preflight_checks_num_eigenvalues(frequency):
         ts.preflight(base, {"run_eliashberg": True})
 
 
+def test_preflight_checks_solver_mode_of_the_in_process_pairing():
+    """The FLEX step reads solver_mode, in any case, when it solves the pairing
+    itself; it used to refuse an unknown one after the sweep had replaced its
+    summary and manifest."""
+    base = _valid_base()
+    param = base["mode"]["param"]
+    for value in ("bogus", "", None, 1):
+        base["eliashberg"]["Solver_Mode"] = value
+        base["eliashberg"].pop("solver_mode", None)
+        ts.preflight(base, {"run_eliashberg": False})      # not read
+        param["longitudinal_bond_pairing"] = "singlet"
+        for run_eli in (False, True):
+            with pytest.raises(ValueError, match=r"\[eliashberg\] solver_mode"):
+                ts.preflight(base, {"run_eliashberg": run_eli})
+        del param["longitudinal_bond_pairing"]
+    param["longitudinal_bond_pairing"] = "singlet"
+    for value in ("iteration", "Eigenvalue", "BOTH"):
+        base["eliashberg"]["Solver_Mode"] = value
+        ts.preflight(base, {"run_eliashberg": False})
+    del base["eliashberg"]["Solver_Mode"]
+    ts.preflight(base, {"run_eliashberg": False})
+
+
+def test_unknown_in_process_solver_mode_leaves_the_checkpoint(monkeypatch, tmp_path):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=False)
+    base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+    ts.run(base, base_dir=str(tmp_path))
+    files = [p for p in sorted((tmp_path / "sweep").rglob("*")) if p.is_file()]
+    before = [p.read_bytes() for p in files]
+    base["eliashberg"]["solver_mode"] = "bogus"
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match=r"\[eliashberg\] solver_mode"):
+        ts.run(base, base_dir=str(tmp_path))
+    assert calls == {"flex": [], "eli": []}
+    assert [p.read_bytes() for p in files] == before
+
+
 def test_make_rung_dicts_first_rung_no_seeds():
     base = _valid_base()
     base["file"]["input"]["sigma_init"] = "stale.npz"      # must be stripped
