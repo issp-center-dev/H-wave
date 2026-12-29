@@ -28,6 +28,10 @@ _REFUSED = {
               "energies in the hopping table",
 }
 
+#: how far a hopping and its reverse may differ: absolute, as in UHFk, whose
+#: own limit is 1e-8, so that a table accepted here is accepted there
+HOPPING_ATOL = 1e-10
+
 _ORIGIN = (0, 0, 0)
 
 
@@ -110,8 +114,10 @@ def reverse(key):
     return (-x + 0, -y + 0, -z + 0), b, a
 
 
-def _agree(value, partner):
+def _agree(value, partner, hopping=False):
     diff = abs(complex(value) - complex(partner).conjugate())
+    if hopping:
+        return diff <= HOPPING_ATOL
     return diff <= REVERSE_ATOL + REVERSE_RTOL * abs(value)
 
 
@@ -165,12 +171,14 @@ def both_directions(table):
         out[key] = _value(value, name, key)
     for key, value in list(out.items()):
         partner = out.setdefault(reverse(key), value.conjugate())
+        # the kind of the table is not known here; the model applies the
+        # narrower limit of the hopping
         if not _agree(value, partner):
             raise _conflict(name, key, value, partner)
     return out
 
 
-def _closed(rows, name):
+def _closed(rows, name, hopping=False):
     """Refuse a table in which a row lacks its reverse."""
     for key, value in rows.items():
         back = reverse(key)
@@ -180,7 +188,7 @@ def _closed(rows, name):
                 hint="add {}: {}, or complete the table with "
                      "hwave.model.both_directions".format(back, _show(value.conjugate())),
                 meta={"missing": back})
-        if not _agree(value, rows[back]):
+        if not _agree(value, rows[back], hopping):
             raise _conflict(name, key, value, rows[back])
 
 
@@ -194,7 +202,7 @@ def hopping_table(table, norb):
         value = complex(_value(value, name, key))
         if value != 0:
             rows[key] = complex(value.real + 0.0, value.imag + 0.0)   # no -0.0
-    _closed(rows, name)
+    _closed(rows, name, hopping=True)
     return Table(sorted(rows.items()))
 
 

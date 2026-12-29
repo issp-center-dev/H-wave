@@ -4,6 +4,7 @@ import logging
 import os
 import shutil
 import tempfile
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +14,8 @@ import tomli
 
 from hwave.model import _toml
 from hwave.model._model import Model, cells
-from hwave.model._support import _NOT_YET, check_mode, preset, supported_modes
+from hwave.model._support import (
+    _NOT_YET, check_mode, preset, reduced_scheme_loss, supported_modes)
 from hwave.model._tables import INTERACTIONS, bond_lengths
 from hwave.model.errors import (
     ModelError, OutputExistsError, ReadBackError, UnsupportedModeError)
@@ -40,12 +42,26 @@ _CONTROLLED = {
     },
 }
 
-#: the bond-resolved routes change which models a mode accepts
-_BOND_KEYS = ("bond_channels", "longitudinal_bond_channels")
+#: the beginnings (lower case) of the keys of the bond-resolved routes,
+#: which change which models a mode accepts
+_BOND_PREFIXES = ("bond_", "longitudinal_bond_", "transverse_bond_")
+
+#: other keys (lower case) with which a solver would leave out or replace a
+#: part of the model, or would no longer stop at an impossible setting:
+#: the only value accepted, which is the default, and the reason
+_REFUSED_KEYS = {
+    "flag_fock": (True, "without the Fock terms UHFk ignores a part of the interactions"),
+    "spinful_vertex_exchange": (True, "without it RPA ignores a part of the interactions"),
+    "trustme_interaction_range": (
+        False, "it turns errors of UHFk into warnings, for example for a 2Sz that does not "
+        "fit the number of electrons, which is then changed"),
+    "chi0q_init": (None, "RPA then uses neither the hopping nor n and T of the model"),
+    "trans_mod": (None, "RPA then does not use the hopping of the model"),
+}
 
 #: the keys (lower case) of [file.input] that do not describe the model
 _FREE_INPUT = ("initial", "initial_mode", "initial_uhf", "geometry_uhf", "onebodyg_uhf",
-               "green_init", "chi0q_init")
+               "green_init")
 
 
 @dataclass(frozen=True)
@@ -135,12 +151,15 @@ def _apply_table(table, name, changes):
         if source is not None:
             raise ModelError("overrides: {} in [{}] is controlled by {}".format(
                 key, name, source))
-        if low in _BOND_KEYS:
+        if low.startswith(_BOND_PREFIXES):
             raise ModelError(
                 "overrides: {} is not supported here".format(key),
                 hint="the bond-resolved calculation accepts other models than the ones "
                      "checked by hwave.model; see its section of the manual and edit the "
                      "input file by hand")
+        if low in _REFUSED_KEYS and value is not _REFUSED_KEYS[low][0]:
+            raise ModelError("overrides: {} = {!r} is not supported here: {}".format(
+                key, value, _REFUSED_KEYS[low][1]))
         if name == "file.input" and low not in _FREE_INPUT:
             raise ModelError(
                 "overrides: {} in [file.input] cannot be set".format(key),
@@ -159,6 +178,20 @@ def _apply_table(table, name, changes):
         table[spelling.get(low, key)] = value
 
 
+def _check_scheme(model, tables):
+    """Refuse the reduced scheme of RPA where it leaves out interactions."""
+    scheme = {k.lower(): v for k, v in tables["mode"].items()}.get("calc_scheme")
+    if str(scheme).lower() != "reduced":
+        return
+    lost = reduced_scheme_loss(
+        model, mixed_band="green_init" in {k.lower() for k in tables["file.input"]})
+    if lost:
+        raise ModelError(
+            "overrides: calc_scheme = {!r} ignores the exchange part of the interactions "
+            "between orbitals of one site: {}".format(scheme, ", ".join(lost)),
+            hint="use \"general\", or leave calc_scheme out")
+
+
 def _tables(model, mode, cell, overrides):
     """``{dotted table name: {key: value}}`` of the input file."""
     start = preset(mode)
@@ -167,6 +200,8 @@ def _tables(model, mode, cell, overrides):
         # H-wave's automatic choice of the scheme stops without an interaction
         tables["mode"]["calc_scheme"] = "general"
     _apply(tables, overrides)
+    if mode == "RPA":
+        _check_scheme(model, tables)
 
     param = {"CellShape": list(model.size), "SubShape": list(cell)}
     if mode == "UHFk":
@@ -193,12 +228,16 @@ def _tables(model, mode, cell, overrides):
 # ---- reading back ----------------------------------------------------------
 
 class _Messages(logging.Handler):
+    """Keeps the messages of the thread that made it."""
+
     def __init__(self):
         super().__init__(logging.ERROR)
         self.lines = []
+        self._thread = threading.get_ident()
 
     def emit(self, record):
-        self.lines.append(record.getMessage())
+        if threading.get_ident() == self._thread:
+            self.lines.append(record.getMessage())
 
 
 @contextlib.contextmanager
@@ -346,7 +385,9 @@ def write_input(model, directory, mode, *, magnetic_cell=None, eliashberg=None,
         example ``{"mode.param": {"Nmat": 1024}}``. The tables are ``log``,
         ``mode``, ``mode.param``, ``file.input`` and ``file.output``. None
         removes a key of the preset. Keys that follow from the model or from
-        another argument are refused in any case of letters. Other keys are
+        another argument, and keys with which a solver would ignore or
+        replace a part of the model, are refused in any case of letters, as
+        is ``calc_scheme = "reduced"`` where it is not exact. Other keys are
         passed on as they are: **an unknown or misspelt key is not
         detected.**
     overwrite : bool
@@ -364,7 +405,8 @@ def write_input(model, directory, mode, *, magnetic_cell=None, eliashberg=None,
     The files are first written to a temporary directory next to the target,
     read again with H-wave's own reader and compared with the model. If this
     fails, :class:`hwave.model.ReadBackError` is raised and the target is
-    unchanged. Equal arguments give identical files.
+    unchanged. Equal arguments give identical files. Several writers to one
+    directory at the same time are not supported.
 
     A UHFk run may end without convergence and still exit with status 0:
     read ``converged`` in ``output/scf_status.dat``.
@@ -409,6 +451,7 @@ def write_input(model, directory, mode, *, magnetic_cell=None, eliashberg=None,
                 f.write(text)
         _read_back(work, model, tables)
         notes = _notes(model, mode, cell, tables, target)
+        _check_target(target, overwrite)   # it may have been filled meanwhile
         _install(work, target, tuple(texts))
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)

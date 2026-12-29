@@ -68,6 +68,19 @@ class TestTables(Refusals):
         chain(hopping={(X, 1, 0): 1j, ((-1, 0, 0), 0, 1): -1j})
         self.refused(TableError, "must be real", chain, hopping={(O, 0, 0): 1 + 1j})
 
+    def test_tolerance(self):
+        """Absolute for the hopping, as in UHFk; that of the reader for the
+        interactions."""
+        def rows(value, diff):
+            return {(X, 1, 0): value, ((-1, 0, 0), 0, 1): value + diff}
+
+        chain(hopping=rows(1000.0, 5e-11))
+        self.refused(TableError, "complex conjugates", chain, hopping=rows(1000.0, 1e-7))
+        self.refused(TableError, "complex conjugates", chain, hopping=rows(1.0, 2e-10))
+        chain(hopping={(O, 0, 0): 1000 + 4e-11j})
+        self.refused(TableError, "must be real", chain, hopping={(O, 0, 0): 1000 + 1e-7j})
+        chain(interactions={"CoulombInter": rows(1000.0, 1e-7)})
+
     def test_malformed_keys_and_values(self):
         for key, words in (((X, 0), "malformed key"), (((1, 0), 0, 0), "malformed key"),
                            (((0.5, 0, 0), 0, 0), "malformed key"), ("abc", "malformed key"),
@@ -271,6 +284,22 @@ class TestModes(Refusals):
         self.assertEqual((len(modes["UHFk"]), len(modes["RPA"])), (0, 2))
         modes = supported_modes(dataclasses.replace(m, n=2.0, T=1.0))
         self.assertIn("completely filled", modes["RPA"][0])
+
+    def test_interactions_that_rpa_ignores(self):
+        for name in ("CoulombInter", "Hund", "Ising", "Exchange", "PairHop"):
+            for key in ((O, 0, 1), (X, 0, 0), (X, 1, 0)):
+                for same_site in (False, True):
+                    kw = {"positions": [(0, 0, 0)] * 2} if same_site else {}
+                    m = chain(interactions={name: both_directions({key: 0.1})}, T=0.5, **kw)
+                    modes = supported_modes(m)
+                    ignored = (name in ("Exchange", "PairHop")
+                               and not (same_site and key == (O, 0, 1)))
+                    with self.subTest(name=name, key=key, same_site=same_site):
+                        self.assertEqual(modes["UHFk"], ())
+                        self.assertEqual(len(modes["RPA"]), int(ignored))
+                        if ignored:
+                            self.assertIn("RPA ignores {} between different sites (2 rows"
+                                          .format(name), modes["RPA"][0])
 
     def test_preset(self):
         first = preset("RPA")

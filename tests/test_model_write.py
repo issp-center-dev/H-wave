@@ -3,6 +3,7 @@ import dataclasses
 import logging
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -221,7 +222,8 @@ class TestArguments(WriteCase):
                 ({"eliashberg": {}}, "not available yet"),
                 ({"file.input.interaction": {}}, "follows from the model"),
                 ({"file.input": {"path_to_input": "x"}}, "cannot be set"),
-                ({"file.input": {"trans_mod": "x"}}, "cannot be set"),
+                ({"file.input": {"trans_mod": "x"}}, "does not use the hopping"),
+                ({"file.input": {"chi0q_init": "x"}}, "neither the hopping nor n and T"),
                 ({"mode.param": {"Mix": 1, "mix": 2}}, "given twice"),
                 ({"mode.param": {"Nmat": None}}, "not in the preset"),
                 ({"mode.param": {1: 2}}, "not a string"),
@@ -229,10 +231,57 @@ class TestArguments(WriteCase):
                 ({"mode.param": {"x": [[1]]}}, "nested arrays"),
                 ({"mode.param": {"x": float("nan")}}, "not finite"),
                 ({"mode.param": {"Bond_Channels": True}}, "not supported here"),
-                ({"mode": {"longitudinal_bond_channels": True}}, "not supported here")):
+                ({"mode": {"longitudinal_bond_channels": True}}, "not supported here"),
+                ({"mode.param": {"Transverse_Bond_Channels": True}}, "not supported here"),
+                ({"mode.param": {"transverse_bond_max_shells": 1}}, "not supported here"),
+                ({"mode": {"flag_fock": False}}, "ignores a part of the interactions"),
+                ({"mode.param": {"Spinful_vertex_exchange": False}},
+                 "ignores a part of the interactions"),
+                ({"mode.param": {"Trustme_interaction_range": True, "2Sz": 1}},
+                 "turns errors of UHFk into warnings")):
             with self.subTest(overrides=overrides):
                 self.refused(ModelError, words, self.model, self.target, "UHFk",
                              overrides=overrides)
+
+    def test_electrons_and_2sz(self):
+        """UHFk itself stops at a 2Sz that does not fit the electrons."""
+        from hwave import qlms
+        m = lattice("chain", size=(6,), n=5 / 6, T=0.1, U=1.0)
+        for i, key in enumerate(("2Sz", "2sz")):
+            w = write_input(m, self.tmp / str(i), "UHFk", overrides={"mode.param": {key: 0}})
+            doc = tomli.loads(w.toml.read_text())
+            self.assertEqual(doc["mode"]["param"]["Ncond"], 5)
+            doc["file"]["input"]["path_to_input"] = str(w.toml.parent)
+            doc["file"]["input"]["interaction"]["path_to_input"] = str(w.toml.parent)
+            doc["file"]["output"]["path_to_output"] = str(w.toml.parent / "output")
+            with self.subTest(key=key), self.assertRaises(SystemExit):
+                qlms.run(input_dict=doc)
+
+    def test_reduced_scheme(self):
+        def model(interaction, mixing):
+            rows = {((1, 0, 0), a, a): -1.0 for a in (0, 1)}
+            if mixing:
+                rows[O, 0, 1] = 0.3
+            return from_tables(
+                vectors=np.eye(3), positions=[(0, 0, 0)] * 2, size=(4,), n=1.0, T=0.5,
+                hopping=both_directions(rows),
+                interactions={interaction: both_directions({(O, 0, 1): 0.2})})
+
+        reduced = {"mode": {"Calc_Scheme": "reduced"}}
+        for i, (name, mixing, green, exact) in enumerate((
+                ("CoulombInter", False, False, True), ("CoulombInter", True, False, False),
+                ("CoulombInter", False, True, False), ("Hund", True, False, False),
+                ("Ising", True, False, False), ("Exchange", False, False, False),
+                ("PairHop", False, False, False))):
+            overrides = dict(reduced, **({"file.input": {"green_init": "g"}} if green else {}))
+            with self.subTest(name=name, mixing=mixing, green=green):
+                m = model(name, mixing)
+                write_input(m, self.tmp / "general{}".format(i), "RPA")
+                if exact:
+                    write_input(m, self.tmp / str(i), "RPA", overrides=overrides)
+                else:
+                    self.refused(ModelError, "ignores the exchange part", m, self.target,
+                                 "RPA", overrides=overrides)
 
     def test_scheme_without_interaction(self):
         m = dataclasses.replace(self.model, interactions={})
@@ -271,6 +320,21 @@ class TestTarget(WriteCase):
                      "UHFk", overwrite=True)
 
 
+    def test_directory_filled_meanwhile(self):
+        from hwave.model import _write
+        original = _write._read_back
+
+        def read_back(*args):
+            original(*args)
+            self.target.mkdir()
+            (self.target / "geom.dat").write_text("another")
+
+        with mock.patch.object(_write, "_read_back", read_back):
+            with self.assertRaises(OutputExistsError):
+                write_input(self.model, self.target, "UHFk")
+        self.assertEqual(snapshot(self.tmp), {"in": None, "in/geom.dat": b"another"})
+
+
 class TestReadBack(WriteCase):
     """The files are changed on their way to the disk; the target must stay
     as it was and the error must say what is wrong."""
@@ -305,12 +369,17 @@ class TestReadBack(WriteCase):
     def test_exit_of_the_reader(self):
         """The reader logs the reason and stops the interpreter."""
         def stop(self, *args, **kw):
-            logging.getLogger("qlms").getChild("read").error("the reason")
+            log = logging.getLogger("qlms").getChild("read")
+            other = threading.Thread(target=log.error, args=("of another thread",))
+            other.start()
+            other.join()
+            log.error("the reason")
             raise SystemExit(1)
 
         level = logging.getLogger("qlms").handlers[:]
         with mock.patch.object(read_input_k.QLMSkInput, "__init__", stop):
             e = self.refused(ReadBackError, "the reason", self.model, self.target, "UHFk")
+        self.assertNotIn("another thread", str(e))
         self.assertIsInstance(e.__cause__, SystemExit)
         self.assertEqual(logging.getLogger("qlms").handlers, level)
 

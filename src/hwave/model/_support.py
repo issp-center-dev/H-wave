@@ -2,6 +2,7 @@
 import copy
 
 from hwave.model.errors import ModelError, UnsupportedModeError
+from hwave.solver.sites import is_onsite
 
 _NOT_YET = "not available yet"
 
@@ -61,6 +62,36 @@ def _electron_reasons(model):
                 model.n, model.n_sites, count, round(count) / model.n_sites)]
 
 
+def _local(model, key):
+    rvec, a, b = key
+    return is_onsite(rvec, (a, b), model.site_of)
+
+
+def _nonlocal_reasons(model):
+    """The interactions that RPA leaves out: between two sites it keeps the
+    density part of an interaction only, and Exchange and PairHop have none.
+    The result would be the one without them."""
+    out = []
+    for name in ("Exchange", "PairHop"):
+        rows = [k for k in model.interactions.get(name, ()) if not _local(model, k)]
+        if rows:
+            out.append("RPA ignores {} between different sites ({} row{}, for example {})".format(
+                name, len(rows), "" if len(rows) == 1 else "s", rows[0]))
+    return out
+
+
+def reduced_scheme_loss(model, mixed_band=False):
+    """The interaction types of which ``calc_scheme = "reduced"`` leaves out
+    a part that matters: the exchange part of an interaction between two
+    orbitals of one site. It does not matter for a density interaction if the
+    one-body Hamiltonian conserves the orbital; ``mixed_band`` says that it
+    does not although the hopping does."""
+    mixed = mixed_band or any(a != b for _, a, b in model.hopping)
+    return [name for name, table in model.interactions.items()
+            if (mixed or name in ("Exchange", "PairHop"))
+            and any(k[1] != k[2] and _local(model, k) for k in table)]
+
+
 def _rpa_reasons(model):
     out = []
     if model.T == 0:
@@ -68,6 +99,7 @@ def _rpa_reasons(model):
     if not 0 < model.filling < 1:
         out.append("RPA needs a partly filled band, but n = {!r} is {}".format(
             model.n, "empty" if model.n == 0 else "completely filled"))
+    out.extend(_nonlocal_reasons(model))
     return out
 
 
@@ -80,6 +112,9 @@ def supported_modes(model):
     ``"RPA+eliashberg"`` and ``"FLEX+eliashberg"`` for a run followed by
     ``hwave_sc``. Only UHFk and RPA can be written so far; the others are
     reported as "not available yet".
+
+    RPA is refused for ``Exchange`` and ``PairHop`` between different sites,
+    also within one cell: it would ignore them. UHFk takes them into account.
     """
     out = {mode: (_NOT_YET,) for mode in MODES}
     out["UHFk"] = tuple(_electron_reasons(model))
