@@ -3054,13 +3054,16 @@ W_\text{tot} = \sum |\Delta|^2\]</div>
 <span class="math notranslate nohighlight">\(w^{S_z=0}_\text{triplet} = w_{d_z}\)</span>、
 <span class="math notranslate nohighlight">\(w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}\)</span>です。
 ログには固有ベクトルごとに 1 行が出力されます（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>では
-1 つのギャップを固有ベクトル 0 とします）:</p>
+1 つのギャップを固有ベクトル 0 とします。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>では反復法の
+ギャップではなく固有値解析の固有ベクトルについて出力します。ただし、ボンド
+チャネルを使う計算で固有ベクトルが得られなかったときは、書き出すギャップに
+ついて出力します）:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 </pre></div>
 </div>
 <p>ギャップのアーカイブ（<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、動的計算では<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）には
 <code class="docutils literal notranslate"><span class="pre">sz_weight_upup</span></code>、<code class="docutils literal notranslate"><span class="pre">sz_weight_dndn</span></code>、<code class="docutils literal notranslate"><span class="pre">sz_weight_singlet0</span></code>、
-<code class="docutils literal notranslate"><span class="pre">sz_weight_triplet0</span></code>（float64、固有ベクトルごとに 1 要素）、
+<code class="docutils literal notranslate"><span class="pre">sz_weight_triplet0</span></code>（float64、ログの各行に 1 要素、同じ順）、
 <code class="docutils literal notranslate"><span class="pre">sz_conservation_residual</span></code>、<code class="docutils literal notranslate"><span class="pre">sz_conserved</span></code>が入ります。残差は入力が
 <span class="math notranslate nohighlight">\(S_z\)</span>を保存するかどうかを測ります。<span class="math notranslate nohighlight">\(r = \max(r_V, r_G)\)</span>で、
 <span class="math notranslate nohighlight">\(r_V\)</span>は<span class="math notranslate nohighlight">\(S_z(a) + S_z(d) \neq S_z(b) + S_z(c)\)</span>となるペアリング

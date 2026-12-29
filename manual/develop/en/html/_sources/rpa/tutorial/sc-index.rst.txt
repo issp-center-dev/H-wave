@@ -3346,13 +3346,15 @@ run). The four weights sum to 1. They refine the weights above:
 :math:`w^{S_z=0}_\text{triplet} = w_{d_z}` and
 :math:`w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}`.
 The log has one line per eigenvector (in ``solver_mode = "iteration"``, the
-one gap as eigenvector 0)::
+one gap as eigenvector 0; in ``solver_mode = "both"``, the eigenvectors of the
+eigenvalue analysis, not the iterated gap, unless a run with bond channels
+obtains no eigenvector: then the gap it writes)::
 
    S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 
 The gap archive (``gap.npz``, or ``gap_dynamic.npz`` for a dynamic run)
 holds ``sz_weight_upup``, ``sz_weight_dndn``, ``sz_weight_singlet0`` and
-``sz_weight_triplet0`` (float64, one entry per eigenvector),
+``sz_weight_triplet0`` (float64, one entry per line of the log, in the same order),
 ``sz_conservation_residual`` and ``sz_conserved``. The residual measures
 whether the inputs conserve :math:`S_z`:
 :math:`r = \max(r_V, r_G)`, where :math:`r_V` is

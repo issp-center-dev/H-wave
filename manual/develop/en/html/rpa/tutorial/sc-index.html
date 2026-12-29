@@ -3314,13 +3314,15 @@ run). The four weights sum to 1. They refine the weights above:
 <span class="math notranslate nohighlight">\(w^{S_z=0}_\text{triplet} = w_{d_z}\)</span> and
 <span class="math notranslate nohighlight">\(w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}\)</span>.
 The log has one line per eigenvector (in <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>, the
-one gap as eigenvector 0):</p>
+one gap as eigenvector 0; in <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>, the eigenvectors of the
+eigenvalue analysis, not the iterated gap, unless a run with bond channels
+obtains no eigenvector: then the gap it writes):</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 </pre></div>
 </div>
 <p>The gap archive (<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>, or <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> for a dynamic run)
 holds <code class="docutils literal notranslate"><span class="pre">sz_weight_upup</span></code>, <code class="docutils literal notranslate"><span class="pre">sz_weight_dndn</span></code>, <code class="docutils literal notranslate"><span class="pre">sz_weight_singlet0</span></code> and
-<code class="docutils literal notranslate"><span class="pre">sz_weight_triplet0</span></code> (float64, one entry per eigenvector),
+<code class="docutils literal notranslate"><span class="pre">sz_weight_triplet0</span></code> (float64, one entry per line of the log, in the same order),
 <code class="docutils literal notranslate"><span class="pre">sz_conservation_residual</span></code> and <code class="docutils literal notranslate"><span class="pre">sz_conserved</span></code>. The residual measures
 whether the inputs conserve <span class="math notranslate nohighlight">\(S_z\)</span>:
 <span class="math notranslate nohighlight">\(r = \max(r_V, r_G)\)</span>, where <span class="math notranslate nohighlight">\(r_V\)</span> is

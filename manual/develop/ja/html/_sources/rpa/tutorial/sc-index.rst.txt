@@ -3093,13 +3093,16 @@ Transfer・Extern のテーブルと\ ``coeff_extern``\ を比較するので、
 :math:`w^{S_z=0}_\text{triplet} = w_{d_z}`\ 、
 :math:`w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}`\ です。
 ログには固有ベクトルごとに 1 行が出力されます（\ ``solver_mode = "iteration"``\ では
-1 つのギャップを固有ベクトル 0 とします）::
+1 つのギャップを固有ベクトル 0 とします。\ ``solver_mode = "both"``\ では反復法の
+ギャップではなく固有値解析の固有ベクトルについて出力します。ただし、ボンド
+チャネルを使う計算で固有ベクトルが得られなかったときは、書き出すギャップに
+ついて出力します）::
 
    S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 
 ギャップのアーカイブ（\ ``gap.npz``\ 、動的計算では\ ``gap_dynamic.npz``\ ）には
 ``sz_weight_upup``\ 、\ ``sz_weight_dndn``\ 、\ ``sz_weight_singlet0``\ 、
-``sz_weight_triplet0``\ （float64、固有ベクトルごとに 1 要素）、
+``sz_weight_triplet0``\ （float64、ログの各行に 1 要素、同じ順）、
 ``sz_conservation_residual``\ 、\ ``sz_conserved``\ が入ります。残差は入力が
 :math:`S_z`\ を保存するかどうかを測ります。\ :math:`r = \max(r_V, r_G)`\ で、
 :math:`r_V`\ は\ :math:`S_z(a) + S_z(d) \neq S_z(b) + S_z(c)`\ となるペアリング
