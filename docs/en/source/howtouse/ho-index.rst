@@ -113,7 +113,7 @@ Basic usage
   - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
     ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
     runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;
-    the off-site (bond) spin-orbital gap is not read). Open the run with the
+    the static off-site (bond) spin-orbital gap is not read). Open the run with the
     input file given to ``hwave_sc``.
 
   For example, after ``hwave input.toml`` and ``hwave_sc input.toml`` in the

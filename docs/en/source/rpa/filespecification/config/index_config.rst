@@ -133,7 +133,9 @@ that has no effect under the current settings.
   outputs and the refused combinations are listed in
   :ref:`sc_spin_orbital`. With ``frequency = "dynamic"`` it solves for the
   frequency-resolved gap (uniform grid, ``chi0q_mode = "calc"`` or
-  ``"flex"``); see :ref:`sc_spin_orbital_dynamic`.
+  ``"flex"``); see :ref:`sc_spin_orbital_dynamic`. Off-site interactions need
+  ``[eliashberg] bond_channels = true``; see :ref:`sc_so_bond_static` and
+  :ref:`sc_so_bond_dynamic`.
 
 .. _rpa_calc_scheme_auto:
 
@@ -1393,7 +1395,8 @@ dynamic), ``flex_chiq`` and ``flex_chi0q``, are listed first. Both are read
 with ``chi0q_mode = "flex"`` by the static path (``frequency = "static"``) and
 by the dynamic path (``frequency = "dynamic"``) alike. The estimated peak
 memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
-(see :ref:`sc_spin_orbital_dynamic_memory`).
+(see :ref:`sc_spin_orbital_dynamic_memory`); with ``bond_channels = true``
+``bond_memory_cap_gb`` is used instead.
 
 - ``flex_chiq``
 
@@ -1442,7 +1445,8 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   older schema-1 archive is refused with a message asking for a re-run, and
   a schema-2 archive is accepted only when the declared off-site
   interactions are symmetric under :math:`R \to -R` on the run's grid.
-  Refused together with ``bond_green`` / ``bond_max_shells`` (the Green
+  Refused together with ``bond_green`` / ``bond_max_shells`` (the latter
+  is accepted in spin-orbital mode, see :ref:`sc_so_bond_dynamic`; the Green
   function and the bond topology come from ``path_to_flex_output`` and the
   archive, not from these static-bond-path keys) and ``zero_chi_s`` /
   ``zero_chi_c`` (not implemented on the bond path). Exactly one
@@ -1510,7 +1514,7 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   **Description :**
   Filename of the dynamic bond archive read by the ``bond_channels = true``
   dynamic path. A relative name is joined to ``[file.input]
-  path_to_flex_output``; an absolute path is used as given
+  path_to_flex_output`` (falling back to ``[file.output] path_to_output``); an absolute path is used as given
   (``bond_green``, by contrast, is always used as given, relative to the
   working directory).
   The interaction files of ``[file.input.interaction]`` must be those of the

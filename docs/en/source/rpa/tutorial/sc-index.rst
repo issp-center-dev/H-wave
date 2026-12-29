@@ -1889,8 +1889,10 @@ shape-compatible with the next rung.
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
    ``[eliashberg] bond_channels``) are refused with ``run_eliashberg = true``:
-   run a FLEX-only sweep, then ``hwave_sc`` on each rung with
-   ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`). A FLEX-only
+   run a FLEX-only sweep, then ``hwave_sc`` on each rung, with
+   ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`) or, when the sweep
+   wrote the bond archives, with ``frequency = "dynamic"`` and ``chi0q_mode =
+   "flex"`` (:ref:`sc_so_bond_dynamic`). A FLEX-only
    spin-orbital sweep recorded by an earlier version cannot be continued with
    ``--resume``; start it again.
 
@@ -3870,14 +3872,16 @@ producer:
        bond_channels``, ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
-       consumers cannot read it, and hwave_sc does not read it in this
-       version (read it with
-       hwave.solver.so_bond_archive.load_so_bond_archive).``
+       consumers cannot read it. Set [mode] enable_spin_orbital = true in the
+       input of hwave_sc to read it.``
      - A schema-4 archive given to the non-spin-orbital bond pairing
        (``hwave_sc`` with ``bond_channels = true`` and ``frequency =
-       "dynamic"``). There is no conversion; rerun the non-spin-orbital FLEX
-       for the schema-3 archive.
-     - ``[eliashberg] flex_bond_archive``, ``bond_channels``
+       "dynamic"``). Run ``hwave_sc`` in spin-orbital mode
+       (:ref:`sc_so_bond_dynamic`). There is no conversion to the schema-3
+       archive of the non-spin-orbital mode; that one needs a
+       non-spin-orbital FLEX run.
+     - ``[mode] enable_spin_orbital``; ``[eliashberg] flex_bond_archive``,
+       ``bond_channels``
    * - ``'<file>' is not a spin-orbital bond archive (bond_archive_schema
        <schema>, spin_orbital <so>); write it with FLEX, [mode]
        enable_spin_orbital = true, [mode.param] longitudinal_bond_channels =
@@ -5473,8 +5477,9 @@ Keys
 
 - ``flex_bond_archive`` (default ``"longitudinal_bond.npz"``): the archive of
   ``chi0q_mode = "flex"``. A relative name is joined to ``[file.input]
-  path_to_flex_output``; an absolute path is used as given.
-- ``bond_green``, ``bond_coeff_tail`` (``chi0q_mode = "calc"``),
+  path_to_flex_output`` (falling back to ``[file.output] path_to_output``); an
+  absolute path is used as given.
+- ``bond_green``, ``bond_coeff_tail`` (both for ``chi0q_mode = "calc"``),
   ``bond_max_shells``, ``so_bond_layout`` and ``bond_memory_cap_gb``: as on
   the static path. The layout (dense or :math:`S_z`-packed) is chosen by the
   same rule and changes the cost only: in either layout one problem is solved
@@ -5488,9 +5493,9 @@ without a tail correction: ``g2_tail`` belongs to the static path. Check the
 convergence in ``Nmat``.
 
 Keys that this path does not use (``chi0q_tensor``, ``flex_chi_s``,
-``flex_chi_c``, ``flex_chiq``, ``flex_chi0q``, ``flex_green``, ``g2_tail``,
-``mem_limit_gb``, ``fft_workers``; also ``bond_coeff_tail`` with ``"flex"``
-and ``flex_bond_archive`` with ``"calc"``) are named in one WARNING, and
+``flex_chi_c``, ``flex_chiq``, ``flex_chi0q``, ``flex_green``,
+``flex_sigma``, ``g2_tail``, ``mem_limit_gb``, ``fft_workers``; also
+``bond_coeff_tail`` with ``"flex"`` and ``flex_bond_archive`` with ``"calc"``) are named in one WARNING, and
 ``gpu = true`` is ignored with a WARNING.
 
 Refused, besides the combinations refused on the static bond path and by the
@@ -5531,14 +5536,15 @@ the leading eigenvalue. ``gap_dynamic.npz`` records ``producer_stage =
   was measured.
 
 With ``chi0q_mode = "calc"`` a run past the static RPA pole of the bond bubble
-logs one WARNING and both files carry the ``rpa_past_pole`` keys
-(:ref:`bond_rpa_pole`). With ``"flex"`` the archive holds no
+logs one WARNING, and ``eigenvalue.dat`` and ``gap_dynamic.npz`` carry the
+``rpa_past_pole`` keys (:ref:`bond_rpa_pole`). With ``"flex"`` the archive holds no
 bubble to check; when the FLEX run recorded that it ended past the pole, the
-WARNING gives the recorded indicator, and both files carry it in the same
-keys.
+WARNING gives the recorded indicator, and the same two files carry it in the
+same keys.
 
-``hwave.results`` reads ``gap_dynamic.npz`` as ``sc_gap_dynamic`` with
-``meta["bond"] = True``.
+``hwave.results`` reads the gap (``read_pairing_gap``) and the eigenvalues
+(``read_pairing_eigenvalues``); ``detect_kind`` classifies
+``gap_dynamic.npz`` as ``sc_gap_dynamic`` with ``meta["bond"] = True``.
 
 Memory
 """"""
@@ -5549,7 +5555,11 @@ grows as :math:`N_\mathrm{mat} N_k`: with ``ND = B (2N)^2`` the vertex takes
 and the kernel a copy of the same size plus its work arrays. The run is
 admitted once, before any bond array is allocated, against
 ``bond_memory_cap_gb`` (see :ref:`sc_so_bond_memory` for the default cap); a
-run over the cap is refused with the table of the estimate. Estimated peaks,
+run over the cap is refused with the table of the estimate. With ``chi0q_mode
+= "flex"``, reading an archive written with
+``longitudinal_bond_output_layout = "npz"`` (the default) takes one more copy
+of the largest susceptibility block than ``"sidecar"``; choose ``"sidecar"`` in
+the FLEX run of a large model. Estimated peaks,
 for ``chi0q_mode = "calc"``, ``num_eigenvalues = 10`` and :math:`B = 5`
 channels (nearest neighbours of the square lattice):
 

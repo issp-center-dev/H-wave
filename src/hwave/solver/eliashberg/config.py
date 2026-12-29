@@ -569,7 +569,7 @@ def _so_bond_entry_warnings(eli_param, log):
 
     if eli.get("frequency", "static") == "dynamic":
         unused = ["chi0q_tensor", "flex_chi_s", "flex_chi_c", "flex_chiq", "flex_chi0q",
-                  "flex_green", "g2_tail", "mem_limit_gb", "fft_workers"]
+                  "flex_green", "flex_sigma", "g2_tail", "mem_limit_gb", "fft_workers"]
         unused += (["bond_coeff_tail"] if eli.get("chi0q_mode") == "flex"
                    else ["flex_bond_archive"])
         given = sorted(key for key in eli if key.lower() in unused)

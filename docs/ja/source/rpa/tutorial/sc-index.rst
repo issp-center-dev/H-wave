@@ -1725,8 +1725,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
    （\ ``[mode.param] longitudinal_bond_channels``\ と
    ``[eliashberg] bond_channels``\ ）は\ ``run_eliashberg = true``\ では拒否します。
-   FLEX のみの掃引を行い、その後に各段で\ ``[eliashberg] bond_green``\ を指定して
-   ``hwave_sc``\ を実行してください（\ :ref:`sc_so_bond_green`\ ）。以前の版で記録した
+   FLEX のみの掃引を行い、その後に各段で\ ``hwave_sc``\ を実行してください。
+   このとき\ ``[eliashberg] bond_green``\ を指定するか（\ :ref:`sc_so_bond_green`\ ）、
+   掃引でボンドアーカイブを書き出していれば\ ``frequency = "dynamic"``\ と
+   ``chi0q_mode = "flex"``\ を指定します（\ :ref:`sc_so_bond_dynamic`\ ）。以前の版で記録した
    FLEX のみのスピン軌道の掃引は\ ``--resume``\ で続行できません。最初から
    実行し直してください。
 
@@ -3592,13 +3594,15 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
        ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
-       consumers cannot read it, and hwave_sc does not read it in this
-       version (read it with
-       hwave.solver.so_bond_archive.load_so_bond_archive).``
+       consumers cannot read it. Set [mode] enable_spin_orbital = true in the
+       input of hwave_sc to read it.``
      - スキーマ 4 のアーカイブを非スピン軌道のボンドのペアリング（\ ``bond_channels =
-       true``\ と\ ``frequency = "dynamic"``\ の\ ``hwave_sc``\ ）に与えました。変換は
-       ありません。スキーマ 3 のアーカイブを得るには、非スピン軌道の FLEX を実行し直してください。
-     - ``[eliashberg] flex_bond_archive``\ 、\ ``bond_channels``
+       true``\ と\ ``frequency = "dynamic"``\ の\ ``hwave_sc``\ ）に与えました。\ ``hwave_sc``\ を
+       スピン軌道モードで実行してください（\ :ref:`sc_so_bond_dynamic`\ ）。非スピン軌道
+       モードのスキーマ 3 への変換はありません。そのアーカイブを得るには、非スピン軌道の
+       FLEX を実行してください。
+     - ``[mode] enable_spin_orbital``\ 、\ ``[eliashberg] flex_bond_archive``\ 、
+       ``bond_channels``
    * - ``'<file>' is not a spin-orbital bond archive (bond_archive_schema
        <schema>, spin_orbital <so>); write it with FLEX, [mode]
        enable_spin_orbital = true, [mode.param] longitudinal_bond_channels =
@@ -5072,7 +5076,8 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
 
 - ``flex_bond_archive``\ （既定値\ ``"longitudinal_bond.npz"``\ ）:
   ``chi0q_mode = "flex"``\ で読むアーカイブ。相対パスは\ ``[file.input]
-  path_to_flex_output``\ に結合し、絶対パスはそのまま使います。
+  path_to_flex_output``\ （なければ\ ``[file.output] path_to_output``\ ）に結合し、
+  絶対パスはそのまま使います。
 - ``bond_green``\ 、\ ``bond_coeff_tail``\ （どちらも\ ``chi0q_mode = "calc"``\ ）、
   ``bond_max_shells``\ 、\ ``so_bond_layout``\ 、\ ``bond_memory_cap_gb``: 静的な経路と
   同じです。レイアウト（dense または\ :math:`S_z`\ で分けた packed）は同じ規則で
@@ -5086,8 +5091,8 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
 ください。
 
 この経路で使わないキー（\ ``chi0q_tensor``\ 、\ ``flex_chi_s``\ 、\ ``flex_chi_c``\ 、
-``flex_chiq``\ 、\ ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``g2_tail``\ 、
-``mem_limit_gb``\ 、\ ``fft_workers``\ 。\ ``"flex"``\ では\ ``bond_coeff_tail``\ 、
+``flex_chiq``\ 、\ ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``flex_sigma``\ 、
+``g2_tail``\ 、\ ``mem_limit_gb``\ 、\ ``fft_workers``\ 。\ ``"flex"``\ では\ ``bond_coeff_tail``\ 、
 ``"calc"``\ では\ ``flex_bond_archive``\ も）は 1 回の WARNING でまとめて示します。
 ``gpu = true``\ は WARNING を出して無視します。
 
@@ -5128,13 +5133,14 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
   ``bond_green_leak``\ 。
 
 ``chi0q_mode = "calc"``\ でボンドのバブルが静的 RPA の極を越えていると、WARNING を
-1 回出し、両方のファイルに\ ``rpa_past_pole``\ などのキーを書きます
+1 回出し、\ ``eigenvalue.dat``\ と\ ``gap_dynamic.npz``\ に\ ``rpa_past_pole``\ などのキーを書きます
 （\ :ref:`bond_rpa_pole`\ ）。\ ``"flex"``\ ではアーカイブに検査するバブルが
 ありません。FLEX の計算が極を越えて終わったと記録していれば、記録された指標を WARNING で
-示し、両方のファイルに同じキーで書きます。
+示し、上の 2 つのファイルに同じキーで書きます。
 
-``hwave.results``\ は\ ``gap_dynamic.npz``\ を\ ``sc_gap_dynamic``\ として読み、
-``meta["bond"] = True``\ になります。
+``hwave.results``\ では、ギャップを\ ``read_pairing_gap``\ で、固有値を
+``read_pairing_eigenvalues``\ で読めます。\ ``detect_kind``\ は\ ``gap_dynamic.npz``\ を
+``sc_gap_dynamic``\ と判定し、\ ``meta["bond"] = True``\ とします。
 
 メモリ
 """"""
@@ -5144,7 +5150,10 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
 ``16 Nmat N_k ND^2``\ バイト、packed でその約 3/8 です。カーネルは同じ大きさの写しと
 作業配列を使います。実行の可否は、ボンドの配列を確保する前に 1 回、
 ``bond_memory_cap_gb``\ と比べて決めます（既定の上限は\ :ref:`sc_so_bond_memory`\ を
-参照）。上限を超えると、見積もりの内訳を示して拒否します。\ ``chi0q_mode = "calc"``\ 、
+参照）。上限を超えると、見積もりの内訳を示して拒否します。\ ``chi0q_mode = "flex"``\ で
+``longitudinal_bond_output_layout = "npz"``\ （デフォルト）のアーカイブを読むと、
+``"sidecar"``\ の場合より、感受率の最大のブロック 1 つ分多くメモリを使います。大きな模型では、FLEX の計算で
+``"sidecar"``\ を選んでください。\ ``chi0q_mode = "calc"``\ 、
 ``num_eigenvalues = 10``\ 、\ :math:`B = 5`\ （正方格子の最近接）での見積もりの
 ピークは次のとおりです。
 

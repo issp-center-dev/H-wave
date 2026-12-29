@@ -112,7 +112,9 @@ TOML形式
   解きます。適用範囲、出力、拒否される組み合わせは\ :ref:`sc_spin_orbital`\ に
   まとめています。\ ``frequency = "dynamic"``\ では振動数に依存するギャップを
   求めます（一様格子、\ ``chi0q_mode = "calc"``\ または\ ``"flex"``\ ）。
-  :ref:`sc_spin_orbital_dynamic`\ を参照してください。
+  :ref:`sc_spin_orbital_dynamic`\ を参照してください。オフサイトの相互作用には
+  ``[eliashberg] bond_channels = true``\ が必要です。\ :ref:`sc_so_bond_static`\ と
+  :ref:`sc_so_bond_dynamic`\ を参照してください。
 
 .. _rpa_calc_scheme_auto:
 
@@ -1099,7 +1101,8 @@ TOML形式
 （\ ``frequency = "static"``\ ）と動的な経路（\ ``frequency = "dynamic"``\ ）の両方が
 ``chi0q_mode = "flex"``\ のときに読みます。動的な経路のピークメモリの見積もりは
 ``[eliashberg] mem_limit_gb``\ と比較されます
-（:ref:`sc_spin_orbital_dynamic_memory`\ を参照）。
+（:ref:`sc_spin_orbital_dynamic_memory`\ を参照）。\ ``bond_channels = true``\ では
+代わりに\ ``bond_memory_cap_gb``\ を使います。
 
 - ``flex_chiq``
 
@@ -1149,7 +1152,8 @@ TOML形式
   スキーマ2のアーカイブは、宣言されたオフサイト相互作用が実行時の格子上で
   :math:`R \to -R`\ について対称な場合にのみ受け付けられます。
   古いスキーマ1のアーカイブは再計算を求めるメッセージとともに拒否
-  されます。\ ``bond_green`` / ``bond_max_shells``\ （Green 関数と
+  されます。\ ``bond_green`` / ``bond_max_shells``\ （後者はスピン軌道モードでは
+  指定できます。\ :ref:`sc_so_bond_dynamic`\ を参照。Green 関数と
   ボンドトポロジーはこれらの静的ボンド経路のキーではなく
   ``path_to_flex_output``\ とアーカイブから取得されます）、および
   ``zero_chi_s`` / ``zero_chi_c``\ （ボンド経路では未実装）と
@@ -1215,7 +1219,7 @@ TOML形式
   **説明 :**
   ``bond_channels = true``\ の動的経路が読み込むボンドアーカイブの
   ファイル名です。相対パスは\ ``[file.input] path_to_flex_output``
-  と結合されます。絶対パスはそのまま使われます
+  （なければ\ ``[file.output] path_to_output``\ ）と結合されます。絶対パスはそのまま使われます
   （これに対し\ ``bond_green``\ は\ ``path_to_flex_output``\ とは結合されず、
   そのまま使われます。相対パスは作業ディレクトリ基準です）。
   ``[file.input.interaction]``\ の相互作用ファイルは、アーカイブを書き出した

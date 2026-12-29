@@ -1368,6 +1368,7 @@ class TestRefusals(unittest.TestCase):
             {"output_gap": "gap_dynamic.npz"},
             {"output_eigenvalue": "gap_dynamic.npz"},
             {"output_gap": "same.dat", "output_eigenvalue": "same.dat"},
+            {"output_gap": "same.dat", "output_eigenvalue": "Same.dat"},
             {"output_gap": os.path.join(out, "gap_dynamic.npz")},
             {"output_gap": "x.dat",
              "output_eigenvalue": os.path.join(out, "x.dat")},

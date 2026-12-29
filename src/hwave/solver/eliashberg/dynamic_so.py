@@ -759,14 +759,16 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
 def check_output_names(output_dir, gap_file, eigenvalue_file):
     """Refuse output names that collide: the three output files, resolved as
     they will be opened (absolute paths and ../ aliases included), must be
-    distinct. Called before any input is read."""
+    distinct (names that differ only in case count as the same file). Called
+    before any input is read."""
+    from hwave.solver.base import _same_file_key
     outs = (("output_gap", gap_file), ("output_eigenvalue", eigenvalue_file),
             ("the gap archive", _OUTPUT_NPZ))
     resolved = [os.path.realpath(os.path.join(output_dir, name))
                 for _, name in outs]
     for i in range(len(outs)):
         for j in range(i + 1, len(outs)):
-            if resolved[i] == resolved[j]:
+            if _same_file_key(resolved[i]) == _same_file_key(resolved[j]):
                 raise ValueError(
                     "[mode] enable_spin_orbital = true with frequency = "
                     "\"dynamic\": {} ({!r}) and {} ({!r}) resolve to the same "

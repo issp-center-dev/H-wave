@@ -819,7 +819,12 @@ symmetry-equivalent maxima the lowest flat q index is reported.
     :math:`\chi = [1 + s\bar\chi W]^{-1}\bar\chi` only, so the indicator
     is recovered from the eigenvalues :math:`\mu` of :math:`-s\,\chi W`
     (:math:`\mu = \lambda / (1 - \lambda)`) as
-    :math:`\lambda = \mu / (1 + \mu)`.
+    :math:`\lambda = \mu / (1 + \mu)`;
+  - by the dynamic spin-orbital ``hwave_sc`` bond run in
+    ``gap_dynamic.npz`` and as ``# key = value`` lines of
+    ``eigenvalue.dat``: the indicator of its own bubble with ``chi0q_mode =
+    "calc"``, the one recorded by the FLEX run with ``"flex"``
+    (:ref:`sc_so_bond_dynamic`).
 
   The on-site paths (no bond channels) use the same keys, without a
   prefix, with :math:`\bar\chi = \chi_0` the on-site bubble and the
@@ -4799,16 +4804,21 @@ Tips
 
   .. note::
 
-     ``chi0q_mode = "flex"`` is **rejected** together with
-     ``[eliashberg] bond_channels = true``: the bond-resolved path builds its
-     own bond-resolved :math:`\bar\chi` bubble directly from the Green
-     function, so it never reads a ``chi0q``/``chiq`` file. To feed a
+     With ``frequency = "static"`` (the default), ``chi0q_mode = "flex"`` is
+     **rejected** together with ``[eliashberg] bond_channels = true``: the
+     static bond-resolved path builds its own bond-resolved
+     :math:`\bar\chi` bubble directly from the Green function, so it never
+     reads a ``chi0q``/``chiq`` file. To feed a
      FLEX-dressed Green function into the bond path, run FLEX to convergence
      and point ``[eliashberg] bond_green`` at its ``green.npz`` output; see
      :ref:`sc_bond_channels_static`. In spin-orbital mode use the
      ``green.npz`` of a spin-orbital FLEX run with
      ``longitudinal_bond_channels = true``, in filling mode; see
-     :ref:`sc_so_bond_green`.
+     :ref:`sc_so_bond_green`. With ``frequency = "dynamic"``, ``chi0q_mode =
+     "flex"`` reads the bond archive that FLEX writes with
+     ``longitudinal_bond_output_full = true``; see
+     :ref:`flex_bond_pairing_tutorial` and, in spin-orbital mode,
+     :ref:`sc_so_bond_dynamic`.
 
 
 Implementation details and limitations

@@ -737,6 +737,10 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
     :math:`\chi = [1 + s\bar\chi W]^{-1}\bar\chi`\ しか持たないため、指標は
     :math:`-s\,\chi W`\ の固有値\ :math:`\mu`\ （\ :math:`\mu = \lambda / (1 - \lambda)`\ ）から
     :math:`\lambda = \mu / (1 + \mu)`\ として復元します。
+  - スピン軌道の動的\ ``hwave_sc``\ のボンド計算: ``gap_dynamic.npz``\ と
+    ``eigenvalue.dat``\ の\ ``# key = value``\ 行。\ ``chi0q_mode = "calc"``\ では
+    この計算自身のバブルの指標、\ ``"flex"``\ では FLEX の計算が記録した指標です
+    （\ :ref:`sc_so_bond_dynamic`\ ）。
 
   サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
   サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
@@ -4473,8 +4477,9 @@ Tips
 
   .. note::
 
-     ``chi0q_mode = "flex"``\ は\ ``[eliashberg] bond_channels = true``
-     と併用すると **エラーになります**。ボンド分解パスは Green 関数から
+     ``frequency = "static"``\ （デフォルト）では、\ ``chi0q_mode = "flex"``\ を
+     ``[eliashberg] bond_channels = true``\ と併用すると **エラーになります**。
+     静的なボンド分解パスは Green 関数から
      直接自前の\ :math:`\bar\chi`\ バブルを構成するため、``chi0q``/``chiq``
      ファイルを読み込みません。FLEX でdressされた Green 関数をボンドパスへ
      渡す場合は、FLEX を収束まで実行し、その\ ``green.npz``\ 出力を
@@ -4482,6 +4487,10 @@ Tips
      :ref:`sc_bond_channels_static`\ を参照してください。スピン軌道モードでは、
      ``longitudinal_bond_channels = true``\ のスピン軌道 FLEX をフィリング指定で
      実行した\ ``green.npz``\ を使います。\ :ref:`sc_so_bond_green`\ を参照してください。
+     ``frequency = "dynamic"``\ では、\ ``chi0q_mode = "flex"``\ は FLEX が
+     ``longitudinal_bond_output_full = true``\ で書き出したボンドアーカイブを読みます。
+     :ref:`flex_bond_pairing_tutorial`\ と、スピン軌道モードについては
+     :ref:`sc_so_bond_dynamic`\ を参照してください。
 
 
 実装の詳細と制限事項
