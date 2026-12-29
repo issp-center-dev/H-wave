@@ -112,6 +112,14 @@ that has no effect under the current settings.
   (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` counts as not given: without
   ``filling`` it is always refused, and an empty system is requested with ``filling = 0.0``.
 
+- ``Nelec``
+
+  **Type :**
+  Integer
+
+  **Description :**
+  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown.
+
 - ``filling``
 
   **Type :**
@@ -120,7 +128,7 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the filling ratio of electrons with respect to the number of states.
   It must be between 0 and 1.
-  Both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
+  If both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
 
 - ``Ncond_round_mode``
 
@@ -130,11 +138,11 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies how the number of electrons calculated from the ``filling`` parameter is rounded to an integer value. The parameter must take one of the following values.
 
-    - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number)
+    - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number) It requires ``T`` greater than zero.
     - ``round-up``:  the value is rounded up.
     - ``round-down``:  the value is rounded down.
-    - ``round-off``:  the value is rounded to the closest integer. (0.5 is rounded up.)
-    - ``round``:  the value is rounded by ``round`` function. (0.5 is rounded down.)
+    - ``round-off``:  the value is rounded to the closest integer. (A fraction of exactly 0.5 is rounded up.)
+    - ``round``:  the value is rounded by the ``round`` function of Python. (A fraction of exactly 0.5 is rounded to the even neighbor: 0.5 to 0 and 1.5 to 2.)
     - ``strict``:  if the value is not an integer value, the program terminates with error.
     - ``exact``:  if the value is not an integer value, a warning message will be shown and the value is rounded to an integer as ``round``.
 
@@ -177,7 +185,10 @@ that has no effect under the current settings.
   This parameter specifies the convergence criterion.
   It is considered convergent when the norm of the difference between the previous and the new Green's function falls below :math:`10^{\rm -EPS}`.
   The residue is defined by
-  :math:`R = \sum_{i, j}^{N} \sqrt{ \left| G_{ij}^{\rm new} - G_{ij}^{\rm old} \right|^2} / 2N^2`.
+  :math:`R = 2 \sqrt{\sum \left| G^{\rm new} - G^{\rm old} \right|^2} \,/\, \mathrm{size}(G)`,
+  where the sum runs over all elements of the Green's function array, that is, over the translation vectors
+  and the pairs of spin and orbital, and :math:`\mathrm{size}(G)` is the number of these elements
+  (see :ref:`subsec:scf_status_uhfk.dat`).
   It must be greater than or equal to zero.
 
 - ``Mix``
@@ -512,4 +523,19 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   **Description :**
   This parameter specifies the name of the file to store the one-body term involving the approximated two-body interaction term by UHF method. The output may be used as an initial configuration of the RPA calculation by specifying it in the parameter ``file.input.trans_mod``.
   With a ``SubShape``, the file also carries the matrix of the sublattice (``trans_mod_sublattice``) and the settings of the run (``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital``), which RPA uses to keep an order inside the sublattice.
+  If it is not set, no output will be generated.
+
+- ``export_hamiltonian``
+
+  **Type :**
+  String
+
+  **Description :**
+  This parameter specifies the prefix of the files to which the geometry and the one- and two-body terms
+  used in the calculation are written, in the format of the input files of UHFk.
+  The file names are the prefix followed by the name of the term and ``.dat``: for example, the prefix ``zvo_`` gives
+  ``zvo_Geometry.dat``, ``zvo_Transfer.dat`` and ``zvo_CoulombIntra.dat``.
+  When ``SubShape`` is larger than ``[1, 1, 1]``, the files describe the enlarged unit cell (the sublattice):
+  the orbitals are those of all its sites, and the translation vectors count the enlarged cells.
+  Elements with an absolute value of :math:`10^{-12}` or less are not written.
   If it is not set, no output will be generated.

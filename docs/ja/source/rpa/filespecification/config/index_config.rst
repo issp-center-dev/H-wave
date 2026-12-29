@@ -208,7 +208,7 @@ TOML形式
 
 - ``Ncond_round_mode``
 
-  **説明 :** RPA と FLEX ではこのパラメータは作用しません。UHFr と UHFk で使われ（\ :ref:`Ch:Config`\ を参照）、そこでも作用するのは絶対零度の場合だけです。
+  **説明 :** RPA と FLEX ではこのパラメータは作用しません。UHFr と UHFk で使われます（\ :ref:`Ch:Config`\ を参照）。
 
 - ``Nmat``
 

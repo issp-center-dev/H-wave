@@ -265,7 +265,7 @@ that has no effect under the current settings.
 - ``Ncond_round_mode``
 
   **Description :**
-  This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk (see :ref:`Ch:Config`), where it acts only at zero temperature.
+  This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk (see :ref:`Ch:Config`).
 
 - ``Nmat``
 
