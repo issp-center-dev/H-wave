@@ -121,10 +121,9 @@ that has no effect under the current settings.
     this version solver-side consumers read the bond archive through the
     Python function ``hwave.solver.so_bond_archive.load_so_bond_archive``,
     and a script inspects it with ``numpy.load`` (see
-    :ref:`flex_so_bond_archive`). The dynamic bond path and
-    ``hwave_tsweep`` with ``run_eliashberg = true`` still refuse
-    ``enable_spin_orbital``; a FLEX-only ``hwave_tsweep`` runs it with
-    ``warm_start = false``.
+    :ref:`flex_so_bond_archive`). The dynamic bond path still
+    refuses ``enable_spin_orbital``; ``hwave_tsweep`` runs it with
+    ``warm_start = false`` (see :ref:`sc_tsweep`).
 
   **Eliashberg solver.** ``hwave_sc`` solves the static linearized
   Eliashberg equation for a spin-orbital model with one

@@ -255,8 +255,7 @@ def _check_so_dynamic_config(eli):
     (there is no spin/charge split of the spinful channel) and the bond-path
     keys ``parity_leakage_policy`` / ``parity_leakage_tol``. (``bond_channels``,
     ``pairing_type`` and ``eigenvalue_method`` are refused by
-    :func:`check_so_config` for every frequency; the temperature sweep refuses
-    spin-orbital mode in its preflight.)"""
+    :func:`check_so_config` for every frequency.)"""
     basis = str(eli.get("matsubara_basis", "uniform")).lower()
     if basis != "uniform":
         raise ValueError(

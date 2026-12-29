@@ -1184,8 +1184,8 @@ SU(2) 対称な相互作用の場合だけです。一方\ :math:`\Gamma`\ は�
 reduced スキームはスピン軌道入力を拒否します。Eliashberg ソルバー
 （\ ``hwave_sc``\ ）は、ボンドチャネルを使わない計算のスピン軌道 FLEX の出力を
 ``frequency = "static"``\ （\ :ref:`sc_spin_orbital`\ を参照）でも
-``frequency = "dynamic"``\ （\ :ref:`sc_spin_orbital_dynamic`\ を参照）でも読みます。動的なボンド分解の経路と\ ``run_eliashberg = true``\ の
-``hwave_tsweep``\ は引き続き\ ``enable_spin_orbital``\ を拒否します。FLEX のみの\ ``hwave_tsweep``\ は
+``frequency = "dynamic"``\ （\ :ref:`sc_spin_orbital_dynamic`\ を参照）でも読みます。動的なボンド分解の経路は引き続き
+``enable_spin_orbital``\ を拒否します。\ ``hwave_tsweep``\ は
 ``warm_start = false``\ で実行できます（スピン軌道 FLEX は初期値を受け付けないため）。
 
 **ボンドチャネル。** ``longitudinal_bond_channels = true``\ では、1つのスピンフルな
