@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import math
+import numbers
 import os
 
 import numpy as np
@@ -229,22 +230,18 @@ def preflight(base, cont):
                 "eigenpair from the eigenvalue-analysis block, which is only "
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
-        # hwave_sc makes these checks before it reads any archive, but in a
-        # sweep it starts only after the FLEX step of the rung
+        # hwave_sc meets these settings only after the FLEX step of the rung.
+        # Its eigensolvers take num_eigenvalues as it is written: "4" raises
+        # there, and 4.0 can crash ARPACK.
+        num = base["eliashberg"].get("num_eigenvalues", 10)
+        if isinstance(num, bool) or not isinstance(num, numbers.Integral):
+            raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
+                             % (num,))
         from hwave.solver.eliashberg.config import _eliashberg_frequency
         if _eliashberg_frequency(base) == "dynamic":
             from hwave.solver.threaded import validate_fft_workers
             validate_fft_workers(base["eliashberg"].get("fft_workers", 1),
                                  "[eliashberg] fft_workers")
-            num = base["eliashberg"].get("num_eigenvalues", 10)
-            try:
-                valid = isinstance(num, str) or int(num) == num
-                int(num)        # as the dynamic solvers read it
-            except (TypeError, ValueError, OverflowError):
-                valid = False
-            if not valid:
-                raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
-                                 % (num,))
         elif has_ncond:
             raise ValueError(
                 "[mode.param] Ncond: the static solver of hwave_sc needs filling; "
