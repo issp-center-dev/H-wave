@@ -1967,7 +1967,9 @@ Three flags control the run:
 - ``--dry-run``: resolve and print the temperature ladder, each rung's
   output directory, and the ``sigma_init``/``seed_eigenvector`` paths that
   would be wired up -- without invoking either solver. The pre-flight checks
-  run as in a real sweep. Use this to validate
+  run as in a real sweep. The summary and the manifest are still written: in
+  an ``output_dir`` that holds an earlier sweep they replace those of that
+  sweep, so use another ``output_dir`` there. Use this to validate
   a ``[continuation]`` config before committing to a long sweep.
 - ``--keep-going``: by default a rung whose solver raises an error stops the
   sweep (a broken rung would otherwise poison every downstream seed, and the
@@ -3535,7 +3537,8 @@ writes the file:
    * - ``gap.npz``, ``gap_dynamic.npz``
      - ``hwave_sc <input.toml>``
      - ``gap.npz``: ``[eliashberg] output_gap`` (the archive name is the gap
-       file name with the extension ``.npz``); ``gap_dynamic.npz``: fixed name
+       file name with the extension ``.npz``; ``.npz`` is appended to a name
+       that already ends in it); ``gap_dynamic.npz``: fixed name
 
 In the messages of the table below, ``<producer>`` is the run named here.
 

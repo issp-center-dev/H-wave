@@ -231,8 +231,9 @@ def preflight(base, cont):
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
         # hwave_sc meets these settings only after the FLEX step of the rung.
-        # Its eigensolvers take num_eigenvalues as it is written: "4" raises
-        # there, and 4.0 can crash ARPACK.
+        # The static and the non-spin-orbital dynamic solver pass
+        # num_eigenvalues on as it is written: "4" raises there, and 4.0 can
+        # crash ARPACK.
         num = base["eliashberg"].get("num_eigenvalues", 10)
         if isinstance(num, bool) or not isinstance(num, numbers.Integral):
             raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
@@ -277,14 +278,14 @@ def _check_so_output_names(base, rung_outs):
     """The spin-orbital dynamic solver's check of its output names
     (:func:`~hwave.solver.eliashberg.dynamic_so.check_output_names`) in the
     output directory of every rung, which replaces ``path_to_output``: an
-    absolute name can collide in one of them only. The two names must not be
-    an archive of the FLEX step of that rung either, which the solver would
-    overwrite after reading it."""
+    absolute name can collide in one of them only. Neither these two names nor
+    the fixed ``gap_dynamic.npz`` may be an archive of the FLEX step of that
+    rung, which the solver would overwrite after reading it."""
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
         return
     from hwave.solver.base import _same_file_key, npz_path
-    from hwave.solver.eliashberg.dynamic_so import check_output_names
+    from hwave.solver.eliashberg.dynamic_so import _OUTPUT_NPZ, check_output_names
     eli = base["eliashberg"]
     names = {"output_gap": eli.get("output_gap", "gap.dat"),
              "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
@@ -294,6 +295,12 @@ def _check_so_output_names(base, rung_outs):
         archives = {_same_file_key(npz_path(os.path.join(rung_out, flex_out[key]))): key
                     for key in ("chiq", "chi0q", "green", "sigma")
                     if isinstance(flex_out.get(key), str)}   # else refused by FLEX
+        fixed = archives.get(_same_file_key(os.path.join(rung_out, _OUTPUT_NPZ)))
+        if fixed is not None:
+            raise ValueError(
+                "[file.output] %s = %r: hwave_sc would overwrite this archive of the "
+                "FLEX step in '%s' with its gap archive %s; choose a different name."
+                % (fixed, flex_out[fixed], rung_out, _OUTPUT_NPZ))
         for key, name in names.items():
             path = _same_file_key(os.path.join(rung_out, name))
             if path in archives:
