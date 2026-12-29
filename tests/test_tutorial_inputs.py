@@ -1,0 +1,172 @@
+"""The published tutorial inputs can be run as they are.
+
+The files named by every input TOML of the tutorials exist, the interaction
+files of the RPA tutorial are those of its ``stan.in``, and the RPA tutorial
+runs from a copy of its directory (on a smaller mesh than the published one).
+"""
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import unittest
+
+import numpy as np
+import tomli
+
+from tests.results_fixtures import _run
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TUTORIAL = ROOT / "docs/tutorial"
+RPA = TUTORIAL / "Hubbard/RPA"
+MANUAL = [ROOT / "docs" / lang / "source" for lang in ("en", "ja")]
+
+
+def _tomls():
+    """Every published input file (``output`` directories are left out)."""
+    # the rpa and uhfk sample directories of the manual are links into
+    # docs/tutorial, which rglob need not follow: docs/tutorial covers them
+    found = [path for top in [TUTORIAL, ROOT / "sample"] + MANUAL
+             for path in top.rglob("*.toml") if "output" not in path.parts]
+    return sorted(set(found))
+
+
+def _load(path):
+    with open(path, "rb") as fh:
+        return tomli.load(fh)
+
+
+def _input_files(toml):
+    """Files that [file.input] and [file.input.interaction] of ``toml`` name."""
+    table = _load(toml)["file"]["input"]
+    top = table.get("path_to_input", "")
+    inter = table.get("interaction", {})
+    pairs = [(top, table), (inter.get("path_to_input", top), inter)]
+    return [toml.parent / folder / name for folder, entries in pairs
+            for key, name in entries.items()
+            if isinstance(name, str) and not key.lower().startswith("path_to_")]
+
+
+def _stan(path):
+    """The ``key = value`` lines of a StdFace input."""
+    return dict(re.findall(r'^\s*(\S+)\s*=\s*"?([^"\n]+?)"?\s*$', path.read_text(), re.M))
+
+
+def _rows(path):
+    """{(Rx, Ry, Rz, a, b): value} of a Wannier90-format file."""
+    lines = path.read_text().splitlines()
+    nrpts = int(lines[2])
+    rows = [line.split() for line in lines[3 + (nrpts + 14) // 15:] if line.strip()]
+    return {tuple(int(v) for v in row[:5]): complex(float(row[5]), float(row[6]))
+            for row in rows}
+
+
+def _toml_blocks(page):
+    """The ``code-block:: toml`` texts of a manual page, without the indent."""
+    blocks, lines = [], page.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if not line.strip().startswith(".. code-block:: toml"):
+            continue
+        margin, body = len(line) - len(line.lstrip()), []
+        for text in lines[i + 1:]:
+            if text.strip() and len(text) - len(text.lstrip()) <= margin:
+                break
+            body.append(text.strip())
+        blocks.append("\n".join(body))
+    return blocks
+
+
+class TestPublishedInputs(unittest.TestCase):
+    def test_named_files_exist(self):
+        tomls = _tomls()
+        self.assertIn(RPA / "input.toml", tomls)
+        for toml in tomls:
+            for path in _input_files(toml):
+                with self.subTest(toml=str(toml.relative_to(ROOT)), file=path.name):
+                    self.assertTrue(path.is_file(), "{} is missing".format(path))
+
+    def test_readme_samples_have_an_input(self):
+        links = re.findall(r"\]\((docs/tutorial/Hubbard/[^)]+)\)",
+                           (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("docs/tutorial/Hubbard/RPA", links)
+        for link in links:
+            with self.subTest(link=link):
+                self.assertTrue((ROOT / link / "input.toml").is_file())
+
+    def test_loaded_susceptibility_is_written_by_the_rpa_step(self):
+        """hwave_sc input*.toml reads what ``hwave input.toml`` writes."""
+        loads = [toml for toml in _tomls()
+                 if _load(toml).get("eliashberg", {}).get("chi0q_mode") == "load"]
+        self.assertTrue(loads)
+        for toml in loads:
+            first = _load(toml.parent / "input.toml")
+            output = _load(toml)["file"]["output"]
+            with self.subTest(toml=str(toml.relative_to(ROOT))):
+                self.assertEqual(first["mode"]["mode"], "RPA")
+                for key in ("path_to_output", "chi0q", "chiq"):
+                    self.assertEqual(output[key], first["file"]["output"][key])
+
+    def test_dynamic_sweep_example_writes_the_green_function(self):
+        """The dynamic pairing step of a sweep reads the FLEX Green function."""
+        for source in MANUAL:
+            examples = [tomli.loads(text)
+                        for text in _toml_blocks(source / "rpa/tutorial/sc-index.rst")
+                        if "[continuation]" in text and "[mode.param]" in text]
+            self.assertTrue(examples)
+            for config in examples:
+                if config["eliashberg"].get("frequency") == "dynamic":
+                    self.assertIn("green", config["file"]["output"])
+
+
+class TestRPATutorial(unittest.TestCase):
+    def test_interactions_are_those_of_stan_in(self):
+        stan = _stan(RPA / "stan.in")
+        self.assertEqual((stan["model"], stan["lattice"]), ("Hubbard", "square"))
+        files = _load(RPA / "input.toml")["file"]["input"]["interaction"]
+        self.assertEqual({key for key in files if key != "path_to_input"},
+                         {"Geometry", "Transfer", "CoulombIntra", "CoulombInter"})
+        self.assertEqual(_rows(RPA / files["CoulombIntra"]),
+                         {(0, 0, 0, 1, 1): float(stan["U"])})
+        neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        self.assertEqual(_rows(RPA / files["CoulombInter"]),
+                         {(x, y, 0, 1, 1): float(stan["V"]) for x, y in neighbours})
+
+    def test_runs_from_a_copy_on_a_small_mesh(self):
+        """Not the published size: 8 x 8 and Nmat = 64, for the test run."""
+        side, nmat = 8, 64
+        stan = _stan(RPA / "stan.in")
+        U, V = float(stan["U"]), float(stan["V"])
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "RPA"
+            shutil.copytree(RPA, work, ignore=shutil.ignore_patterns("output"))
+            toml = work / "input.toml"
+            text = toml.read_text(encoding="utf-8")
+            for old, new in (("CellShape = [32,32,1]",
+                              "CellShape = [{0},{0},1]".format(side)),
+                             ("Nmat = 1024", "Nmat = {}".format(nmat))):
+                self.assertEqual(text.count(old), 1, old)
+                text = text.replace(old, new)
+            toml.write_text(text, encoding="utf-8")
+            _run(toml)
+            with np.load(work / "output/chi0q.npz") as data:
+                chi0q = data["chi0q"]
+            with np.load(work / "output/chiq.npz") as data:
+                chiq = data["chiq"]
+        # [frequency, q, orbital, orbital] and [frequency, q, spin, spin]
+        self.assertEqual(chi0q.shape, (nmat, side ** 2, 1, 1))
+        self.assertEqual(chiq.shape, (nmat, side ** 2, 2, 2))
+        self.assertTrue(np.isfinite(chi0q).all() and np.isfinite(chiq).all())
+        # both interactions enter: at every frequency and q the solution is
+        # the RPA formula with U and the lattice sum of V
+        k = 2 * np.pi * np.arange(side) / side
+        Vq = 2 * V * (np.cos(k)[:, None] + np.cos(k)[None, :]).ravel()
+        chi0 = chi0q[:, :, 0, 0]
+        spin = chiq[:, :, 0, 0] - chiq[:, :, 0, 1]
+        charge = chiq[:, :, 0, 0] + chiq[:, :, 0, 1]
+        np.testing.assert_allclose(spin, chi0 / (1 - U * chi0), rtol=1e-10, atol=1e-12)
+        np.testing.assert_allclose(charge, chi0 / (1 + (U + 2 * Vq) * chi0),
+                                   rtol=1e-10, atol=1e-12)
+
+
+if __name__ == "__main__":
+    unittest.main()
