@@ -1885,11 +1885,16 @@ shape-compatible with the next rung.
    plain file names, which are placed in the directory of the rung; an
    absolute name, or one that leaves the directory through ``..``, would be
    shared by the temperatures and is refused, and so is a subdirectory, which
-   the FLEX step does not create. With ``frequency = "dynamic"``,
-   ``[eliashberg] output_gap`` and ``output_eigenvalue`` are checked before
-   the first FLEX step as well: they must differ from each other, from
-   ``gap_dynamic.npz`` and from the four FLEX archives (names that differ only
-   in case count as equal). ``"load"`` (the default) is refused;
+   the FLEX step does not create. In every sweep with
+   ``run_eliashberg = true``, ``[eliashberg] output_gap`` and
+   ``output_eigenvalue`` are checked before the first FLEX step as well: they
+   must differ from each other, from the gap archive (``gap_dynamic.npz`` with
+   ``frequency = "dynamic"``) and from the files the FLEX step writes: its
+   archives, ``energy`` and ``scf_status`` (names that differ only in case
+   count as equal). Every sweep, also one with FLEX only, refuses output names
+   that are the same file for two outputs or for two temperatures (an absolute
+   name), and a ``summary_file`` that is another file of the sweep.
+   ``"load"`` (the default) is refused;
    ``"calc"`` runs with a warning, because it recomputes the bare quantities
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
@@ -4077,8 +4082,8 @@ before any calculation:
 - ``eigenvalue_method`` other than ``"arnoldi"``;
 - an ``init_gap`` with no fermion-antisymmetric component;
 - an explicit ``pairing_type``;
-- an ``output_gap`` whose gap archive name (see *Outputs*) equals
-  ``output_eigenvalue``;
+- ``output_gap``, its gap archive (see *Outputs*) and ``output_eigenvalue``
+  that are not three different files;
 - an odd spin-orbital count (Geometry ``norb``);
 - an ``Extern`` file with an orbital index outside :math:`1 \ldots N`, a
   header that does not declare :math:`N` orbitals, or a non-Hermitian

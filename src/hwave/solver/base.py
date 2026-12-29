@@ -104,6 +104,20 @@ def _same_file_key(path):
     return os.path.realpath(path).casefold()
 
 
+def check_distinct_outputs(artifacts, remedy="choose different names"):
+    """Raise ValueError when two of ``artifacts`` (``[(label, path)]``, the
+    paths as they are opened, a ``.npz`` that numpy appends included) are the
+    same file (``_same_file_key``): the later one would replace the earlier."""
+    seen = {}
+    for label, path in artifacts:
+        key = _same_file_key(path)
+        if key in seen:
+            raise ValueError(
+                "the outputs {} ({}) and {} ({}) resolve to the same file, so one "
+                "would overwrite the other; {}".format(*seen[key], label, path, remedy))
+        seen[key] = (label, path)
+
+
 def check_spin_flip_with_fixed_sz(trans_abs, norb):
     """Reject one-body spin-flip terms in 2Sz-fixed mode.
 
@@ -583,7 +597,8 @@ class solver_base():
         be the same file as another result file of this run (as written:
         defaults, the ``.npz`` that ``numpy.savez`` appends, generated
         prefixes; names that differ only in case count as the same file) or
-        as the ``[log] print_check`` file. Raises ValueError.
+        as the ``[log] print_check`` file, or two of these other files that
+        would be the same file. Raises ValueError.
 
         Every name the solver can write is checked, also outputs that a
         given configuration does not produce (for example after zero SCF
@@ -595,9 +610,13 @@ class solver_base():
                            self._output_affix_keys)
         if print_check is None:
             print_check = getattr(self, "info_log", {}).get("print_check")
-        check_scf_status_path(info_outputfile,
-                              self._output_artifacts(info_outputfile),
-                              print_check)
+        artifacts = self._output_artifacts(info_outputfile)
+        check_scf_status_path(info_outputfile, artifacts, print_check)
+        named = [("[file.output] " + label, path) for label, path in artifacts]
+        if isinstance(print_check, str):
+            named.append(("[log] print_check", os.path.join(
+                info_outputfile.get("path_to_output", "output"), print_check)))
+        check_distinct_outputs(named)
 
     def _save_scf_status(self, info_outputfile, solver_name, residual_definition):
         """Write the convergence status file (format version 1) and report

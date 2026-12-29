@@ -412,7 +412,8 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 **後処理の経路** （``hwave_sc``\ ）。オンサイトの動的ソルバーと
 同じ3つのファイル -- ``gap_dynamic.npz``\ ・\ ``gap.dat``\ ・
 ``eigenvalue.dat``\ （``gap.dat``\ と\ ``eigenvalue.dat``\ の名前は
-``[eliashberg] output_gap`` / ``output_eigenvalue``\ で上書きできます）
+``[eliashberg] output_gap`` / ``output_eigenvalue``\ で上書きできます。3 つは
+互いに異なるファイルでなければなりません）
 -- を、その実行が解く単一の\ ``pairing_type``\ について書き出します。\ ``gap_dynamic.npz``
 は、基本のキー集合（``gap``\ ・\ ``iomega``\ ・\ ``T``\ ・
 ``pairing_type``\ ・\ ``frequency``\ ・\ ``eigenvalue``\ ・

@@ -1722,10 +1722,14 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    置かれます。絶対パスや\ ``..``\ でディレクトリの外に出る名前は、複数の温度で
    同じファイルになるため拒否します。サブディレクトリを含む名前も、FLEX の計算が
    ディレクトリを作成しないため拒否します。
-   ``frequency = "dynamic"``\ では、\ ``[eliashberg] output_gap``\ と
+   ``run_eliashberg = true``\ のスイープでは常に、\ ``[eliashberg] output_gap``\ と
    ``output_eigenvalue``\ も最初の FLEX の計算の前に検査します。この 2 つは互いに
-   異なり、\ ``gap_dynamic.npz``\ とも上の 4 つの FLEX のアーカイブとも異なる名前で
-   なければなりません（大文字と小文字だけが違う名前は同じとみなします）。
+   異なり、ギャップのアーカイブ（\ ``frequency = "dynamic"``\ では
+   ``gap_dynamic.npz``\ ）とも、FLEX の計算が書き出すファイル（各アーカイブ、
+   ``energy``\ 、\ ``scf_status``\ ）とも異なる名前でなければなりません（大文字と
+   小文字だけが違う名前は同じとみなします）。FLEX だけのスイープも含めて、2 つの出力
+   または 2 つの温度で同じファイルになる出力名（絶対パスなど）と、スイープの他の
+   ファイルと同じ\ ``summary_file``\ は拒否します。
    ``"load"``\ （デフォルト）は拒否します。\ ``"calc"``\ は警告を出して実行しますが、
    裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
    （\ ``[mode.param] longitudinal_bond_channels``\ と
@@ -3789,8 +3793,8 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
 - ``"arnoldi"``\ 以外の\ ``eigenvalue_method``;
 - フェルミオン反対称な成分をもたない\ ``init_gap``;
 - ``pairing_type``\ の明示的な指定;
-- ギャップアーカイブの名前（「出力」を参照）が\ ``output_eigenvalue``\ と一致する
-  ``output_gap``;
+- ``output_gap``\ 、そのギャップアーカイブ（「出力」を参照）、\ ``output_eigenvalue``\ の
+  うち 2 つ以上が同じファイルになる指定;
 - 奇数のスピン軌道数（Geometry の\ ``norb``\ ）;
 - 軌道インデックスが\ :math:`1 \ldots N`\ の範囲外の\ ``Extern``\ ファイル、
   ヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル、

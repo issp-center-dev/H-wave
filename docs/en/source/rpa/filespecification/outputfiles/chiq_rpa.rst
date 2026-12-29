@@ -433,7 +433,8 @@ worked examples.
 **Post-processing entry** (``hwave_sc``). Writes the same three files
 as the on-site dynamic solver -- ``gap_dynamic.npz``, ``gap.dat`` and
 ``eigenvalue.dat`` (``[eliashberg] output_gap`` / ``output_eigenvalue``
-override the names of ``gap.dat`` and ``eigenvalue.dat``) -- for the single
+override the names of ``gap.dat`` and ``eigenvalue.dat``; the three files must
+differ) -- for the single
 ``pairing_type`` the run solves. ``gap_dynamic.npz`` gains, in addition to its base key set (``gap``,
 ``iomega``, ``T``, ``pairing_type``, ``frequency``, ``eigenvalue``,
 ``axis_order``, ``normalization``, ``momentum_convention``,

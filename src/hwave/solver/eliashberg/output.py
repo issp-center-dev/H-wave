@@ -13,6 +13,31 @@ import numpy as np
 logger = logging.getLogger("hwave_sc")
 
 
+def check_sc_output_names(output_dir, gap_file, eigenvalue_file, npz_file=None):
+    """Refuse output names of ``hwave_sc`` that are the same file in
+    ``output_dir`` (:func:`~hwave.solver.base.check_distinct_outputs`):
+    ``output_gap``, ``output_eigenvalue`` and the gap archive ``npz_file`` of
+    the runs that write one. Called before any input is read."""
+    from hwave.solver.base import check_distinct_outputs
+    outs = [("[eliashberg] output_gap", gap_file),
+            ("[eliashberg] output_eigenvalue", eigenvalue_file)]
+    if npz_file is not None:
+        outs.append(("the gap archive", npz_file))
+    check_distinct_outputs(
+        [(label, os.path.join(output_dir, name)) for label, name in outs],
+        "choose different names for [eliashberg] output_gap and output_eigenvalue")
+
+
+def check_dynamic_output_names(input_dict):
+    """:func:`check_sc_output_names` for the on-site and the bond-resolved
+    dynamic solver, which write ``gap_dynamic.npz``."""
+    eli = input_dict.get("eliashberg") or {}
+    check_sc_output_names(input_dict["file"]["output"]["path_to_output"],
+                          eli.get("output_gap", "gap.dat"),
+                          eli.get("output_eigenvalue", "eigenvalue.dat"),
+                          "gap_dynamic.npz")
+
+
 def _unconverged_iteration_cause(info, n_iter):
     """Why a power iteration has no eigenvalue, for the warnings of the
     static and dynamic entries ("the power iteration ..."); ``info`` is

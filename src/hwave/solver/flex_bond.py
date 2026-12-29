@@ -1571,8 +1571,10 @@ def resolve_output_paths(info_outputfile, path_to_output, active_outputs):
     """``{name: absolute path}`` for the artifacts in ``active_outputs``
     that will actually be written (spec 4.2): joins with ``path_to_output``,
     applies the ``.npz`` suffix rule of ``numpy.savez`` to the archive
-    artifacts only, normalises to absolute paths (symlink equivalence is
-    not checked) and refuses two artifacts resolving to one file."""
+    artifacts only, normalises to absolute paths and refuses two artifacts
+    resolving to one file (symbolic links resolved; names that differ only
+    in case count as the same file)."""
+    from hwave.solver.base import _same_file_key
     out = {}
     for name in active_outputs:
         fn = info_outputfile.get(name, _DEFAULT_FILES.get(name))
@@ -1584,10 +1586,11 @@ def resolve_output_paths(info_outputfile, path_to_output, active_outputs):
         out[name] = _os.path.abspath(_os.path.normpath(p))
     seen = {}
     for name, p in out.items():
-        if p in seen:
+        key = _same_file_key(p)
+        if key in seen:
             raise ValueError(
                 "[file.output] the artifacts '{}' and '{}' resolve to the same file {}; "
                 "give them distinct file names (numpy appends '.npz' to archive names "
-                "without that suffix).".format(seen[p], name, p))
-        seen[p] = name
+                "without that suffix).".format(seen[key], name, p))
+        seen[key] = name
     return out

@@ -431,15 +431,10 @@ def _read_static_options(run):
     run.eigenvalue_file = run.eli_param.get("output_eigenvalue", "eigenvalue.dat")
 
     run.output_dir = run.input_dict["file"]["output"]["path_to_output"]
-    if run.spin_orbital_mode:
-        so_npz = _so_gap_npz_name(run.gap_file)
-        if os.path.normpath(so_npz) == os.path.normpath(run.eigenvalue_file):
-            raise ValueError(
-                "[mode] enable_spin_orbital = true (hwave_sc, issue #83): the "
-                "spin-orbital gap archive '{}' (derived from [eliashberg] "
-                "output_gap = {!r}) would overwrite [eliashberg] "
-                "output_eigenvalue = {!r}. Change output_gap or "
-                "output_eigenvalue.".format(so_npz, run.gap_file, run.eigenvalue_file))
+    from hwave.solver.eliashberg.output import check_sc_output_names
+    # the spin-orbital gap archive is named after output_gap
+    check_sc_output_names(run.output_dir, run.gap_file, run.eigenvalue_file,
+                          _so_gap_npz_name(run.gap_file) if run.spin_orbital_mode else None)
 
     logger.info("=== Linearized Eliashberg Equation Solver ===")
     logger.info("T = {}, beta = {:.4f}".format(run.T, run.beta))
