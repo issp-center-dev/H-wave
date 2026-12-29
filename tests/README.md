@@ -14,10 +14,11 @@ Run everything from the top directory of the repository; many tests use
 relative paths. Python 3.10 or later is needed.
 
 ```bash
-python3 -m pip install -e ".[ir,export,plot]" pytest
+python3 -m pip install -e ".[ir,export,plot]" pytest pytest-cov
 ```
 
-The extras are optional. Without `ir` the tests of the IR basis skip, without
+`pytest-cov` is needed only for a coverage report. The extras are optional.
+Without `ir` the tests of the IR basis skip, without
 `export` or `plot` those of the NetCDF export or of the plots. In a second
 checkout or a git worktree, put `PYTHONPATH=src` in front of the commands, or
 the tests import the installed copy instead of the files next to them. A
@@ -40,7 +41,8 @@ NumPy 1.26. It takes roughly ten minutes on a laptop. Tests written with
 use pytest features, so the whole suite is run with pytest.
 
 `python run_tests.py --unit` runs only the 58 short tests of `tests/unit`. They
-check basic functions, not the numerical results of the solvers.
+check basic functions, not the numerical results of the solvers. With `--pytest`,
+`--integration` leaves out `tests/unit`; without it, `unittest` runs all of `tests/`.
 
 ## Tests that are skipped by default
 
@@ -49,10 +51,10 @@ with the reason that `-rs` prints.
 
 | Kind | How to run it | Reason of the skip | In CI |
 |---|---|---|---|
-| Long tests, mostly exact diagonalization | `HWAVE_FULL_TESTS=1` | the variable is not set | job `test-full` |
+| Long tests, mostly exact diagonalization | `HWAVE_FULL_TESTS=1` | the variable is not set | job `test-full-shard` |
 | Comparison with an earlier revision | a checkout and a variable, see below | no checkout named | mostly, see below |
 | GPU | a CUDA device and CuPy | no device | never |
-| Fixtures that take hours | `HWAVE_RUN_SLOW_FIXTURES=1` | the variable is not set | never |
+| Slow fixtures (minutes to hours) | `HWAVE_RUN_SLOW_FIXTURES=1` | the variable is not set | never |
 | Optional packages | install the extras | the package is missing | yes |
 
 A few tests also skip because of the file system (for example one that does
@@ -66,7 +68,8 @@ HWAVE_FULL_TESTS=1 pytest tests/
 ```
 
 The tests concerned are listed in `tests/heavy_tests.py`; CI runs exactly
-these, divided over three jobs by `tests/heavy_shards.py`. A new test that
+these, divided over the three `test-full-shard` jobs by `tests/heavy_shards.py`;
+the job `test-full` only reports whether all of them passed. A new test that
 takes about 5 s or more by itself is registered in the first file, and its
 module in the second.
 
@@ -106,10 +109,11 @@ the variable, a missing or unusable device is a failure instead of a skip. CI
 has no GPU: run this on a GPU host before merging a change to a solver with a
 GPU path, and record the host, the CuPy version and the result.
 
-### Fixtures that take hours
+### Slow fixtures
 
 `tests/test_bond_onari_milestone.py` and `tests/test_flex_bond_onari_trend.py`
-regenerate large Green functions with `HWAVE_RUN_SLOW_FIXTURES=1`. The text at
+regenerate large Green functions with `HWAVE_RUN_SLOW_FIXTURES=1`: minutes for
+the first, hours for the second. The text at
 the head of each file explains what is compared.
 
 ## Adding a test

@@ -70,8 +70,9 @@ Requirements
      - not used
      - 3.1 or later (installed automatically)
 
-With Python 3.9 or older, ``pip install hwave`` keeps installing v1.0.1.
-Create a new environment with Python 3.10 or later before upgrading.
+With Python 3.9 or older, ``pip`` keeps installing v1.0.1. Create a new
+environment with Python 3.10 or later first. In an existing environment, upgrade
+with ``pip install --upgrade hwave``.
 Optional packages are installed with ``pip install "hwave[ir]"`` (IR basis),
 ``"hwave[export]"`` (NetCDF output) and ``"hwave[plot]"`` (plots).
 
@@ -83,12 +84,15 @@ UHFr and UHFk
 **Energies at finite temperature.**
 ``Energy_Total`` and ``Energy_Band`` (``Energy_total`` and ``Energy_band`` in
 UHFr) are now the internal energy. v1.0 wrote the free energy under these
-names; that number is now in ``FreeEnergy_Total`` and ``FreeEnergy_Band``. Use
-these lines to compare with v1.0. Nothing changes at :math:`T = 0`.
+names; that number is now in ``FreeEnergy_Total`` and ``FreeEnergy_Band``
+(``FreeEnergy_total`` and ``FreeEnergy_band`` in UHFr). Use these lines to
+compare with v1.0. At :math:`T = 0` the two definitions agree.
 
 **More lines in energy.dat.**
-The free energies, ``Sx`` and ``Sy``, and for UHFk also ``ChemicalPotential``,
-were added. Read the file by name and not by line number.
+The free energies, ``Sx``, ``Sy`` and ``ChemicalPotential`` were added. If the
+chemical potential is fixed separately for parts of the system, such as the two
+spins, there is one ``ChemicalPotential_...`` line for each part. Read the file
+by name and not by line number.
 
 **UHFk Ising interaction.**
 The term is now :math:`J (n_\uparrow - n_\downarrow)(n_\uparrow -
@@ -119,8 +123,9 @@ interactions, and works now. The input convention is that of
 :ref:`migration_v2_so`.
 
 **UHFr InterAll.**
-Terms with :math:`j = k` and :math:`i \neq l` put their one-body part on the
-wrong element. Repeat such calculations.
+In a term :math:`c^\dagger_i c_j c^\dagger_k c_l` with :math:`j = k` and
+:math:`i \neq l` (each index is a site with a spin), v1.0 put the one-body part
+on the wrong element. Repeat such calculations.
 
 .. _migration_v2_rpa:
 
@@ -132,10 +137,19 @@ RPA
 Scheme and array shape
 ----------------------
 
-The default ``calc_scheme = "auto"`` now selects ``general`` when orbitals are
-mixed by hopping, or when ``Exchange`` or ``PairHop`` is present. ``general``
-is exact for the given interactions but needs more time and memory, and the
-arrays get more axes. With :math:`n = 2 N_\text{orb}`, ``chiq`` has the shape
+The default ``calc_scheme = "auto"`` now selects ``general``
+
+- always for ``Exchange``, ``PairHop`` and ``calc_type = "ring+ladder"``;
+- for ``CoulombInter``, ``Hund``, ``Ising``, ``PairLift`` and ``Coulomb`` only
+  when orbitals can be mixed: by a ``Transfer`` row between different orbitals,
+  by a nonzero ``Extern`` field, or because ``trans_mod`` or ``green_init`` is
+  given.
+
+In the other cases, for example with ``CoulombIntra`` alone, it selects
+``reduced``. ``general`` is exact for the given interactions but needs more time
+and memory, and the arrays get more axes. With the number of orbitals
+:math:`N_\text{orb}` (``norb`` in the table) and :math:`n = 2 N_\text{orb}`,
+``chiq`` has the shape
 
 .. list-table::
    :header-rows: 1
@@ -144,12 +158,15 @@ arrays get more axes. With :math:`n = 2 N_\text{orb}`, ``chiq`` has the shape
    * -
      - v1.0.1
      - v2.0.0
-   * - ``CoulombInter``, ``Hund``, ``Ising`` between mixed orbitals
+   * - ``PairHop``; ``CoulombInter``, ``Hund``, ``Ising`` with mixed orbitals
      - ``reduced``: ``(nfreq, nq, n, n)``
      - ``general``: ``(nfreq, nq, n, n, n, n)``
-   * - ``Exchange``, or ``PairLift`` between mixed orbitals
+   * - ``Exchange``; ``PairLift`` with mixed orbitals
      - ``squashed``: ``(nfreq, nq, 2, 2, norb, 2, 2, norb)``
      - ``general``: ``(nfreq, nq, n, n, n, n)``
+   * - ``PairLift`` without mixed orbitals
+     - ``squashed``: ``(nfreq, nq, 2, 2, norb, 2, 2, norb)``
+     - ``reduced``: ``(nfreq, nq, n, n)``
 
 There are two ways to adapt a script written for the first row:
 
@@ -170,7 +187,8 @@ There are two ways to adapt a script written for the first row:
 The scheme that was used is recorded in the file as ``calc_scheme``, and the
 reason for the choice as ``scheme_resolution``. See
 :ref:`the description of calc_scheme <rpa_calc_scheme_auto>`.
-``calc_scheme = "squashed"`` was removed.
+``calc_scheme = "squashed"`` was removed; for scripts that read its 8-axis array
+see :ref:`the output page of chiq <subsec:chiq_rpa>`.
 
 In the ``general`` scheme, v1.0.1 also left out some components of on-site
 inter-orbital interactions (``CoulombInter``, ``Hund``, ``Ising``,
@@ -180,7 +198,9 @@ calculations.
 Frequencies
 -----------
 
-The default of ``matsubara_frequency`` is ``"center"`` instead of ``"all"``.
+The default of ``matsubara_frequency`` is ``"center"`` instead of ``"all"``. It
+applies when ``chi0q`` is calculated in the run; for a ``chi0q`` read with
+``chi0q_init`` the frequencies are those of the file.
 ``chi0q`` and ``chiq`` keep their frequency axis, with length 1; the values are
 the same as before. Set ``matsubara_frequency = "all"`` in ``[mode.param]`` to
 write every frequency. A script that reads the static part as
@@ -188,23 +208,33 @@ write every frequency. A script that reads the static part as
 
 .. code-block:: python
 
-   # Nmat is the value of [mode.param] Nmat
-   i0 = list(data["freq_index"]).index(Nmat // 2)
+   data = np.load("output/chiq.npz")
+   nmat = int(data["nmat"])       # not in files of v1.0: use [mode.param] Nmat
+   i0 = list(data["freq_index"]).index(nmat // 2)
    chi_static = data["chiq"][i0]
+
+``chi0q`` has an additional first axis for the spin when the bands of the two
+spins differ but do not mix. The frequency is then the second axis.
 
 Momentum labels and off-site interactions
 -----------------------------------------
 
 - The Fourier transform is :math:`e^{+i\mathbf{k}\cdot\mathbf{R}}` everywhere.
   For models without inversion symmetry, and for ``1 < SubShape < CellShape``,
-  ``chi0q`` and ``chiq`` at :math:`\mathbf{q}` are the v1.0 values at
-  :math:`-\mathbf{q}`. New files contain ``momentum_convention =
-  "e_plus_ikR"``. A ``chi0q`` file of v1.0 that differs between
-  :math:`\mathbf{q}` and :math:`-\mathbf{q}` is refused as an input: compute it
-  again.
-- ``chiq`` was wrong in v1.0 for off-site interactions between different
-  orbitals without inversion symmetry, and for off-site interactions with
-  ``1 < SubShape < CellShape``. Repeat these calculations.
+  the labels :math:`\mathbf{q}` and :math:`-\mathbf{q}` are exchanged: ``chi0q``
+  at :math:`\mathbf{q}` is the v1.0 value at :math:`-\mathbf{q}`. The same holds
+  for ``chiq`` unless its values were wrong (next item). New files contain
+  ``momentum_convention = "e_plus_ikR"``. A ``chi0q`` file of v1.0 that differs
+  between :math:`\mathbf{q}` and :math:`-\mathbf{q}` by more than a relative
+  :math:`10^{-8}` is refused as an input: compute it again.
+- ``chiq`` was wrong in v1.0 for off-site interactions that are not symmetric
+  under :math:`\mathbf{R} \to -\mathbf{R}`, that is
+  :math:`X_{ab}(\mathbf{R}) \neq X_{ab}(-\mathbf{R})`. This is the usual case for
+  bonds between different orbitals, and it includes a complex off-site
+  ``PairHop`` even with one orbital
+  (:ref:`the convention of the interaction files <uhfk_interaction_orientation>`).
+  It was also wrong for off-site interactions with ``1 < SubShape < CellShape``.
+  Repeat these calculations. The interaction files need no change.
 - With hopping to both :math:`R = +1` and :math:`R = -1` on a lattice of length
   2, v1.0 kept only one of the two rows.
 
@@ -213,8 +243,10 @@ Other changes
 
 - With ``coeff_tail`` other than 0, ``chi0q`` and ``chiq`` change, because the
   correction now includes the end point at :math:`\tau = 0`.
-- With ``green_init`` and inter-orbital ``CoulombInter``, the Fock term is now
-  included in the band.
+- With ``green_init``, the band is now the hopping plus the Hartree and Fock terms
+  of all interactions, as in UHFk with ``flag_fock = true``; v1.0 left out the
+  Fock term. If the UHFk run used ``flag_fock = false``, use its ``trans_mod``
+  instead. ``green_init`` is ignored when ``trans_mod`` is given.
 
 .. _migration_v2_so:
 
@@ -224,8 +256,11 @@ Spin-orbital input (``enable_spin_orbital``)
 .. warning::
 
    The numbering of the orbitals in the **Transfer file** changed. A file of
-   v1.0 for two or more orbitals is read **without an error or a warning** and
-   then describes a different model. Convert the file before you use it.
+   v1.0 for two or more orbitals that is used with the new ``geom.dat`` is read
+   **without an error or a warning** and then describes a different model. If
+   ``geom.dat`` is not changed either, an odd ``Norbit`` stops with an error, but
+   an even one is taken as half as many orbitals. Convert **both** files before
+   you use them.
 
 With :math:`N` physical orbitals (:math:`\alpha = 0, \dots, N-1`) and the spin
 :math:`s` (0: up, 1: down):
@@ -251,8 +286,10 @@ With :math:`N` physical orbitals (:math:`\alpha = 0, \dots, N-1`) and the spin
      - :math:`\alpha + N s` (unchanged)
 
 For two orbitals, the indices 1, 2, 3, 4 of the old Transfer file become 1, 3,
-2, 4. The following script converts a Transfer file; the orbital positions in
-``geom.dat`` also have to be repeated for each spin, in the new order.
+2, 4. The following script converts a Transfer file. Run it only once for each
+file: it cannot recognize a file that is already converted. In ``geom.dat``, double
+``Norbit`` and write the line of each orbital position twice in a row (for two
+orbitals :math:`r_1, r_1, r_2, r_2`).
 
 .. code-block:: python
 
@@ -262,6 +299,8 @@ For two orbitals, the indices 1, 2, 3, 4 of the old Transfer file become 1, 3,
    n = int(sys.argv[1])                       # number of physical orbitals
 
    def new_index(i):
+       if not 1 <= int(i) <= 2 * n:
+           sys.exit("orbital index {} is outside 1..{}".format(i, 2 * n))
        spin, orb = divmod(int(i) - 1, n)
        return 2 * orb + spin + 1
 
@@ -269,16 +308,22 @@ For two orbitals, the indices 1, 2, 3, 4 of the old Transfer file become 1, 3,
        lines = f.read().splitlines()
    nr = int(lines[2])                         # number of R points
    head = 3 + (nr + 14) // 15                 # degeneracies, 15 per line
+   out = [lines[0], str(2 * n)] + lines[2:head]
+   for line in lines[head:]:
+       if not line.split():                   # H-wave stops reading here
+           break
+       rx, ry, rz, a, b, *value = line.split()
+       out.append(" ".join([rx, ry, rz, str(new_index(a)), str(new_index(b)), *value]))
    with open(sys.argv[3], "w") as f:
-       f.write("\n".join(lines[:head]) + "\n")
-       for line in lines[head:]:
-           if line.split():
-               rx, ry, rz, a, b, *value = line.split()
-               print(rx, ry, rz, new_index(a), new_index(b), *value, file=f)
+       f.write("\n".join(out) + "\n")
+
+A ``chi0q`` file of v1.0 is refused as ``chi0q_init`` in this mode. Compute it
+again.
 
 The values of ``chiq`` also change, because the interaction now includes the
 exchange part that acts on spin flips. ``spinful_vertex_exchange = false`` in
-``[mode.param]`` leaves this part out, as v1.0 did. When the Hamiltonian does
+``[mode.param]`` leaves this part out, as v1.0 did; when the Hamiltonian mixes the
+spins, it can only be used with ``calc_type = "ring"``. When the Hamiltonian does
 not mix the spins, v1.0 wrote zeros for the spin-flip components of ``chiq``
 in the ``general`` scheme; they are now calculated.
 
@@ -292,15 +337,19 @@ These inputs ran in v1.0 and now stop with an error.
 - Off-site or inter-orbital interaction rows :math:`(\mathbf{R}, a, b)` without
   the row :math:`(-\mathbf{R}, b, a)` with the complex conjugate value (UHFk
   and RPA). Add the missing rows.
-- ``CoulombInter`` of an orbital with itself at :math:`\mathbf{R} = 0`. Use
+- Nonzero ``CoulombInter`` of an orbital with itself at :math:`\mathbf{R} = 0`. Use
   ``CoulombIntra``, and add half of the value to the on-site energy.
 - ``CoulombIntra`` rows that are off-site or between different orbitals.
-- Complex coefficients in UHFk for ``CoulombInter``, ``Hund``, ``Ising``,
-  ``Exchange`` and ``PairLift``.
+- Complex coefficients of ``CoulombInter``, ``Hund``, ``Ising``, ``Exchange``,
+  ``PairLift`` and inter-orbital ``Coulomb``, in UHFk, in the RPA with
+  ``enable_spin_orbital`` and in the RPA with ``green_init``. An imaginary part
+  :math:`|\mathrm{Im}\, v| \le 10^{-10} + 10^{-8} |v|` is accepted.
 - NaN or infinite coefficients.
 - ``calc_scheme = "squashed"``. Use ``"reduced"`` or ``"general"``.
-- ``calc_scheme`` or ``enable_spin_orbital`` in ``[mode.param]``. Move them to
-  ``[mode]``; v1.0 ignored them there.
+- ``mode``, ``calc_scheme``, ``calc_type``, ``enable_spin_orbital`` or
+  ``flag_fock`` in ``[mode.param]``. Move them to ``[mode]``; v1.0 ignored them
+  there. An unknown key in ``[mode]``, or one of these keys written with other
+  upper and lower case, is refused too.
 - Extra columns in interaction files, such as a comment at the end of a row.
 - ``Extern`` files with orbital indices outside the model, a wrong number of
   orbitals in the header, or a table that is not Hermitian.

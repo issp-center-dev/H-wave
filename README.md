@@ -37,8 +37,8 @@ pip install hwave
 ```
 
 Coming from version 1.0.x: read
-[Migration from version 1.0 to 2.0](docs/en/source/migration/index.rst)
-([Japanese](docs/ja/source/migration/index.rst)) first. Some defaults, output
+[Migration from version 1.0 to 2.0](https://github.com/issp-center-dev/H-wave/blob/develop/docs/en/source/migration/index.rst)
+([Japanese](https://github.com/issp-center-dev/H-wave/blob/develop/docs/ja/source/migration/index.rst)) first. Some defaults, output
 formats and input rules have changed.
 
 For development:
@@ -123,7 +123,7 @@ step-by-step walkthroughs.
 pytest tests/ -v
 ```
 
-[tests/README.md](tests/README.md) explains the long tests, the comparisons
+[tests/README.md](https://github.com/issp-center-dev/H-wave/blob/develop/tests/README.md) explains the long tests, the comparisons
 with earlier revisions and the other tests that are skipped by default.
 Tests that need a CUDA device skip without one, and CI has none. Before
 merging a change to a solver with a GPU path, run the modules that contain
