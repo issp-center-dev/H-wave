@@ -4117,7 +4117,7 @@ The FLEX solver accepts the following parameters in the
        onto the uniform ``Nmat`` grid (unchanged format, readable by every
        tool). ``false``: outputs stay on the sparse IR nodes — the fixed
        densify+write cost disappears (the dominant remaining cost of an IR
-       run), files shrink by ~``Nmat``/L, and downstream IR-aware
+       run), files shrink by about ``Nmat``/L, and downstream IR-aware
        consumers (the dynamic Eliashberg solver with
        ``[eliashberg] matsubara_basis = "ir"``, and ``sigma_init``
        chaining into another IR FLEX run) read them directly. Uniform-only

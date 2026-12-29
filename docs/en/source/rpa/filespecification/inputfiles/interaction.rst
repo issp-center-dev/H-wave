@@ -354,5 +354,3 @@ Usage rules
 
    ``coeff_extern`` defaults to 0.0, so an Extern file has no effect until
    ``[mode.param] coeff_extern`` is set (e.g. to 1.0).
-
-.. raw:: latex

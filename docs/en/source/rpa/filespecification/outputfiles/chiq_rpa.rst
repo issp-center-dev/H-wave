@@ -572,6 +572,3 @@ The following code is an example for reading the data from the output file.
     # position of the zero frequency (IndexError if it is not stored)
     static = np.flatnonzero(freq_index == data["nmat"] // 2)[0]
     chiq_static = chiq[static]
-
-
-.. raw:: latex

@@ -1,6 +1,6 @@
 .. highlight:: none
 
-.. _algorithm_sec:
+.. _algorithm_rpa_sec:
 
 Random Phase Approximation
 ==========================

@@ -191,7 +191,7 @@ that has no effect under the current settings.
   It must be between 0 and 1.
   If it is set to 1, the previous value will not be mixed.
 
-  See :ref:`Algorithms <algorithm_sec>` section for the simple-mixing algorithm.
+  See :ref:`Algorithms <algorithm_uhf_sec>` section for the simple-mixing algorithm.
 
 - ``RndSeed``
 

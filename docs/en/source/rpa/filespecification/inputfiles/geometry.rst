@@ -78,5 +78,3 @@ Usage rules
 
 - The indices of the orbitals are implicitly assigned from 1 to :math:`N_\text{orbit}`
   in the order of the Wannier centers.
-
-.. raw:: latex

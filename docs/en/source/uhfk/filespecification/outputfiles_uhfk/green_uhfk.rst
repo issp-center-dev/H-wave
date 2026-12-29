@@ -42,5 +42,3 @@ The following code is an example for reading the data from the output file.
     import numpy as np
     data = np.load("green.dat.npz")
     green = data["green"]
-
-.. raw:: latex

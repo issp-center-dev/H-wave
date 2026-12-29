@@ -159,6 +159,3 @@ Parameters
    :math:`S_y = \sum_{i}\mathrm{Re}\,[-i(\langle c^{\dagger}_{i\uparrow}c_{i\downarrow}\rangle - \langle c^{\dagger}_{i\downarrow}c_{i\uparrow}\rangle)]/2`.
    The mean-field state can point along any spin axis, so Sx and Sy can be
    nonzero also without spin-orbit coupling.
-
-
-.. raw:: latex

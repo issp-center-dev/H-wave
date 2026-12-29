@@ -308,6 +308,3 @@
 
    ``coeff_extern``\ の既定値は 0.0 なので、\ ``[mode.param] coeff_extern``\ を
    （例えば 1.0 に）設定するまで Extern ファイルは効きません。
-
-   
-.. raw:: latex

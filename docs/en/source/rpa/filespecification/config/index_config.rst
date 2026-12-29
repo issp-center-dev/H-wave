@@ -343,8 +343,8 @@ that has no effect under the current settings.
 
   **Description :**
   Assigns each orbital of the original cell to a site (atom or molecule).
-  Orbitals with the same label are on the same site. **In spin-orbital mode
-  (``mode.enable_spin_orbital = true``) the key is ignored**: its value is
+  Orbitals with the same label are on the same site. **In spin-orbital mode the
+  key is ignored** (``mode.enable_spin_orbital = true``): its value is
   not read (an invalid value is ignored too), one WARNING is logged, and
   every ``R = 0`` row is treated exactly, exchange crossing included (see
   the :ref:`migration note <so_migration_note>`). The rest of this entry

@@ -28,5 +28,3 @@ green
     import numpy as np
     data = np.load("green.dat.npz")
     green = data["green"]
-
-.. raw:: latex

@@ -128,6 +128,3 @@ energy
     :math:`S_x = \sum_{i}\mathrm{Re}\,(\langle c^{\dagger}_{i\uparrow}c_{i\downarrow}\rangle + \langle c^{\dagger}_{i\downarrow}c_{i\uparrow}\rangle)/2`\ 、
     :math:`S_y = \sum_{i}\mathrm{Re}\,[-i(\langle c^{\dagger}_{i\uparrow}c_{i\downarrow}\rangle - \langle c^{\dagger}_{i\downarrow}c_{i\uparrow}\rangle)]/2`\ 。
     平均場の状態は任意のスピン軸を向きうるため、スピン軌道相互作用がなくても\ Sx\ 、\ Sy\ は0でない値をとりえます。
-
-
-.. raw:: latex

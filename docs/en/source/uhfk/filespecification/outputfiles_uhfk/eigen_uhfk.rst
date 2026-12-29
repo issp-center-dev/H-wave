@@ -47,6 +47,3 @@ The wave number vector that corresponds to the index ``k`` is obtained by
 .. code-block:: python
 
     k_vec = np.dot(wavevector_index[k], wavevector_unit)
-
-
-.. raw:: latex

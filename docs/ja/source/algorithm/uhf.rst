@@ -1,6 +1,6 @@
 .. highlight:: none
 
-.. _algorithm_sec:
+.. _algorithm_uhf_sec:
 
 非制限Hartree-Fock法
 ==========================

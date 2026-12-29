@@ -43,6 +43,3 @@ Sz固定の場合は、固有値のインデックスは軌道部分\ ``l'``\ �
 .. code-block:: python
 
     k_vec = np.dot(wavevector_index[k], wavevector_unit)
-
-		
-.. raw:: latex

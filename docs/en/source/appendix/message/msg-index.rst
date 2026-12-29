@@ -194,7 +194,7 @@ List of error messages
 
 - ``both mu and Ncond or filling are specified``
 
-  **description :** ``mu` and ``Ncond`` or ``filling`` should not specified simultaneously.
+  **description :** ``mu`` and ``Ncond`` or ``filling`` should not be specified simultaneously.
 
   **mode :** RPA
 
