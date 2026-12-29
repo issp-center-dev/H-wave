@@ -17,6 +17,7 @@ reject_spin_orbital_mode. The temperature sweep runs both supported entries
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -347,21 +348,34 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                 base["eliashberg"].update(eli)
                 ts.preflight(base, cont)
 
-    def test_preflight_refuses_colliding_output_names(self):
-        """The check of the dynamic solver on its output names, made before
-        the first FLEX step; the static solver writes no gap archive."""
+    def test_colliding_output_names_are_refused_before_the_first_rung(self):
+        """The check of the dynamic solver on its output names, made in the
+        output directory of every rung before the first FLEX step; the
+        configured path_to_output is not used."""
         import hwave.tsweep as ts
-        for names in ({"output_gap": "same.dat", "Output_Eigenvalue": "same.dat"},
-                      {"output_gap": "gap_dynamic.npz"},
-                      {"output_eigenvalue": os.path.join("sub", "..", "gap.dat")}):
-            with self.subTest(names=names):
-                base, cont = self._base({"enable_spin_orbital": True})
-                cont["warm_start"] = False
-                base["eliashberg"].update(names, frequency="dynamic")
-                with self.assertRaisesRegex(ValueError, "resolve to the same file"):
-                    ts.preflight(base, cont)
-        base["eliashberg"].update(output_gap="g.dat", output_eigenvalue="e.dat")
-        ts.preflight(base, cont)
+        with tempfile.TemporaryDirectory() as d:
+            rung1 = os.path.join(d, "tsweep", "001_T0.1", "output")
+            shared = os.path.join(d, "shared")
+            for names, refused in (
+                    ({"output_gap": "same.dat", "Output_Eigenvalue": "same.dat"}, True),
+                    ({"output_gap": "gap_dynamic.npz"}, True),
+                    ({"output_eigenvalue": os.path.join("sub", "..", "gap.dat")}, True),
+                    ({"output_gap": os.path.join(rung1, "gap_dynamic.npz")}, True),
+                    ({"output_gap": os.path.join(shared, "gap_dynamic.npz")}, False),
+                    ({"output_gap": "g.dat", "output_eigenvalue": "e.dat"}, False)):
+                with self.subTest(names=names):
+                    base, cont = self._base({"enable_spin_orbital": True})
+                    cont.update(warm_start=False, output_dir="tsweep", temperatures=[0.2, 0.1])
+                    base["continuation"] = cont
+                    base["file"]["output"]["path_to_output"] = shared
+                    base["eliashberg"].update(names, frequency="dynamic")
+                    if refused:
+                        with self.assertRaisesRegex(ValueError, "resolve to the same file"):
+                            ts.run(base, base_dir=d)
+                        self.assertFalse(os.path.exists(os.path.join(d, "tsweep")))
+                    else:
+                        ts.run(base, base_dir=d, dry_run=True)
+                        shutil.rmtree(os.path.join(d, "tsweep"))
 
     def test_fingerprint_records_only_spin_orbital_mode(self):
         import hwave.tsweep as ts

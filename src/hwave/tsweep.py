@@ -255,14 +255,6 @@ def preflight(base, cont):
                 "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
                 "filling; a sweep with run_eliashberg = true does not support Ncond.")
         _check_so_flex_handover(base)
-        if eliashberg_frequency(base) == "dynamic":
-            from hwave.solver.eliashberg.dynamic_so import check_output_names
-            eli = base["eliashberg"]
-            # relative names are the same in the directory of every rung
-            check_output_names(base.get("file", {}).get("output", {}).get(
-                                   "path_to_output", "."),
-                               eli.get("output_gap", "gap.dat"),
-                               eli.get("output_eigenvalue", "eigenvalue.dat"))
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
@@ -273,6 +265,21 @@ def preflight(base, cont):
             "[mode] enable_spin_orbital = true: the spin-orbital FLEX accepts no "
             "sigma_init seed, so a temperature sweep cannot warm-start one rung from "
             "the previous one; set [continuation] warm_start = false.")
+
+
+def _check_so_output_names(base, rung_outs):
+    """The spin-orbital dynamic solver's check of its output names
+    (:func:`~hwave.solver.eliashberg.dynamic_so.check_output_names`) in the
+    output directory of every rung, which replaces ``path_to_output``: an
+    absolute name can collide in one of them only."""
+    from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
+    if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
+        return
+    from hwave.solver.eliashberg.dynamic_so import check_output_names
+    eli = base["eliashberg"]
+    for rung_out in rung_outs:
+        check_output_names(rung_out, eli.get("output_gap", "gap.dat"),
+                           eli.get("output_eigenvalue", "eigenvalue.dat"))
 
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
@@ -974,6 +981,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
+    if run_eli:
+        _check_so_output_names(input_dict, [
+            os.path.join(rung_dir(out_dir, idx, T), "output")
+            for idx, T in enumerate(ladder)])
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     resume = resume or bool(cont.get("resume", False))
     # eigenvalue.dat name (per-rung override honored via output_eigenvalue); the
