@@ -160,6 +160,9 @@ _SO_DYNAMIC_LABEL = "hwave_sc (spin-orbital, dynamic)"
 _SO_BOND_STATIC_LABEL = "hwave_sc (spin-orbital, bond, static)"
 
 
+_SO_BOND_DYNAMIC_LABEL = "hwave_sc (spin-orbital, bond, dynamic)"
+
+
 IN_PROCESS_DEFAULT_SOLVER_MODE = "eigenvalue"
 
 
@@ -193,7 +196,8 @@ def reject_spin_orbital_mode(input_dict):
             "hwave_sc supports spin-orbital models "
             "with frequency = \"static\" (chi0q_mode = \"calc\", \"load\" "
             "or \"flex\") and with frequency = \"dynamic\" (chi0q_mode = "
-            "\"calc\" or \"flex\", on-site interactions).")
+            "\"calc\" or \"flex\"), both with bond_channels = true for "
+            "off-site interactions.")
 
 
 @dataclass

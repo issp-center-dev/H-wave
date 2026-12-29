@@ -506,7 +506,7 @@ class TestLayoutTables(unittest.TestCase):
 
 class TestProductionRules(unittest.TestCase):
     """The tables of this version: the bond FLEX stage is read for its five
-    archive kinds; only the dynamic bond stage is deferred."""
+    archive kinds."""
 
     def test_tables(self):
         self.assertEqual(fp.ARTIFACT_KINDS, ("chi0q", "chiq", "green", "sigma", "gap", "bond"))
@@ -515,10 +515,9 @@ class TestProductionRules(unittest.TestCase):
             "chiq": ("rpa_so", "flex_so_onsite", "flex_so_bond"),
             "green": ("flex_so_onsite", "flex_so_bond"),
             "sigma": ("flex_so_onsite", "flex_so_bond"),
-            "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static"),
+            "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static",
+                    "sc_so_bond_dynamic"),
             "bond": ("flex_so_bond",)})
-        self.assertEqual(fp.DEFERRED_STAGES,
-                         {"sc_so_bond_dynamic": "the dynamic spin-orbital bond path"})
         self.assertEqual(fp.PAYLOAD_MEMBERS, {
             "chi0q": ("chi0q",), "chiq": ("chiq",), "green": ("green", "green_layout"),
             "sigma": ("sigma_static",), "gap": ("gap",), "bond": ()})
@@ -530,7 +529,7 @@ class TestProductionRules(unittest.TestCase):
             ("green", "flex_so_onsite"): (5,), ("green", "flex_so_bond"): (5,),
             ("sigma", "flex_so_onsite"): (5,), ("sigma", "flex_so_bond"): (5,),
             ("gap", "sc_so_static"): (5,), ("gap", "sc_so_dynamic"): (6,),
-            ("gap", "sc_so_bond_static"): (5,)})
+            ("gap", "sc_so_bond_static"): (5,), ("gap", "sc_so_bond_dynamic"): (6,)})
         self.assertEqual(fp.PRODUCTION_SLOT_RULES, SlotRules(
             frozenset({"bond"}), {"bond": ("Gamma_bond", "chi_w")}, {"bond": ("chibar_w",)},
             {("bond", "flex_so_bond"): {"Gamma_bond": (3,), "chi_w": (4,),

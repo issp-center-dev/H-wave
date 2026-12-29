@@ -1428,11 +1428,13 @@ _LADDER_BORROWED = (
     "function at RPA-ladder level; it is NOT the bond susceptibility of the run that wrote "
     "the file, so absolute lambda values are not comparable with FLEX/dynamic references.")
 _FLEX_REFUSAL = (
-    _W + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true is not available: "
-    "the spin-orbital bond path builds its bond bubble from a Green function (the band's, or "
-    "the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or "
-    "leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a "
-    "spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true.")
+    _W + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true and "
+    "frequency = \"static\" is not available: the static spin-orbital bond path builds its "
+    "bond bubble from a Green function (the band's, or the file named by bond_green) and "
+    "reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green "
+    "function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] "
+    "longitudinal_bond_channels = true. (With frequency = \"dynamic\", chi0q_mode = \"flex\" "
+    "reads the bond susceptibility of that run.)")
 _FLEX_KEYS_UNUSED = (
     "[eliashberg] %s: not used for bond_channels=true in spin-orbital mode (the spin-orbital "
     "bond path reads no FLEX susceptibility).")

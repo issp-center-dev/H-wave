@@ -48,8 +48,14 @@ a ``delta(tau)`` and is contracted separately. The fermionic nodes are
 symmetric under ``w -> -w``, so the Pauli map is the same index reversal. The
 gaps are expanded onto the uniform grid before they are analyzed and written.
 
-Scope: ``chi0q_mode = "flex"`` or ``"calc"``, on-site interactions, no bond
-channels (the refusals are in
+With ``[eliashberg] bond_channels = true`` (issue #469) off-site interactions
+are taken through the bond-resolved pairing vertex at every bosonic frequency
+(:func:`_solve_so_bond_dynamic`): the same gap, the same antisymmetric space,
+the same solve and the same outputs, with the operator of
+``eliashberg.bond._so_bond_dynamic_operator``. That path is on the uniform
+grid and on the CPU only.
+
+Scope: ``chi0q_mode = "flex"`` or ``"calc"`` (the refusals are in
 :func:`hwave.solver.so_pairing.check_so_config`).
 """
 import logging
@@ -773,256 +779,26 @@ def check_output_names(output_dir, gap_file, eigenvalue_file):
                         resolved[i], _OUTPUT_NPZ))
 
 
-def solve_dynamic_so(input_dict):
-    """Solve the spin-orbital dynamic Eliashberg equation (issue #284).
-
-    Reached from ``sc.calc_eliashberg`` (and from a direct
-    ``eliashberg_dynamic.solve_dynamic`` call) when ``[mode]
-    enable_spin_orbital`` is set and ``[eliashberg] frequency = "dynamic"``.
-    Returns the leading eigenvalue (the real part of the eigenvalue analysis'
-    first eigenvalue, or the power iteration's value)."""
-    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE, _SO_DYNAMIC_LABEL
-    from hwave.solver.eliashberg.band import _calc_eigenvalues, _determine_mu
-    from hwave.solver.eliashberg.config import _coerce_run_beta
-    from hwave.solver.eliashberg.bond import _build_bond_green
+def _solve_and_write(A, basis, *, eli, nmat, axF, solver_mode, num_eigenvalues,
+                     eigenvalue_method, spectral_shift, init_gap_mode, max_iter,
+                     norb_phys, T, kx, ky, kz, output_dir, gap_file, eigenvalue_file,
+                     extra, sz_residual, so_members, pole, basis_members, t_start):
+    """The solve and the outputs of a spin-orbital dynamic run, shared by the
+    on-site and the bond-resolved path: the Pauli leakage of the operator
+    ``A``, the eigenvalue analysis or the power iteration on the
+    antisymmetric space ``basis``, the gap analysis and
+    :func:`write_outputs`. ``axF`` is the fermionic IR axis of the solve
+    (``None``: the uniform grid); ``extra`` are provenance lines of
+    ``eigenvalue.dat``. Returns the leading eigenvalue."""
     from hwave.solver.eliashberg.so_solve import (
-        _SO_ANTISYM_TOL,
-        _so_check_antisymmetric_eigenpairs,
-        _so_epsilon_k,
-        _so_flex_writer_members,
-        _so_own_state,
-        _so_rpa_vertex,
-        _so_run_inputs,
-        _so_solve_eigenvalue,
-        _so_solve_iteration,
-        _so_writer_members)
-    from hwave.solver.eliashberg.io import (_DEFAULT_NMAT, _read_interaction_files, _read_so_extern, _resolve_flex_dir, _load_flex_so, _so_green_fp, _calc_chi0q_internal)
+        _SO_ANTISYM_TOL, _so_check_antisymmetric_eigenpairs, _so_solve_eigenvalue,
+        _so_solve_iteration)
     from hwave.solver.eliashberg.output import (
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
-    from hwave.solver.eliashberg.eigen import _auto_lr_shift, _resolve_spectral_shift
-    from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
-    from hwave.solver import so_pairing, spin_orbital
-
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    # CellShape / SubShape are case-insensitive keys (#306)
-    input_dict = canonicalize_shape_keys(input_dict)
-    t_start = time.time()
-    # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
-    # called directly, without a frequency key): check the configuration as a
-    # dynamic one, before anything is read
-    eli_raw = {k: v for k, v in (input_dict.get("eliashberg", {}) or {}).items()
-               if str(k).lower() != "frequency"}
-    eli_raw["frequency"] = "dynamic"
-    so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
-    eli = CaseInsensitiveDict(eli_raw)
-    # checked before anything is read (issue #391)
-    from hwave.solver.threaded import validate_fft_workers
-    fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
-    from hwave.solver.rpa import rpa_solve_workers
-    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
-    max_iter = read_max_iter(eli)
-    mode_param = input_dict["mode"]["param"]
-    T = mode_param["T"]
-    beta = _coerce_run_beta(T)
-    Nx, Ny, Nz = _grid(mode_param)
-    Nk = Nx * Ny * Nz
-    nmat = int(mode_param.get("Nmat", _DEFAULT_NMAT))
-    if nmat <= 0 or nmat % 2 != 0:
-        raise ValueError(
-            "[mode] enable_spin_orbital = true with frequency = \"dynamic\" "
-            "requires an even, positive [mode.param] Nmat; got {}".format(nmat))
-    chi0q_mode = eli.get("chi0q_mode")
-    solver_mode = eli.get("solver_mode", DEFAULT_SOLVER_MODE)
-    num_eigenvalues = read_num_eigenvalues(eli)
-    eigenvalue_method = eli.get("eigenvalue_method", "arnoldi")
-    # an absent spectral_shift means "auto" for the power iteration and no
-    # shift for the eigenvalue solver; "none" means no shift for both
-    spectral_shift = _resolve_spectral_shift(
-        eli.get("spectral_shift"),
-        "iteration" if solver_mode == "iteration" else "eigenvalue")
-    init_gap_mode = eli.get("init_gap", DEFAULT_INIT_GAP)
-    use_ir = str(eli.get("matsubara_basis", "uniform")).lower() == "ir"
-    ir_keep_static = use_ir and _ir_keep_static_requested(eli)
-    for key in ("ir_wmax", "ir_tol", "ir_keep_static_chi"):
-        if key in eli and not use_ir:
-            logger.warning("[eliashberg] %s is not used on the uniform grid "
-                           "(matsubara_basis = \"uniform\"); it is ignored.", key)
-    gap_file = eli.get("output_gap", "gap.dat")
-    eigenvalue_file = eli.get("output_eigenvalue", "eigenvalue.dat")
-    output_dir = input_dict["file"]["output"]["path_to_output"]
-    check_output_names(output_dir, gap_file, eigenvalue_file)
-
-    # --- model (no heavy work yet) ---
-    geom_info, hr, interactions = _read_interaction_files(input_dict)
-    nd = geom_info["norb"]
-    norb_phys = spin_orbital.physical_norb(
-        nd, True, source="the Geometry file ({})".format(
-            input_dict["file"]["input"]["interaction"].get("Geometry", "")))
-    # every R = 0 row is treated exactly; [mode.param] orbital_site is never
-    # parsed (one WARNING when given, from the entry context, which also
-    # holds the interaction compiled once for the nested RPA runs)
-    so_pairing.check_so_supported(input_dict, interactions, norb_phys=norb_phys)
-    so_context = spin_orbital.build_so_entry_context(
-        input_dict["mode"].get("param"), interactions, norb_phys, logger)
-    # the Zeeman field of an Extern file (issue #88), read and checked in
-    # every chi0q_mode before any heavy work
-    extern_table, _extern_file = _read_so_extern(input_dict, norb_phys)
-    n_filling = mode_param.get("filling")
-    if n_filling is None:
-        raise ValueError(
-            "[mode.param] filling must be specified (the spin-orbital archive "
-            "checks compare the filling target).")
-    # this run's band and state, for the archive checks (#88)
-    so_run = _so_run_inputs(input_dict, hr, extern_table, norb_phys, beta,
-                            nmat, n_filling, context=so_context)
-    logger.info("=== Spin-orbital dynamic Eliashberg solver (issue #284) ===")
-    logger.info("T = %s, beta = %.6g, grid %dx%dx%d, Nmat = %d, nd = %d "
-                "spin-orbitals (%d physical orbitals), chi0q_mode = %s, "
-                "solver_mode = %s", T, beta, Nx, Ny, Nz, nmat, nd, norb_phys,
-                chi0q_mode, solver_mode)
-
-    # --- memory guard, from the configuration and the archive headers ---
-    nmat_est = nmat
-    if chi0q_mode == "flex":
-        flex_dir = _resolve_flex_dir(input_dict)
-        for fname, keys, axis in (
-                (eli.get("flex_chiq", "chiq.npz"), ("chiq",), 0),
-                (eli.get("flex_chi0q", "chi0q.npz"), ("chi0q",), 0),
-                (eli.get("flex_green", "green.npz"), ("green",), 1)):
-            nf = _npz_freq_size(os.path.join(flex_dir, fname), keys, axis)
-            if nf is not None and nf != nmat:
-                raise ValueError(
-                    "FLEX archive '{}' holds {} Matsubara frequencies, but "
-                    "[mode.param] Nmat = {}: frequency = \"dynamic\" needs the "
-                    "FLEX outputs on the run's grid. Re-run FLEX with the same "
-                    "Nmat.".format(os.path.join(flex_dir, fname), nf, nmat))
-    kx = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
-    ky = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
-    kz = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
-
-    axes = axF = axB = V_inst_rt = None
-    if use_ir:
-        axes = axF, axB = ir_axes(
-            eli, beta, lambda: _so_epsilon_k(input_dict, kx, ky, kz, hr,
-                                             extern_table, norb_phys),
-            interactions, n_filling)
-        # a grid too coarse for the basis is refused here, before the inputs
-        axB.uniform_matrices(nmat, with_constant=True)
-        axF.uniform_matrices(nmat)
-        if eli.get("seed_eigenvector"):
-            axF.uniform_matrices(nmat, with_constant=True)      # load_seed
-    need = estimate_memory_bytes(nd, Nk, nmat_est, solver_mode, num_eigenvalues,
-                                 chi0q_mode, axes=axes)
-    check_memory(need, eli.get("mem_limit_gb"))
-
-    use_gpu = backend.as_bool(eli.get("gpu", False))
-    xp, gpu_active = backend.get_backend(
-        use_gpu, logger=logger,
-        required=backend.as_bool(eli.get("gpu_required", False)))
-
-    # --- inputs: chi at every bosonic frequency, and G ---
-    gam = _so_rpa_vertex(input_dict, so_context=so_run.context)
-    if chi0q_mode == "flex":
-        chi_w, green_w, chi0_w, chi_path, borrowed = _load_flex_so(
-            input_dict, nd, Nx, Ny, Nz, interactions=interactions, full=True,
-            so_run=so_run)
-        logger.info("Using the spin-orbital FLEX chiq (all %d bosonic "
-                    "frequencies) and dressed Green's function", nmat)
-        # the borrowed G as consumed: its digest, mu and closure density on
-        # this run's band (equal to the FLEX run's: the band was checked)
-        so_members = _so_flex_writer_members(
-            "sc_so_dynamic", _SO_DYNAMIC_LABEL, so_run, borrowed, green_w,
-            _so_epsilon_k(input_dict, kx, ky, kz, hr, extern_table, norb_phys),
-            beta)
-        consistency = _check_vertex_every_frequency(gam, chi_w, chi0_w,
-                                                    chi_path, T)
-        # issue #397: the static RPA pole of the archived bubble (the FLEX
-        # run's final iterate)
-        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode,
-                                  archive=chi_path)
-        del chi0_w
-    else:
-        # spin-block band, Extern included (the band of the spinful RPA chi0)
-        epsilon_k = _so_epsilon_k(input_dict, kx, ky, kz, hr, extern_table,
-                                  norb_phys)
-        eigenvalues, eigenvectors = _calc_eigenvalues(epsilon_k)
-        mu = _determine_mu(eigenvalues, beta, n_filling, nd)
-        logger.info("mu = %.6f", mu)
-        green_w = _build_bond_green(
-            eigenvalues, eigenvectors, mu, beta, nmat, 0.0, None,
-            spin_orbital_mode=True).full_sc
-        # the kernel's own G and state
-        so_members = _so_writer_members(
-            "sc_so_dynamic", _SO_DYNAMIC_LABEL, so_run, _so_green_fp(green_w),
-            _so_own_state(eigenvalues, beta, mu, nmat, so_run.state.target))
-        chi0q_raw = _calc_chi0q_internal(input_dict, chi0q_tensor="general",
-                                         precomputed_mu=mu,
-                                         so_context=so_run.context)
-        nvol, nd2 = Nk, nd * nd
-        if np.shape(chi0q_raw) != (nmat, nvol) + (nd,) * 4:
-            raise ValueError(
-                "internal error: the spinful chi0q has shape {}, expected "
-                "{}".format(np.shape(chi0q_raw), (nmat, nvol) + (nd,) * 4))
-        # issue #397: the static RPA pole of the bare bubble
-        pole = _check_static_pole(
-            np.asarray(chi0q_raw[nmat // 2]).reshape(nvol, nd2, nd2), gam,
-            (Nx, Ny, Nz), chi0q_mode)
-        chi_w = np.empty((nmat, nvol, nd2, nd2), dtype=complex)
-        eye = np.eye(nd2, dtype=complex)
-        for m in range(nmat):
-            c0 = np.asarray(chi0q_raw[m], dtype=complex).reshape(nvol, nd2, nd2)
-            chi_w[m] = np.linalg.solve(eye[None] + c0 @ gam, c0)
-        del chi0q_raw, c0       # c0 is a view: it would keep chi0q alive
-        consistency = None
-
-    # --- vertex (q, i nu) -> (r, tau), then the pair bubble ---
-    t0 = time.time()
-    sz_flat = 0.0
-    if use_ir:
-        # (q, i nu) and G on the nodes; the flat part of the vertex apart
-        chi_w, chi_const, green_w = compress_inputs(
-            chi_w, green_w, axes, nmat, ir_keep_static)
-        V_inst = flat_vertex(gam, chi_const, nd, (Nx, Ny, Nz))
-        logger.info("IR: frequency-independent vertex contracted separately "
-                    "(max |V| = %.6g)", float(np.abs(V_inst).max()))
-        sz_flat = so_pairing.sz_conservation_residual(V=V_inst, norb_phys=norb_phys)
-        V_inst_rt = backend.spatial_ifftn(V_inst, axes=(-3, -2, -1),
-                                          workers=fft_workers)
-        del V_inst, chi_const
-    V_w = so_pairing.so_pairing_vertex_dynamic(gam, chi_w, nd, (Nx, Ny, Nz),
-                                               include_bare=not use_ir)
-    del chi_w, gam
-    # S_z-conservation residual (issue #88), once per run, on the host: r_V
-    # before V_w moves to the device or is freed, r_G before green_w is freed
-    sz_residual = max(sz_flat, so_pairing.sz_conservation_residual(
-        V=V_w, norb_phys=norb_phys))
-    if gpu_active:
-        backend.warn_if_device_memory_short(
-            (6 if use_ir else 3) * V_w.nbytes, logger, label="the spin-orbital dynamic Eliashberg "
-            "kernel")
-        logger.info("GPU backend active (CuPy): moving the pairing vertex and G2 "
-                    "to the device (%.2f GB each).", V_w.nbytes / 1e9)
-        V_w = xp.asarray(V_w)
-        if use_ir:
-            V_inst_rt = xp.asarray(V_inst_rt)
-    Vs_rt = (_ir_vertex_to_rtau(V_w, axB, axF, fft_workers) if use_ir
-             else vertex_to_rt(V_w, workers=fft_workers))
-    del V_w
-    G2_w = calc_g2_dynamic(green_w, beta)
-    sz_residual = max(sz_residual, so_pairing.sz_conservation_residual(
-        green=green_w, norb_phys=norb_phys))
-    del green_w
-    if gpu_active:
-        G2_w = xp.asarray(G2_w)
-    A, basis = make_operator(Vs_rt, G2_w, beta, workers=fft_workers, axF=axF,
-                             V_inst_rt=V_inst_rt)
-    logger.info("vertex, pair bubble and basis built in %.2f s; antisymmetric "
-                "space dimension %d of %d (self-paired %d)", time.time() - t0,
-                basis.dim, basis.n, basis.n_self)
-    if basis.n_self != 0:
-        raise ValueError("internal error: the dynamic Pauli map has {} "
-                         "self-paired elements".format(basis.n_self))
+    from hwave.solver.eliashberg.eigen import _auto_lr_shift
+    from hwave.solver import so_pairing
+    use_ir = axF is not None
 
     leakage = pauli_leakage(A, basis)
     logger.info("Pauli leakage of the kernel (antisymmetric probes): %.3e", leakage)
@@ -1220,15 +996,9 @@ def solve_dynamic_so(input_dict):
     logger.info("Spin-orbital dynamic leading eigenvalue lambda = %.6f (solve "
                 "%.2f s)", lam, time.time() - t0)
 
-    extra = {"chi0q_mode": str(chi0q_mode)}
-    if consistency is not None:
-        extra["flex_vertex_backward_error_max"] = "{:.3e}".format(consistency)
+    extra = dict(extra)
     if solver_mode == "iteration":
         extra["init_gap"] = str(init_gap_mode)
-    basis_members = ({"matsubara_basis": "ir", "ir_tol": axF.eps,
-                      "ir_wmax": axF.wmax, "ir_L": axF.L,
-                      "ir_keep_static_chi": bool(ir_keep_static)}
-                     if use_ir else None)
     w = write_outputs(
         output_dir, gap_file, eigenvalue_file, gap_w=gap_w, lam=lam,
         eigenvalues=eigenvalues_eig, eigen_weights=eig_weights, match=match,
@@ -1242,3 +1012,416 @@ def solve_dynamic_so(input_dict):
                 _fmt_weights(FREQUENCY_PARITY_LABELS, w["parity"]))
     logger.info("=== Done (%.2f s) ===", time.time() - t_start)
     return lam
+
+
+_SO_BOND_DYNAMIC_LADDER = (
+    "[eliashberg] bond_channels=true with chi0q_mode = \"calc\" is an RPA-ladder bond "
+    "dressing, at every bosonic frequency, on the Green function %s. It is NOT a "
+    "conserving FLEX result, so absolute lambda values are not comparable with those of "
+    "chi0q_mode = \"flex\".")
+_SO_BOND_ARCHIVE_UNCONVERGED = (
+    "[eliashberg] flex_bond_archive = '%s' records scf_converged = false: the pairing "
+    "vertex is built from the susceptibility of an unconverged FLEX run.")
+
+
+def _solve_so_bond_dynamic(input_dict, cfg, *, so_run, cell, epsilon_k, beta, filling,
+                           chi0q_mode, run_args):
+    """The dynamic spin-orbital Eliashberg solve with bond-resolved channels
+    (``[eliashberg] bond_channels = true``, issue #469), from the run's band
+    ``epsilon_k`` on; returns the leading eigenvalue.
+
+    ``chi0q_mode = "calc"``: the Green function is the band's, or the one
+    read from ``bond_green``, and the bond susceptibility is the RPA ladder
+    of its bubble. ``"flex"``: the dressed bond susceptibility of the
+    archive ``flex_bond_archive`` of a spin-orbital bond FLEX run
+    (:func:`hwave.solver.so_bond_archive.load_so_bond_archive`, which checks
+    it against this run) and its companion Green function. The memory is
+    admitted before the Green function of a file is read and before any bond
+    array is allocated. ``run_args`` are the options of
+    :func:`_solve_and_write` this function does not decide."""
+    from hwave.solver.eliashberg.bond import (
+        _admit_so_bond_dynamic, _so_bond_dynamic_operator, _so_bond_dynamic_vertex,
+        _so_bond_green)
+    from hwave.solver.eliashberg.io import _resolve_flex_dir
+    from hwave.solver.eliashberg.so_solve import _so_own_state, _so_writer_members
+    from hwave.solver.eliashberg.static import (
+        _SO_BOND_B1_INFO, _SO_BOND_DYNAMIC_LABEL, _SO_BOND_PAIRLIFT_INFO,
+        _so_bond_has_offsite_pairlift)
+    eli, nmat, norb_phys = (run_args[k] for k in ("eli", "nmat", "norb_phys"))
+    topo = so_run.bond.topo
+    n_channels = len(topo.delta_r)
+    delta_r_text = str([[int(x) for x in dr] for dr in topo.delta_r])
+    logger.info("Bond channels: B = %d, Delta r = %s", n_channels, delta_r_text)
+    if n_channels == 1:
+        logger.info(_SO_BOND_B1_INFO)
+    elif _so_bond_has_offsite_pairlift(so_run.context.compiled):
+        logger.info(_SO_BOND_PAIRLIFT_INFO)
+
+    def admit(archive_sources, green_path):
+        return _admit_so_bond_dynamic(
+            so_run, cfg=cfg, cell=cell, nmat=nmat, nd=2 * norb_phys,
+            shape=np.shape(epsilon_k)[2:5], solver_mode=run_args["solver_mode"],
+            num_eigenvalues=run_args["num_eigenvalues"], max_iter=max(1, run_args["max_iter"]),
+            spectral_shift=eli.get("spectral_shift"),
+            eigenvalue_method=run_args["eigenvalue_method"], log=logger, green_path=green_path,
+            archive_sources=archive_sources)
+
+    archive, green_path = None, cfg.green
+    if chi0q_mode == "flex":
+        from hwave.solver.so_bond_archive import load_so_bond_archive
+        path = os.path.join(_resolve_flex_dir(input_dict),
+                            str(eli.get("flex_bond_archive", "longitudinal_bond.npz")))
+        admitted = []
+        archive = load_so_bond_archive(
+            path, run_band=so_run.band, run_state=so_run.state,
+            run_interaction=so_run.context.interaction, run_bond=so_run.bond.inputs,
+            admit=lambda *files: admitted.append(admit(*files)))
+        admission, green_path = admitted[0], archive.green_path
+        logger.info("Using the bond susceptibility of the spin-orbital FLEX run in '%s' "
+                    "(all %d bosonic frequencies) and its Green function '%s'",
+                    path, nmat, green_path)
+        if archive.scf_converged is False:
+            logger.warning(_SO_BOND_ARCHIVE_UNCONVERGED, path)
+    else:
+        admission = admit(None, green_path)
+    so_green = _so_bond_green(
+        epsilon_k, so_run, norb_phys=norb_phys, filling=filling, beta=beta, nmat=nmat,
+        coeff_tail=cfg.coeff_tail, bond_green=green_path,
+        coeff_tail_source=cfg.coeff_tail_source, frequency="dynamic", bubble=archive is None)
+    if archive is None:
+        # after a borrowed file is accepted: a refused one logs no ladder text
+        logger.warning(_SO_BOND_DYNAMIC_LADDER,
+                       "built from the Transfer (and Extern) input" if green_path is None
+                       else "read from bond_green = '{}'".format(green_path))
+    logger.info("mu = %.6f", so_green.mu)
+    t0 = time.time()
+    store, pole = _so_bond_dynamic_vertex(so_run, admission, so_green, beta=beta, nmat=nmat,
+                                          archive=archive)
+    dyn = _so_bond_dynamic_operator(admission, store, so_green, beta=beta,
+                                    norb_phys=norb_phys, nmat=nmat)
+    store.release()
+    logger.info("bond vertex, pair bubble and basis built in %.2f s; antisymmetric "
+                "space dimension %d of %d", time.time() - t0, dyn.basis.dim, dyn.basis.n)
+
+    # the state of the Green function the kernel uses: the run's own for the
+    # band's G, the producer's recorded state for one read from a file
+    state = so_green.state
+    if state is None:
+        state = _so_own_state(so_green.eigenvalues, beta, so_green.mu, nmat,
+                              so_run.state.target)
+    members = _so_writer_members("sc_so_bond_dynamic", _SO_BOND_DYNAMIC_LABEL, so_run,
+                                 so_green.fp_green, state, bond=so_run.bond.inputs,
+                                 fp_green_source=so_green.fp_green_source)
+    # a bond-resolved archive records its slot layout (fingerprint.check_layout_members)
+    members["block_layout"] = np.array(str(admission.layout))
+    extra = {
+        "chi0q_mode": str(chi0q_mode),
+        "bond_channels": "true",
+        "bond_n_channels": str(n_channels),
+        "bond_delta_r": delta_r_text,
+        "bond_max_shells": ("unset" if cfg.max_shells is None
+                            else str(int(cfg.max_shells))),
+        "so_bond_layout": admission.layout,
+        "so_bond_layout_reason": admission.layout_reason,
+        "bond_memory_cap": admission.cap_summary,
+    }
+    if archive is None:
+        extra["bond_coeff_tail"] = repr(float(cfg.coeff_tail))
+        extra["bond_coeff_tail_source"] = str(cfg.coeff_tail_source)
+        extra["approximation"] = "RPA-ladder bond dressing at every bosonic frequency" + (
+            "" if green_path is None else " on a borrowed Green function")
+        if green_path is not None:
+            extra["bond_green"] = str(green_path)
+            extra["bond_coeff_tail_applied"] = repr(float(
+                so_green.carrier.coeff_tail_applied))
+    else:
+        extra["approximation"] = "FLEX bond susceptibility"
+        extra["flex_bond_archive"] = str(path)
+        extra["flex_bond_archive_green"] = str(green_path)
+    if so_green.leak is not None:
+        extra["bond_green_leak"] = "%.3e" % so_green.leak
+    if so_green.scf_converged is not None:
+        extra["bond_green_scf_converged"] = "true" if so_green.scf_converged else "false"
+    del so_green, store
+    return _solve_and_write(
+        dyn.operator, dyn.basis, axF=None, extra=extra, sz_residual=max(dyn.r_V, dyn.r_G),
+        so_members=members, pole=pole, basis_members=None, **run_args)
+
+
+def solve_dynamic_so(input_dict):
+    """Solve the spin-orbital dynamic Eliashberg equation (issue #284).
+
+    Reached from ``sc.calc_eliashberg`` (and from a direct
+    ``eliashberg_dynamic.solve_dynamic`` call) when ``[mode]
+    enable_spin_orbital`` is set and ``[eliashberg] frequency = "dynamic"``.
+    Returns the leading eigenvalue (the real part of the eigenvalue analysis'
+    first eigenvalue, or the power iteration's value)."""
+    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE, _SO_DYNAMIC_LABEL
+    from hwave.solver.eliashberg.band import _calc_eigenvalues, _determine_mu
+    from hwave.solver.eliashberg.config import (
+        _coerce_run_beta, _read_so_bond_config, _so_bond_entry_warnings)
+    from hwave.solver.eliashberg.bond import _build_bond_green
+    from hwave.solver.eliashberg.so_solve import (
+        _so_bond_run,
+        _so_epsilon_k,
+        _so_flex_writer_members,
+        _so_own_state,
+        _so_rpa_vertex,
+        _so_run_inputs,
+        _so_writer_members)
+    from hwave.solver.eliashberg.io import (_DEFAULT_NMAT, _read_interaction_files, _read_so_extern, _resolve_flex_dir, _load_flex_so, _so_green_fp, _calc_chi0q_internal)
+    from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
+    from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
+    from hwave.solver import so_pairing, spin_orbital
+
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
+    t_start = time.time()
+    # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
+    # called directly, without a frequency key): check the configuration as a
+    # dynamic one, before anything is read
+    eli_raw = {k: v for k, v in (input_dict.get("eliashberg", {}) or {}).items()
+               if str(k).lower() != "frequency"}
+    eli_raw["frequency"] = "dynamic"
+    so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
+    eli = CaseInsensitiveDict(eli_raw)
+    # the options are checked before anything is read (issue #391)
+    from hwave.solver.rpa import rpa_solve_workers
+    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
+    max_iter = read_max_iter(eli)
+    bond_cfg = _read_so_bond_config(eli)
+    fft_workers = 1
+    if bond_cfg.use_bond:
+        _so_bond_entry_warnings(eli, logger)
+    else:       # the bond path does not use the key
+        from hwave.solver.threaded import validate_fft_workers
+        fft_workers = validate_fft_workers(eli.get("fft_workers", 1),
+                                           "[eliashberg] fft_workers")
+    mode_param = input_dict["mode"]["param"]
+    T = mode_param["T"]
+    beta = _coerce_run_beta(T)
+    Nx, Ny, Nz = _grid(mode_param)
+    Nk = Nx * Ny * Nz
+    nmat = int(mode_param.get("Nmat", _DEFAULT_NMAT))
+    if nmat <= 0 or nmat % 2 != 0:
+        raise ValueError(
+            "[mode] enable_spin_orbital = true with frequency = \"dynamic\" "
+            "requires an even, positive [mode.param] Nmat; got {}".format(nmat))
+    chi0q_mode = eli.get("chi0q_mode")
+    solver_mode = eli.get("solver_mode", DEFAULT_SOLVER_MODE)
+    num_eigenvalues = read_num_eigenvalues(eli)
+    eigenvalue_method = eli.get("eigenvalue_method", "arnoldi")
+    # an absent spectral_shift means "auto" for the power iteration and no
+    # shift for the eigenvalue solver; "none" means no shift for both
+    spectral_shift = _resolve_spectral_shift(
+        eli.get("spectral_shift"),
+        "iteration" if solver_mode == "iteration" else "eigenvalue")
+    init_gap_mode = eli.get("init_gap", DEFAULT_INIT_GAP)
+    use_ir = str(eli.get("matsubara_basis", "uniform")).lower() == "ir"
+    ir_keep_static = use_ir and _ir_keep_static_requested(eli)
+    for key in ("ir_wmax", "ir_tol", "ir_keep_static_chi"):
+        if key in eli and not use_ir:
+            logger.warning("[eliashberg] %s is not used on the uniform grid "
+                           "(matsubara_basis = \"uniform\"); it is ignored.", key)
+    gap_file = eli.get("output_gap", "gap.dat")
+    eigenvalue_file = eli.get("output_eigenvalue", "eigenvalue.dat")
+    output_dir = input_dict["file"]["output"]["path_to_output"]
+    check_output_names(output_dir, gap_file, eigenvalue_file)
+
+    # --- model (no heavy work yet) ---
+    geom_info, hr, interactions = _read_interaction_files(input_dict)
+    nd = geom_info["norb"]
+    norb_phys = spin_orbital.physical_norb(
+        nd, True, source="the Geometry file ({})".format(
+            input_dict["file"]["input"]["interaction"].get("Geometry", "")))
+    # every R = 0 row is treated exactly; [mode.param] orbital_site is never
+    # parsed (one WARNING when given, from the entry context, which also
+    # holds the interaction compiled once for the nested RPA runs)
+    so_pairing.check_so_supported(input_dict, interactions, norb_phys=norb_phys)
+    so_context = spin_orbital.build_so_entry_context(
+        input_dict["mode"].get("param"), interactions, norb_phys, logger)
+    # the Zeeman field of an Extern file (issue #88), read and checked in
+    # every chi0q_mode before any heavy work
+    extern_table, _extern_file = _read_so_extern(input_dict, norb_phys)
+    n_filling = mode_param.get("filling")
+    if n_filling is None:
+        raise ValueError(
+            "[mode.param] filling must be specified (the spin-orbital archive "
+            "checks compare the filling target).")
+    # this run's band and state, for the archive checks (#88)
+    so_run = _so_run_inputs(input_dict, hr, extern_table, norb_phys, beta,
+                            nmat, n_filling, context=so_context,
+                            bond=(_so_bond_run(so_context, geom_info["rvec"],
+                                               bond_cfg.max_shells)
+                                  if bond_cfg.use_bond else None))
+    logger.info("=== Spin-orbital dynamic Eliashberg solver (issue #284) ===")
+    logger.info("T = %s, beta = %.6g, grid %dx%dx%d, Nmat = %d, nd = %d "
+                "spin-orbitals (%d physical orbitals), chi0q_mode = %s, "
+                "solver_mode = %s", T, beta, Nx, Ny, Nz, nmat, nd, norb_phys,
+                chi0q_mode, solver_mode)
+
+    kx = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
+    ky = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
+    kz = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
+    run_args = dict(
+        eli=eli, nmat=nmat, solver_mode=solver_mode, num_eigenvalues=num_eigenvalues,
+        eigenvalue_method=eigenvalue_method, spectral_shift=spectral_shift,
+        init_gap_mode=init_gap_mode, max_iter=max_iter, norb_phys=norb_phys, T=T,
+        kx=kx, ky=ky, kz=kz, output_dir=output_dir, gap_file=gap_file,
+        eigenvalue_file=eigenvalue_file, t_start=t_start)
+    if bond_cfg.use_bond:
+        return _solve_so_bond_dynamic(
+            input_dict, bond_cfg, so_run=so_run, cell=geom_info["rvec"],
+            epsilon_k=_so_epsilon_k(input_dict, kx, ky, kz, hr, extern_table, norb_phys),
+            beta=beta, filling=n_filling, chi0q_mode=chi0q_mode, run_args=run_args)
+
+    # --- memory guard, from the configuration and the archive headers ---
+    nmat_est = nmat
+    if chi0q_mode == "flex":
+        flex_dir = _resolve_flex_dir(input_dict)
+        for fname, keys, axis in (
+                (eli.get("flex_chiq", "chiq.npz"), ("chiq",), 0),
+                (eli.get("flex_chi0q", "chi0q.npz"), ("chi0q",), 0),
+                (eli.get("flex_green", "green.npz"), ("green",), 1)):
+            nf = _npz_freq_size(os.path.join(flex_dir, fname), keys, axis)
+            if nf is not None and nf != nmat:
+                raise ValueError(
+                    "FLEX archive '{}' holds {} Matsubara frequencies, but "
+                    "[mode.param] Nmat = {}: frequency = \"dynamic\" needs the "
+                    "FLEX outputs on the run's grid. Re-run FLEX with the same "
+                    "Nmat.".format(os.path.join(flex_dir, fname), nf, nmat))
+
+    axes = axF = axB = V_inst_rt = None
+    if use_ir:
+        axes = axF, axB = ir_axes(
+            eli, beta, lambda: _so_epsilon_k(input_dict, kx, ky, kz, hr,
+                                             extern_table, norb_phys),
+            interactions, n_filling)
+        # a grid too coarse for the basis is refused here, before the inputs
+        axB.uniform_matrices(nmat, with_constant=True)
+        axF.uniform_matrices(nmat)
+        if eli.get("seed_eigenvector"):
+            axF.uniform_matrices(nmat, with_constant=True)      # load_seed
+    need = estimate_memory_bytes(nd, Nk, nmat_est, solver_mode, num_eigenvalues,
+                                 chi0q_mode, axes=axes)
+    check_memory(need, eli.get("mem_limit_gb"))
+
+    use_gpu = backend.as_bool(eli.get("gpu", False))
+    xp, gpu_active = backend.get_backend(
+        use_gpu, logger=logger,
+        required=backend.as_bool(eli.get("gpu_required", False)))
+
+    # --- inputs: chi at every bosonic frequency, and G ---
+    gam = _so_rpa_vertex(input_dict, so_context=so_run.context)
+    if chi0q_mode == "flex":
+        chi_w, green_w, chi0_w, chi_path, borrowed = _load_flex_so(
+            input_dict, nd, Nx, Ny, Nz, interactions=interactions, full=True,
+            so_run=so_run)
+        logger.info("Using the spin-orbital FLEX chiq (all %d bosonic "
+                    "frequencies) and dressed Green's function", nmat)
+        # the borrowed G as consumed: its digest, mu and closure density on
+        # this run's band (equal to the FLEX run's: the band was checked)
+        so_members = _so_flex_writer_members(
+            "sc_so_dynamic", _SO_DYNAMIC_LABEL, so_run, borrowed, green_w,
+            _so_epsilon_k(input_dict, kx, ky, kz, hr, extern_table, norb_phys),
+            beta)
+        consistency = _check_vertex_every_frequency(gam, chi_w, chi0_w,
+                                                    chi_path, T)
+        # issue #397: the static RPA pole of the archived bubble (the FLEX
+        # run's final iterate)
+        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode,
+                                  archive=chi_path)
+        del chi0_w
+    else:
+        # spin-block band, Extern included (the band of the spinful RPA chi0)
+        epsilon_k = _so_epsilon_k(input_dict, kx, ky, kz, hr, extern_table,
+                                  norb_phys)
+        eigenvalues, eigenvectors = _calc_eigenvalues(epsilon_k)
+        mu = _determine_mu(eigenvalues, beta, n_filling, nd)
+        logger.info("mu = %.6f", mu)
+        green_w = _build_bond_green(
+            eigenvalues, eigenvectors, mu, beta, nmat, 0.0, None,
+            spin_orbital_mode=True).full_sc
+        # the kernel's own G and state
+        so_members = _so_writer_members(
+            "sc_so_dynamic", _SO_DYNAMIC_LABEL, so_run, _so_green_fp(green_w),
+            _so_own_state(eigenvalues, beta, mu, nmat, so_run.state.target))
+        chi0q_raw = _calc_chi0q_internal(input_dict, chi0q_tensor="general",
+                                         precomputed_mu=mu,
+                                         so_context=so_run.context)
+        nvol, nd2 = Nk, nd * nd
+        if np.shape(chi0q_raw) != (nmat, nvol) + (nd,) * 4:
+            raise ValueError(
+                "internal error: the spinful chi0q has shape {}, expected "
+                "{}".format(np.shape(chi0q_raw), (nmat, nvol) + (nd,) * 4))
+        # issue #397: the static RPA pole of the bare bubble
+        pole = _check_static_pole(
+            np.asarray(chi0q_raw[nmat // 2]).reshape(nvol, nd2, nd2), gam,
+            (Nx, Ny, Nz), chi0q_mode)
+        chi_w = np.empty((nmat, nvol, nd2, nd2), dtype=complex)
+        eye = np.eye(nd2, dtype=complex)
+        for m in range(nmat):
+            c0 = np.asarray(chi0q_raw[m], dtype=complex).reshape(nvol, nd2, nd2)
+            chi_w[m] = np.linalg.solve(eye[None] + c0 @ gam, c0)
+        del chi0q_raw, c0       # c0 is a view: it would keep chi0q alive
+        consistency = None
+
+    # --- vertex (q, i nu) -> (r, tau), then the pair bubble ---
+    t0 = time.time()
+    sz_flat = 0.0
+    if use_ir:
+        # (q, i nu) and G on the nodes; the flat part of the vertex apart
+        chi_w, chi_const, green_w = compress_inputs(
+            chi_w, green_w, axes, nmat, ir_keep_static)
+        V_inst = flat_vertex(gam, chi_const, nd, (Nx, Ny, Nz))
+        logger.info("IR: frequency-independent vertex contracted separately "
+                    "(max |V| = %.6g)", float(np.abs(V_inst).max()))
+        sz_flat = so_pairing.sz_conservation_residual(V=V_inst, norb_phys=norb_phys)
+        V_inst_rt = backend.spatial_ifftn(V_inst, axes=(-3, -2, -1),
+                                          workers=fft_workers)
+        del V_inst, chi_const
+    V_w = so_pairing.so_pairing_vertex_dynamic(gam, chi_w, nd, (Nx, Ny, Nz),
+                                               include_bare=not use_ir)
+    del chi_w, gam
+    # S_z-conservation residual (issue #88), once per run, on the host: r_V
+    # before V_w moves to the device or is freed, r_G before green_w is freed
+    sz_residual = max(sz_flat, so_pairing.sz_conservation_residual(
+        V=V_w, norb_phys=norb_phys))
+    if gpu_active:
+        backend.warn_if_device_memory_short(
+            (6 if use_ir else 3) * V_w.nbytes, logger, label="the spin-orbital dynamic Eliashberg "
+            "kernel")
+        logger.info("GPU backend active (CuPy): moving the pairing vertex and G2 "
+                    "to the device (%.2f GB each).", V_w.nbytes / 1e9)
+        V_w = xp.asarray(V_w)
+        if use_ir:
+            V_inst_rt = xp.asarray(V_inst_rt)
+    Vs_rt = (_ir_vertex_to_rtau(V_w, axB, axF, fft_workers) if use_ir
+             else vertex_to_rt(V_w, workers=fft_workers))
+    del V_w
+    G2_w = calc_g2_dynamic(green_w, beta)
+    sz_residual = max(sz_residual, so_pairing.sz_conservation_residual(
+        green=green_w, norb_phys=norb_phys))
+    del green_w
+    if gpu_active:
+        G2_w = xp.asarray(G2_w)
+    A, basis = make_operator(Vs_rt, G2_w, beta, workers=fft_workers, axF=axF,
+                             V_inst_rt=V_inst_rt)
+    logger.info("vertex, pair bubble and basis built in %.2f s; antisymmetric "
+                "space dimension %d of %d (self-paired %d)", time.time() - t0,
+                basis.dim, basis.n, basis.n_self)
+    if basis.n_self != 0:
+        raise ValueError("internal error: the dynamic Pauli map has {} "
+                         "self-paired elements".format(basis.n_self))
+
+    extra = {"chi0q_mode": str(chi0q_mode)}
+    if consistency is not None:
+        extra["flex_vertex_backward_error_max"] = "{:.3e}".format(consistency)
+    basis_members = ({"matsubara_basis": "ir", "ir_tol": axF.eps,
+                      "ir_wmax": axF.wmax, "ir_L": axF.L,
+                      "ir_keep_static_chi": bool(ir_keep_static)}
+                     if use_ir else None)
+    return _solve_and_write(
+        A, basis, axF=axF, extra=extra, sz_residual=sz_residual, so_members=so_members,
+        pole=pole, basis_members=basis_members, **run_args)

@@ -819,7 +819,12 @@ symmetry-equivalent maxima the lowest flat q index is reported.
     :math:`\chi = [1 + s\bar\chi W]^{-1}\bar\chi` only, so the indicator
     is recovered from the eigenvalues :math:`\mu` of :math:`-s\,\chi W`
     (:math:`\mu = \lambda / (1 - \lambda)`) as
-    :math:`\lambda = \mu / (1 + \mu)`.
+    :math:`\lambda = \mu / (1 + \mu)`;
+  - by the dynamic spin-orbital ``hwave_sc`` bond run in
+    ``gap_dynamic.npz`` and as ``# key = value`` lines of
+    ``eigenvalue.dat``: the indicator of its own bubble with ``chi0q_mode =
+    "calc"``, the one recorded by the FLEX run with ``"flex"``
+    (:ref:`sc_so_bond_dynamic`).
 
   The on-site paths (no bond channels) use the same keys, without a
   prefix, with :math:`\bar\chi = \chi_0` the on-site bubble and the
@@ -2714,8 +2719,10 @@ Outputs
 .. important::
 
    ``hwave_sc`` reads the ``green.npz`` of this path through
-   ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`); it does not read
-   the bond archive in this version (a later version reads it). The spin-orbital ``hwave_sc``
+   ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`), and its bond
+   archive on the dynamic bond path with ``chi0q_mode = "flex"``
+   (:ref:`sc_so_bond_dynamic`). Without ``[eliashberg] bond_channels = true``
+   the spin-orbital ``hwave_sc``
    with ``chi0q_mode = "flex"`` (static and dynamic) refuses the chi0q,
    chiq, green and sigma of this path, at every :math:`B`, naming the
    file::
@@ -2729,10 +2736,13 @@ Outputs
 
       [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
 
-   For the pairing of an off-site model use the static bond path of
-   :ref:`sc_so_bond_static`. It builds its bond bubble from the bare band
-   (Transfer and Extern) or, with ``[eliashberg] bond_green``, from the
-   ``green.npz`` of this path (:ref:`sc_so_bond_green`). Run this FLEX in
+   For the pairing of an off-site model use the bond paths of ``hwave_sc``.
+   The dynamic one (:ref:`sc_so_bond_dynamic`) reads the bond
+   susceptibility of this path at every bosonic frequency, from the bond
+   archive below. Both it and the static one (:ref:`sc_so_bond_static`) can
+   also build their bond bubble from the bare band (Transfer and Extern) or,
+   with ``[eliashberg] bond_green``, from the ``green.npz`` of this path
+   (:ref:`sc_so_bond_green`). Run this FLEX in
    filling mode (``filling`` set, no ``mu``) with ``[file.output] green``,
    at the ``T``, ``filling`` and ``Nmat`` of the ``hwave_sc`` run.
 
@@ -2756,10 +2766,12 @@ With ``longitudinal_bond_output_full = true`` the run writes the
 spin-orbital bond archive (``bond_archive_schema = 4``): the
 bond-resolved dressed susceptibility :math:`\chi_B` of the **final** Green
 function, the bare bond vertex :math:`\Gamma_B` and the provenance of both,
-next to the Green function it was built from. ``hwave_sc`` does not read
-this archive in this version (it reads the companion ``green.npz``
-through ``[eliashberg] bond_green``, :ref:`sc_so_bond_green`).
-Solver-side consumers read it through the Python function
+next to the Green function it was built from. ``hwave_sc`` reads this
+archive and its companion on the dynamic bond path with ``chi0q_mode =
+"flex"`` (:ref:`sc_so_bond_dynamic`); the static bond path reads the companion
+``green.npz`` only, through ``[eliashberg] bond_green``
+(:ref:`sc_so_bond_green`).
+Python code reads it through the function
 ``load_so_bond_archive`` (*Reading it* below); a script
 looks at its members with ``numpy.load`` (*Inspecting it by hand* below).
 
@@ -2974,13 +2986,13 @@ spin-block modes :math:`x, y`, :math:`S_z = +1/2` for :math:`x < N`) is
 reader accepts it when present (``has_slot("chibar_w")``), and the log line
 ``chibar_w archive: none`` is logged as for every run of this path.
 
-**Reading it.** In this version the archive is read through the Python
+**Reading it.** Python code reads the archive through the
 function ``hwave.solver.so_bond_archive.load_so_bond_archive(path, *,
 run_band, run_state, run_interaction, run_bond)``. The four keyword
 arguments are the consuming run's band tables, state, compiled interaction
 and bond inputs (the inputs of the fingerprint checks); they are built by
-the solver-side consumers of the archive (``hwave_sc`` reads it in a later
-version), not written by hand. The function returns an object with
+the solver-side consumer of the archive (the dynamic bond path of
+``hwave_sc``), not written by hand. The function returns an object with
 
 - ``layout`` (the stored slot layout, ``"dense"`` or ``"sz_packed"``),
   ``bond_archive_layout``, the dimensions ``B``, ``nd``, ``nmat``, ``nvol``,
@@ -3814,7 +3826,8 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
 ``hwave_sc`` also reads this file through ``[eliashberg] bond_green`` on
 the static bond path (:ref:`sc_bond_channels_static`). In spin-orbital mode
 the ``bond_green`` input is the ``green.npz`` of a spin-orbital FLEX run
-with ``longitudinal_bond_channels = true`` (:ref:`sc_so_bond_green`).
+with ``longitudinal_bond_channels = true``, on the static and the dynamic bond
+path (:ref:`sc_so_bond_green`).
 
 .. _flex_so_output_files:
 
@@ -3902,14 +3915,14 @@ contents of its chi0q/chiq are described in :ref:`flex_so_bond_tutorial`
 it is requested), both in the static solver (see :ref:`sc_spin_orbital`) and
 in the dynamic one, which uses :math:`\chi` at every bosonic frequency (see
 :ref:`sc_spin_orbital_dynamic`). This holds for a run without
-``longitudinal_bond_channels``: with ``chi0q_mode = "flex"``
-``hwave_sc`` refuses the outputs of the spin-orbital FLEX with bond
-channels. The ``green.npz`` of such a run, written in filling mode, is
-the ``bond_green`` input of the static spin-orbital bond path of
-``hwave_sc`` (:ref:`sc_so_bond_green`). Its bond archive is not read by
-``hwave_sc``; it is read by
-solver-side consumers through the Python function ``load_so_bond_archive``,
-and a script inspects it with ``numpy.load`` (see
+``longitudinal_bond_channels``: with ``chi0q_mode = "flex"`` the
+on-site solvers of ``hwave_sc`` refuse the outputs of the spin-orbital FLEX
+with bond channels. The ``green.npz`` of such a run, written in filling mode, is
+the ``bond_green`` input of the spin-orbital bond paths of
+``hwave_sc`` (:ref:`sc_so_bond_green`), and its bond archive is the
+``chi0q_mode = "flex"`` input of the dynamic one
+(:ref:`sc_so_bond_dynamic`). Python code reads the archive through the
+function ``load_so_bond_archive``, and a script inspects it with ``numpy.load`` (see
 :ref:`flex_so_bond_archive`).
 
 Spin-polarized FLEX (Zeeman field)
@@ -4791,16 +4804,21 @@ Tips
 
   .. note::
 
-     ``chi0q_mode = "flex"`` is **rejected** together with
-     ``[eliashberg] bond_channels = true``: the bond-resolved path builds its
-     own bond-resolved :math:`\bar\chi` bubble directly from the Green
-     function, so it never reads a ``chi0q``/``chiq`` file. To feed a
+     With ``frequency = "static"`` (the default), ``chi0q_mode = "flex"`` is
+     **rejected** together with ``[eliashberg] bond_channels = true``: the
+     static bond-resolved path builds its own bond-resolved
+     :math:`\bar\chi` bubble directly from the Green function, so it never
+     reads a ``chi0q``/``chiq`` file. To feed a
      FLEX-dressed Green function into the bond path, run FLEX to convergence
      and point ``[eliashberg] bond_green`` at its ``green.npz`` output; see
      :ref:`sc_bond_channels_static`. In spin-orbital mode use the
      ``green.npz`` of a spin-orbital FLEX run with
      ``longitudinal_bond_channels = true``, in filling mode; see
-     :ref:`sc_so_bond_green`.
+     :ref:`sc_so_bond_green`. With ``frequency = "dynamic"``, ``chi0q_mode =
+     "flex"`` reads the bond archive that FLEX writes with
+     ``longitudinal_bond_output_full = true``; see
+     :ref:`flex_bond_pairing_tutorial` and, in spin-orbital mode,
+     :ref:`sc_so_bond_dynamic`.
 
 
 Implementation details and limitations

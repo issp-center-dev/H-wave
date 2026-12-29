@@ -73,12 +73,8 @@ KIND_STAGES = {
     "chiq": ("rpa_so", "flex_so_onsite", "flex_so_bond"),
     "green": ("flex_so_onsite", "flex_so_bond"),
     "sigma": ("flex_so_onsite", "flex_so_bond"),
-    "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static"),
+    "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static", "sc_so_bond_dynamic"),
     "bond": ("flex_so_bond",),
-}
-#: stages that are recognised but not read yet, with the path that brings them
-DEFERRED_STAGES = {
-    "sc_so_bond_dynamic": "the dynamic spin-orbital bond path",
 }
 #: the payload members each kind must carry (the slot payloads of a slot
 #: kind are named by its :class:`SlotRules`, not here)
@@ -105,7 +101,7 @@ PAYLOAD_RANKS = {
     ("green", "flex_so_onsite"): (5,), ("green", "flex_so_bond"): (5,),
     ("sigma", "flex_so_onsite"): (5,), ("sigma", "flex_so_bond"): (5,),
     ("gap", "sc_so_static"): (5,), ("gap", "sc_so_dynamic"): (6,),
-    ("gap", "sc_so_bond_static"): (5,),
+    ("gap", "sc_so_bond_static"): (5,), ("gap", "sc_so_bond_dynamic"): (6,),
 }
 #: the layout a green archive's ``green_layout`` names
 GREEN_LAYOUT = "b_f_k_o_o_v1"
@@ -1587,10 +1583,6 @@ def _validate(data, path, kind, archive, label, expected_producer, sidecar_dir=N
         malformed("member producer_stage has the wrong dtype or rank",
                   "{}/{}d".format(st.dtype, st.ndim), "str/0d")
     stage = str(st[()])
-    if stage in DEFERRED_STAGES:
-        raise SOArchiveError(
-            "'{}' was written by producer_stage '{}', which this version does not read "
-            "yet ({} arrives in a later version).".format(path, stage, DEFERRED_STAGES[stage]))
     if stage not in PRODUCER_STAGES:
         malformed("producer_stage is not a known stage", repr(stage),
                   "one of {}".format(", ".join(PRODUCER_STAGES)))
@@ -1760,8 +1752,7 @@ def validate_structure(data, path: str, *, kind: str, archive=None,
       unversioned archive gets its own message naming the producer to
       re-run;
     * ``producer_stage`` is a stage the kind is written by
-      (:data:`KIND_STAGES`; a stage of :data:`DEFERRED_STAGES` gets its own
-      message);
+      (:data:`KIND_STAGES`);
     * (a) every member of the provenance schema is present with its dtype
       and shape (:data:`PROVENANCE_SCHEMA`), the digests are 64 lowercase
       hex, the capability and resolved topology agree with the stage, the

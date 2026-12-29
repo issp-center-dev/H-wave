@@ -417,12 +417,19 @@ _SO_BOND_PRECONDITION_REFUSAL = (
     "non-spin-orbital bond kernel; the spin-orbital kernel is not Hermitian and has "
     "no such check. Remove {key}.")
 _SO_BOND_FLEX_REFUSAL = (
-    _SO_WHAT + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true is "
-    "not available: the spin-orbital bond path builds its bond bubble from a Green "
+    _SO_WHAT + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true and "
+    "frequency = \"static\" is "
+    "not available: the static spin-orbital bond path builds its bond bubble from a Green "
     "function (the band's, or the file named by bond_green) and reads no FLEX "
     "susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green "
     "function, set bond_green to the green.npz of a spin-orbital FLEX run with "
-    "[mode.param] longitudinal_bond_channels = true.")
+    "[mode.param] longitudinal_bond_channels = true. (With frequency = \"dynamic\", "
+    "chi0q_mode = \"flex\" reads the bond susceptibility of that run.)")
+_SO_BOND_DYNAMIC_GREEN_REFUSAL = (
+    _SO_WHAT + ": [eliashberg] bond_green with chi0q_mode = \"flex\" is not available: "
+    "the Green function is the one recorded with the bond susceptibility archive "
+    "(flex_bond_archive). Remove bond_green, or set chi0q_mode = \"calc\" to build the "
+    "bond susceptibility from the Green function of bond_green.")
 _SO_BOND_GPU_REQUIRED_REFUSAL = (
     _SO_WHAT + ": [eliashberg] gpu_required = true is not available with "
     "bond_channels = true: the spin-orbital bond-resolved kernel runs on the CPU "
@@ -440,6 +447,9 @@ _SO_BOND_GPU_IGNORED = (
 _SO_BOND_FLEX_KEYS_UNUSED = (
     "[eliashberg] %s: not used for bond_channels=true in spin-orbital mode (the "
     "spin-orbital bond path reads no FLEX susceptibility).")
+_SO_BOND_DYNAMIC_KEYS_UNUSED = (
+    "[eliashberg] %s: not used for bond_channels=true with frequency = \"dynamic\" and "
+    "chi0q_mode = '%s' in spin-orbital mode.")
 
 _SO_BOND_PRECONDITION_PREFIX = "bond_precondition_"
 _SO_BOND_CAP_KEY = "[eliashberg] bond_memory_cap_gb"
@@ -477,9 +487,10 @@ def _read_so_bond_config(eli_param):
     are refused, the first offender winning, in this order:
     ``bond_diagnostics`` (any value); any ``bond_precondition_*`` key (any
     value; the first in lower-case order, named as spelled);
-    ``chi0q_mode = "flex"``; ``gpu_required = true``. Then the values are
+    ``chi0q_mode = "flex"`` (with ``frequency = "dynamic"`` only together
+    with ``bond_green``); ``gpu_required = true``. Then the values are
     validated: ``bond_green`` (:func:`_parse_bond_green`: a non-empty path;
-    the Green function of the static bond path is then read from that file,
+    the Green function of the bond path is then read from that file,
     the green.npz of a spin-orbital bond FLEX run, instead of being built
     from the band), ``so_bond_layout``
     (:func:`hwave.solver.so_bond.parse_layout_key`), ``bond_max_shells >=
@@ -503,7 +514,10 @@ def _read_so_bond_config(eli_param):
     if precondition:
         raise ValueError(_SO_BOND_PRECONDITION_REFUSAL.format(key=precondition[0]))
     if eli.get("chi0q_mode") == "flex":
-        raise ValueError(_SO_BOND_FLEX_REFUSAL)
+        if eli.get("frequency", "static") != "dynamic":
+            raise ValueError(_SO_BOND_FLEX_REFUSAL)
+        if "bond_green" in eli:
+            raise ValueError(_SO_BOND_DYNAMIC_GREEN_REFUSAL)
     if backend.as_bool(eli.get("gpu_required", False)):
         raise ValueError(_SO_BOND_GPU_REQUIRED_REFUSAL)
 
@@ -529,8 +543,11 @@ def _read_so_bond_config(eli_param):
         if not np.isfinite(cap_raw) or cap_raw < 0.0:
             raise ValueError(so_bond.CAP_RANGE_TEXT.format(
                 key=_SO_BOND_CAP_KEY, raw=cap_given))
-    coeff_tail, coeff_tail_source = _resolve_bond_coeff_tail(eli)
-    g2_tail = _coerce_g2_tail(eli.get("g2_tail", True))
+    # a key the run does not use (_so_bond_entry_warnings) is not validated
+    dynamic = eli.get("frequency", "static") == "dynamic"
+    coeff_tail, coeff_tail_source = _resolve_bond_coeff_tail(
+        {} if dynamic and eli.get("chi0q_mode") == "flex" else eli)
+    g2_tail = _coerce_g2_tail(True if dynamic else eli.get("g2_tail", True))
     return _SOBondConfig(True, layout_request, cap_raw, max_shells, coeff_tail,
                          coeff_tail_source, g2_tail, green)
 
@@ -540,7 +557,9 @@ def _so_bond_entry_warnings(eli_param, log):
     run accepts but does not use: ``chi0q_mode`` / ``chi0q_tensor`` (no
     chi0q is read or computed), ``gpu = true`` (the kernel is CPU-only) and
     ``flex_chi_s`` / ``flex_chi_c`` (no FLEX susceptibility is read; a FLEX
-    Green function is read only through ``bond_green``)."""
+    Green function is read only through ``bond_green``). With ``frequency =
+    "dynamic"`` ``chi0q_mode`` is used, and one WARNING names the keys that
+    its bond path or that ``chi0q_mode`` does not use."""
     from requests.structures import CaseInsensitiveDict
     eli = CaseInsensitiveDict(eli_param or {})
 
@@ -548,6 +567,18 @@ def _so_bond_entry_warnings(eli_param, log):
         val = eli.get(key)
         return "unset" if val is None else val
 
+    if eli.get("frequency", "static") == "dynamic":
+        unused = ["chi0q_tensor", "flex_chi_s", "flex_chi_c", "flex_chiq", "flex_chi0q",
+                  "flex_green", "flex_sigma", "g2_tail", "mem_limit_gb", "fft_workers"]
+        unused += (["bond_coeff_tail"] if eli.get("chi0q_mode") == "flex"
+                   else ["flex_bond_archive"])
+        given = sorted(key for key in eli if key.lower() in unused)
+        if given:
+            log.warning(_SO_BOND_DYNAMIC_KEYS_UNUSED, ", ".join(given),
+                        shown("chi0q_mode"))
+        if backend.as_bool(eli.get("gpu", False)):
+            log.warning(_SO_BOND_GPU_IGNORED)
+        return
     if "chi0q_mode" in eli or "chi0q_tensor" in eli:
         log.warning(_SO_BOND_CHI0Q_UNUSED, shown("chi0q_mode"), shown("chi0q_tensor"))
     if backend.as_bool(eli.get("gpu", False)):

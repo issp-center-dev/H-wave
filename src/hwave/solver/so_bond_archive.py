@@ -1333,7 +1333,7 @@ class SOBondArchive(NamedTuple):
 
 
 def load_so_bond_archive(path, *, run_band, run_state, run_interaction, run_bond,
-                         expected_producer=PRODUCER_LABEL) -> SOBondArchive:
+                         expected_producer=PRODUCER_LABEL, admit=None) -> SOBondArchive:
     """Load the schema-4 spin-orbital bond archive at ``path`` for a run of
     band ``run_band``, state ``run_state``, interaction ``run_interaction``
     and bond set ``run_bond`` (the ``fingerprint`` inputs).
@@ -1372,10 +1372,15 @@ def load_so_bond_archive(path, *, run_band, run_state, run_interaction, run_bond
     4. The companion green file must exist (:data:`T_COMPANION_MISSING`)
        and be a readable npz archive (:data:`T_COMPANION_UNREADABLE`).
     5. The companion: its structure (kind ``"green"``) and its compatibility
-       with the run (its ``fp_green`` against its Green function).
-    6. The archive's compatibility with the run, its ``fp_green`` against
-       the digest of the companion's Green function (an archive whose
-       companion was replaced by another Green function is refused here).
+       with the run, except its Green function.
+    6. The archive's compatibility with the run, except the Green function.
+    7. ``admit(sources, green_path)``, when given: the caller's memory check,
+       which may raise. ``sources`` and ``green_path`` are those of
+       :class:`SOBondArchive`; no large array has been read yet.
+    8. The companion's Green function is read; its digest must be the
+       ``fp_green`` of the companion, then that of the archive (an archive
+       whose companion was replaced by another Green function is refused
+       here).
     """
     path = os.fspath(path)
     side_dir = os.path.dirname(path) or "."
@@ -1411,7 +1416,8 @@ def load_so_bond_archive(path, *, run_band, run_state, run_interaction, run_bond
                                                                 archive=path))
         run = dict(run_band=run_band, run_state=run_state, nmat_rule="exact",
                    run_interaction=run_interaction, need="so_bond",
-                   expected_producer=expected_producer, run_bond=run_bond)
+                   expected_producer=expected_producer, run_bond=run_bond,
+                   check_green=False)
         # (5) the companion's structure and compatibility
         loaded_g = _load_npz(green_path, lambda e: T_COMPANION_UNREADABLE.format(
             green=green_path, archive=path, error=e))
@@ -1423,12 +1429,19 @@ def load_so_bond_archive(path, *, run_band, run_state, run_interaction, run_bond
             g_valid = _fp.validate_structure(g, green_path, kind="green",
                                              expected_producer=expected_producer)
             g_label = _fp._readable_label(g, g_names)
+            g_info = _fp.check_so_compatibility(g, green_path, validated=g_valid + (g_label,),
+                                                **run)
+            # (6) the archive's compatibility
+            info = _fp.check_so_compatibility(
+                data, path, validated=(kind, stage, version, label), **run)
+            # (7) the caller's memory check, before the first large array
+            if admit is not None:
+                admit(types.MappingProxyType(sources), green_path)
+            # (8) both files are bound to the companion's G
             green_fp = _fp.green_digest(g["green"], GREEN_LAYOUT)
-            _fp.check_so_compatibility(g, green_path, validated=g_valid + (g_label,),
-                                       green_fp=green_fp, **run)
-        # (6) the archive's compatibility, bound to the companion's G
-        info = _fp.check_so_compatibility(data, path, validated=(kind, stage, version, label),
-                                          green_fp=green_fp, **run)
+            for i, p in ((g_info, green_path), (info, path)):
+                _fp.check_green_digest(i.producer_fp_green, p, label=i.producer_label,
+                                       green_fp=green_fp)
         scf_converged = bool(np.asarray(data["scf_converged"])[()])
         rpa_past_pole = True if "rpa_past_pole" in names else None
         sector_map = None

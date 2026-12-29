@@ -237,12 +237,11 @@ def _ci(mapping):
 _SO_WHAT = "[mode] enable_spin_orbital = true (hwave_sc, issue #83)"
 _SO_DYN_WHAT = ("[mode] enable_spin_orbital = true with frequency = \"dynamic\" "
                 "(hwave_sc, issue #284)")
-#: the refusal of bond_channels = true with frequency = "dynamic" in
-#: spin-orbital mode (raised by :func:`check_so_config` before the static one)
-_SO_DYNAMIC_BOND_REFUSAL = (
-    _SO_WHAT + ": [eliashberg] bond_channels = true with frequency = \"dynamic\" "
-    "is not available yet (issue #469); use frequency = \"static\", or "
-    "bond_channels = false for on-site interactions.")
+#: the refusal of the IR basis on the dynamic bond path
+_SO_DYNAMIC_BOND_IR_REFUSAL = (
+    _SO_DYN_WHAT + ": [eliashberg] matsubara_basis = \"ir\" with bond_channels = true is "
+    "not available; the bond-resolved spin-orbital kernel runs on the uniform grid. Set "
+    "matsubara_basis = \"uniform\" (or remove the key).")
 
 
 def so_frequency(input_dict):
@@ -256,16 +255,19 @@ def _check_so_dynamic_config(eli):
     case-insensitive ``[eliashberg]`` table ``eli``, before any file is read.
     Supported: ``chi0q_mode = "flex"`` (a spin-orbital FLEX run with the full
     bosonic axis) or ``"calc"``, ``matsubara_basis = "uniform"`` or ``"ir"``.
-    Refused: ``chi0q_mode = "load"``, ``zero_chi_s`` / ``zero_chi_c`` = true
+    Refused: the IR basis with ``bond_channels = true``,
+    ``chi0q_mode = "load"``, ``zero_chi_s`` / ``zero_chi_c`` = true
     (there is no spin/charge split of the spinful channel) and the bond-path
-    keys ``parity_leakage_policy`` / ``parity_leakage_tol``. (``bond_channels``,
-    ``pairing_type`` and ``eigenvalue_method`` are refused by
+    keys ``parity_leakage_policy`` / ``parity_leakage_tol``. (``pairing_type``
+    and ``eigenvalue_method`` are refused by
     :func:`check_so_config` for every frequency.)"""
     basis = str(eli.get("matsubara_basis", "uniform")).lower()
     if basis not in ("uniform", "ir"):
         raise ValueError(
             "{}: [eliashberg] matsubara_basis must be \"uniform\" or \"ir\", got "
             "{!r}.".format(_SO_DYN_WHAT, eli.get("matsubara_basis")))
+    if basis == "ir" and _so_bond_channels(eli):
+        raise ValueError(_SO_DYNAMIC_BOND_IR_REFUSAL)
     mode = eli.get("chi0q_mode", "load")
     if mode not in ("flex", "calc"):
         raise ValueError(
@@ -292,19 +294,14 @@ def _check_so_dynamic_config(eli):
                     _SO_DYN_WHAT, key, key))
 
 
-def _static_bond_channels(eli, freq):
+def _so_bond_channels(eli):
     """Whether the case-insensitive ``[eliashberg]`` table ``eli`` asks for
-    the static spin-orbital bond path (``bond_channels = true``, strictly
-    parsed, with ``frequency = freq = "static"``); ``bond_channels = true``
-    with ``frequency = "dynamic"`` is refused here."""
+    the spin-orbital bond path (``bond_channels = true``, strictly parsed),
+    at either frequency."""
     if eli.get("bond_channels") is None:
         return False
     from hwave.solver.eliashberg.config import _bond_bool_option
-    if not _bond_bool_option(eli, "bond_channels", False):
-        return False
-    if freq == "dynamic":
-        raise ValueError(_SO_DYNAMIC_BOND_REFUSAL)
-    return True
+    return _bond_bool_option(eli, "bond_channels", False)
 
 
 def check_so_config(input_dict):
@@ -315,17 +312,17 @@ def check_so_config(input_dict):
     ``frequency = "dynamic"`` (issue #284) adds the refusals of
     :func:`_check_so_dynamic_config`; everything below applies to both.
 
-    ``bond_channels = true`` (issue #270) is supported with ``frequency =
-    "static"``: the static spin-orbital bond path builds its bond bubble
-    from a Green function (the band's, or the green.npz of a spin-orbital
-    bond FLEX run named by ``bond_green``) and reads no susceptibility, so
-    ``chi0q_tensor`` and ``flex_chi_s`` / ``flex_chi_c`` are not checked
-    here (they are not used there and get a WARNING from the entry); the
-    ``chi0q_mode`` value is checked as for every run. With ``frequency =
-    "dynamic"`` it is refused.
+    ``bond_channels = true`` (issue #270; ``frequency = "dynamic"``: issue
+    #469): the spin-orbital bond path builds its bond bubble from a Green
+    function (the band's, or the green.npz of a spin-orbital bond FLEX run
+    named by ``bond_green``), or, dynamic only, reads the bond
+    susceptibility archive of such a run. It reads no on-site
+    susceptibility, so ``chi0q_tensor`` and ``flex_chi_s`` / ``flex_chi_c``
+    are not checked here (they are not used there and get a WARNING from the
+    entry); the ``chi0q_mode`` value is checked as for every run.
 
-    Supported: ``frequency = "static"`` or ``"dynamic"``, ``bond_channels = false``
-    (or true with ``frequency = "static"``),
+    Supported: ``frequency = "static"`` or ``"dynamic"``, ``bond_channels``
+    true or false,
     ``chi0q_mode = "calc"`` or ``"load"`` with a general (4-index) chi0q, or
     ``"flex"`` with the outputs of a spin-orbital FLEX run (``flex_chiq``,
     ``flex_green``; ``flex_chi_s`` / ``flex_chi_c`` are refused),
@@ -344,7 +341,7 @@ def check_so_config(input_dict):
         raise ValueError(
             "{}: [eliashberg] frequency = {!r} is not supported; use \"static\" "
             "or \"dynamic\" (or remove the key).".format(_SO_WHAT, freq))
-    static_bond = _static_bond_channels(eli, freq)
+    use_bond = _so_bond_channels(eli)
     if "pairing_type" in eli:
         raise ValueError(
             "{}: [eliashberg] pairing_type = {!r} has no meaning in spin-orbital "
@@ -373,7 +370,7 @@ def check_so_config(input_dict):
             "a spin-orbital RPA run) or \"flex\" (the chiq and green of a "
             "spin-orbital FLEX run).".format(_SO_WHAT, chi0q_mode))
     for key in ("flex_chi_s", "flex_chi_c"):
-        if key in eli and not static_bond:
+        if key in eli and not use_bond:
             raise ValueError(
                 "{}: [eliashberg] {} names a spin or charge channel file, which a "
                 "spin-orbital FLEX run does not write (it stores the single "
@@ -381,7 +378,7 @@ def check_so_config(input_dict):
                 "chiq archive of the spin-orbital FLEX run (default "
                 "\"chiq.npz\").".format(_SO_WHAT, key, key))
     tensor = eli.get("chi0q_tensor", "auto")
-    if tensor not in ("auto", "general") and not static_bond:
+    if tensor not in ("auto", "general") and not use_bond:
         raise ValueError(
             "{}: [eliashberg] chi0q_tensor = {!r} is not supported; the "
             "spin-orbital vertex needs the general (4-index) chi0q. Set "
@@ -413,12 +410,10 @@ def check_so_supported(input_dict, interactions, site=None, norb_phys=None):
     in physical orbital indices (as read, before any folding: an off-site row
     can fold onto ``R = 0``). Refused: any nonzero row with ``R != 0`` (also
     inside a ``Coulomb`` aggregate file): the spin-orbital pairing vertex
-    supports on-site and in-cell interactions only -- except on the static
-    bond path (``frequency = "static"`` with ``bond_channels = true``, read
-    case-insensitively), whose bond vertex takes the off-site rows. The
-    static refusal points to ``bond_channels = true``; the dynamic one asks
-    to remove the rows (no bond-resolved dynamic path). Every ``R = 0`` row
-    is accepted, between any two orbitals of the cell: spin-orbital mode
+    supports on-site and in-cell interactions only -- except on the bond
+    path (``bond_channels = true``, read case-insensitively), whose bond
+    vertex takes the off-site rows; the refusal points to it. Every ``R = 0``
+    row is accepted, between any two orbitals of the cell: spin-orbital mode
     treats it exactly (direct part and exchange crossing).
     Every orbital index must satisfy ``0 <= o < norb_phys`` (``o >= 0`` when
     ``norb_phys`` is not given), on every path: an input orbital 0 (reads as
@@ -431,9 +426,7 @@ def check_so_supported(input_dict, interactions, site=None, norb_phys=None):
     del site    # ignored (see the docstring)
     check_so_config(input_dict)
     eli = _ci(input_dict.get("eliashberg", {}))
-    freq = so_frequency(input_dict)
-    static_bond = _static_bond_channels(eli, freq)
-    dynamic = freq == "dynamic"
+    use_bond = _so_bond_channels(eli)
     files = _ci(input_dict.get("file", {}).get("input", {}).get("interaction", {}))
     aggregate = "Coulomb" in files
     for t, tbl in (interactions or {}).items():
@@ -456,26 +449,18 @@ def check_so_supported(input_dict, interactions, site=None, norb_phys=None):
                         "" if norb_phys is None else
                         ", and the model has {}".format(int(norb_phys))))
             R = tuple(int(x) for x in irvec)
-            if v == 0 or R == (0, 0, 0) or static_bond:
+            if v == 0 or R == (0, 0, 0) or use_bond:
                 continue
             src = ("the Coulomb file (split into {})".format(t)
                    if aggregate and t in ("CoulombIntra", "CoulombInter")
                    else "the {} file".format(t))
             orbs = tuple(int(o) + 1 for o in orbvec)
-            if dynamic:
-                raise ValueError(
-                    "{}: an off-site row (R = {}, orbitals {}) in {} is not supported; "
-                    "the spin-orbital pairing vertex supports on-site and in-cell "
-                    "(R = 0) interactions only (the exchange crossing of an off-site "
-                    "term depends on k + k'). Remove the off-site rows.".format(
-                        _SO_WHAT, R, orbs, src))
-            # static without bond channels: the bond-resolved path takes the row
             raise ValueError(
                 "{}: an off-site row (R = {}, orbitals {}) in {} needs [eliashberg] "
                 "bond_channels = true: the exchange crossing of an off-site term "
                 "depends on k + k', which only the bond-resolved pairing path treats. "
-                "Set bond_channels = true (with frequency = \"static\"), or remove the "
-                "off-site rows.".format(_SO_WHAT, R, orbs, src))
+                "Set bond_channels = true, or remove the off-site rows.".format(
+                    _SO_WHAT, R, orbs, src))
 
 
 # ---------------------------------------------------------------------------

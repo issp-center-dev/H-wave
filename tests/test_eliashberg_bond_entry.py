@@ -359,8 +359,8 @@ class TestSOArchiveRefused(unittest.TestCase):
 
     TEXT = ("bond archive {}: this is a spin-orbital bond archive (written by the "
             "spin-orbital FLEX with bond channels); the non-spin-orbital bond consumers "
-            "cannot read it, and hwave_sc does not read it in this version (read it with "
-            "hwave.solver.so_bond_archive.load_so_bond_archive).")
+            "cannot read it. Set [mode] enable_spin_orbital = true in the input of hwave_sc "
+            "to read it.")
 
     @classmethod
     def setUpClass(cls):

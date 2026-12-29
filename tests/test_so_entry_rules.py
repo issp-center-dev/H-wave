@@ -307,7 +307,7 @@ class TestSCSupported(unittest.TestCase):
             "(R = (0, 1, 0), orbitals (2, 1)) in the Hund file needs [eliashberg] "
             "bond_channels = true: the exchange crossing of an off-site term depends on "
             "k + k', which only the bond-resolved pairing path treats. Set bond_channels = "
-            "true (with frequency = \"static\"), or remove the off-site rows.")
+            "true, or remove the off-site rows.")
         import tests.test_sc_spin_orbital as S
         self.assertEqual(str(cm.exception), S.OFFSITE_TEXT.format(
             R=(0, 1, 0), orbs=(2, 1), src="the Hund file"))
@@ -320,23 +320,18 @@ class TestSCSupported(unittest.TestCase):
         self.assertEqual(str(cm.exception), S.OFFSITE_TEXT.format(
             R=(0, 1, 0), orbs=(2, 1), src="the Hund file"))
 
-    def test_offsite_dynamic_text_unchanged(self):
+    def test_offsite_dynamic_refusal_is_the_static_one(self):
         from hwave.solver import so_pairing
+        import tests.test_sc_spin_orbital as S
         tables = dict(self.CROSS, Hund=closed_row((0, 1, 0), 1, 0, 0.1))
         inp = self._input()
         inp["eliashberg"]["Frequency"] = "dynamic"
         with self.assertRaises(ValueError) as cm:
             so_pairing.check_so_supported(inp, tables, norb_phys=NORB)
-        self.assertEqual(
-            str(cm.exception),
-            "[mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row "
-            "(R = (0, 1, 0), orbitals (2, 1)) in the Hund file is not supported; the "
-            "spin-orbital pairing vertex supports on-site and in-cell (R = 0) interactions "
-            "only (the exchange crossing of an off-site term depends on k + k'). Remove the "
-            "off-site rows.")
-        import tests.test_sc_spin_orbital as S
-        self.assertEqual(str(cm.exception), S.OFFSITE_DYNAMIC_TEXT.format(
+        self.assertEqual(str(cm.exception), S.OFFSITE_TEXT.format(
             R=(0, 1, 0), orbs=(2, 1), src="the Hund file"))
+        inp["eliashberg"]["Bond_Channels"] = True
+        so_pairing.check_so_supported(inp, tables, norb_phys=NORB)
 
 
 # ---------------------------------------------------------------------------
@@ -684,7 +679,7 @@ class TestRPAFlexEntry(unittest.TestCase):
             "the exchange (crossing) part of these off-site rows is not included in "
             "the ring sum. The on-site and in-cell exchange is included. For an exact "
             "treatment of the off-site exchange use hwave_sc with [eliashberg] "
-            "bond_channels = true (frequency = \"static\") or FLEX with "
+            "bond_channels = true or FLEX with "
             "[mode.param] longitudinal_bond_channels = true.")
 
     def test_offsite_info_counts(self):
