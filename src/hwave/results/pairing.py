@@ -174,7 +174,8 @@ _NORMALIZATION = {
            "tie-break)"),
 }
 #: the provenance stages of the spin-orbital gap archives read here
-#: (fingerprint.py ``KIND_STAGES``)
+#: (fingerprint.py ``KIND_STAGES``); a dynamic run with bond_channels = true
+#: writes ``sc_so_bond_dynamic`` (:func:`_so_members`)
 _SO_STAGES = {"static": "sc_so_static", "dynamic": "sc_so_dynamic"}
 #: |T_file - T| <= _T_RTOL * T for the temperature stored in gap_dynamic.npz
 _T_RTOL = 1e-12
@@ -217,7 +218,13 @@ def _bond_dynamic(run):
     (static.py ``main``: frequency = "dynamic" and ``[eliashberg]
     bond_channels``, read with ``config._bond_bool_option``; spin-orbital
     runs take the spin-orbital dynamic solver before)."""
-    if run._sc_spin_orbital or run.eliashberg("frequency", "static") != "dynamic":
+    return not run._sc_spin_orbital and _dynamic_bond_channels(run)
+
+
+def _dynamic_bond_channels(run):
+    """``[eliashberg] bond_channels`` of a run with frequency = "dynamic"
+    (False with any other frequency)."""
+    if run.eliashberg("frequency", "static") != "dynamic":
         return False
     from hwave.solver.eliashberg.config import _bond_bool_option
     try:
@@ -1116,10 +1123,12 @@ def _so_members(run, path, data, shapes, scalars, frequency, mesh):
     if prov is None:
         raise _bad(path, "the file has no spin_orbital member, but the input is "
                    "spin-orbital", hint=_SAME_RUN_HINT)
-    if prov.stage != _SO_STAGES[frequency]:
+    stage = "sc_so_bond_dynamic" if _dynamic_bond_channels(run) else _SO_STAGES[frequency]
+    if prov.stage != stage:
         raise _bad(path, "producer_stage = {!r}; this reader reads the {} spin-orbital "
-                   "gap ({!r}); off-site (bond) spin-orbital gaps are not read by this "
-                   "version".format(prov.stage, frequency, _SO_STAGES[frequency]))
+                   "gap ({!r}) for this input; the static off-site (bond) spin-orbital gap "
+                   "is not read by this version".format(prov.stage, frequency, stage),
+                   hint=_SAME_RUN_HINT)
     T = _config_T(run, path)
     check_same_run([prov], T=T)
     if _scalar(path, scalars, shapes, "spin_orbital", (bool,)) is not True:

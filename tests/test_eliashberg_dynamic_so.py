@@ -1286,14 +1286,14 @@ class TestRefusals(unittest.TestCase):
         out = inp["file"]["output"]["path_to_output"]
         self.assertFalse(os.path.exists(out) and os.listdir(out))
 
-    def test_bond_channels(self):
-        self._refused("^" + re.escape(so_pairing._SO_DYNAMIC_BOND_REFUSAL) + "$",
-                      {"bond_channels": True})
+    def test_bond_channels_on_the_ir_axis(self):
+        self._refused("^" + re.escape(so_pairing._SO_DYNAMIC_BOND_IR_REFUSAL) + "$",
+                      {"bond_channels": True, "matsubara_basis": "ir"})
 
     def test_offsite_row(self):
         files = S._write_model(self.d, so=True, extra_rows={
             "CoulombInter": [(1, 0, 0, 0.2), (-1, 0, 0, 0.2)]})
-        self._refused("^" + re.escape(S.OFFSITE_DYNAMIC_TEXT.format(
+        self._refused("^" + re.escape(S.OFFSITE_TEXT.format(
             R=(1, 0, 0), orbs=(1, 1), src="the CoulombInter file")) + "$", {}, files=files)
 
     def test_cross_site_row_under_orbital_site(self):

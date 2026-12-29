@@ -1119,8 +1119,8 @@ def _so_bond_dynamic_vertex(so_run, admission, so_green, *, beta, nmat, archive=
     slot, then each frequency batch is dressed and overwritten with its
     vertex, so no second store is held. ``archive`` (a
     :class:`hwave.solver.so_bond_archive.SOBondArchive`) supplies the dressed
-    ``chi_B`` instead; no bubble is computed and ``pole`` is the archive's
-    recorded state (``None`` here)."""
+    ``chi_B`` instead; no bubble is computed, and ``pole`` is the report of
+    the archived bubble (``None`` when the archive does not hold it)."""
     from hwave.solver import flex_bond, so_bond
     plan, geom = admission.plan, admission.geom
     shape = tuple(geom.spatial_shape)
@@ -1133,6 +1133,11 @@ def _so_bond_dynamic_vertex(so_run, admission, so_green, *, beta, nmat, archive=
         so_bond.so_bond_bubble(carrier.deflated_kw, carrier.green0_tail, beta, geom, shape,
                                plan=plan, freq="all", sink=store)
     zero, report = nmat // 2, None
+    if archive is not None and archive.has_slot("chibar_w"):
+        X0 = archive.read_slot("chibar_w", want=admission.layout, l0=zero, l1=zero + 1)
+        X0 = X0[0] if sm is None else so_bond.PackedArrays(sm, tuple(b[0] for b in X0.blocks))
+        report = _so_bond_static_pole(X0, gamma_b, shape, frequency="dynamic")
+        del X0
     for l0 in range(0, nmat, plan.nb):
         l1 = min(nmat, l0 + plan.nb)
         X = flex_bond.freq_batch_on(store, "chibar", l0, l1, np)
