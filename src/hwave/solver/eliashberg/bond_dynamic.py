@@ -253,10 +253,17 @@ class PairVertexAccumulator:
                 raise ValueError("PairVertexAccumulator: the {} stage was already added"
                                  .format(st))
 
-    def add_dressed(self, source, *, cond_tol=_bc._BOND_COND_FLOOR, guard_freqs="all"):
+    def add_dressed(self, source, *, cond_tol=_bc._BOND_COND_FLOOR, guard_freqs="all",
+                    guard_exact="always"):
         """In-process stage: per frequency batch of ``source['chibar']`` re-dress
         the spin AND the charge channel with :func:`flex_bond._dress` and add
-        both contributions for every requested pairing type."""
+        both contributions for every requested pairing type.
+
+        ``guard_exact`` is the mode of :func:`bond_channels.dress_batch`
+        (issue #276): the conditioning diagnostics are not published here, so
+        ``"decide"`` loses nothing -- every refusal still rests on the exact
+        singular values -- and skips the exact decomposition of the batches
+        the device interval already passes (issue #298)."""
         self._check_open(self._STAGES)
         self._check_grid(source, "the chibar source")
         xp, S, C = self.xp, self.dev.S, self.dev.C
@@ -273,13 +280,15 @@ class PairVertexAccumulator:
 
             def dress(cb, V, channel, ls, guard_only=False):
                 return _fb._dress(cb, V, channel, int(ls[0]), self.nmat, self.shape, cond_tol,
-                                  None, guard_freqs, ls=ls, guard_only=guard_only)
+                                  None, guard_freqs, workers=self.workers,
+                                  guard_exact=guard_exact, ls=ls, guard_only=guard_only)
         try:
             for l0, l1, ls in self._batches():
                 cb = _fb.freq_batch_on(source, "chibar", l0, l1, xp)
                 if hgd is None:
                     chi_s_b, _ = _fb._dress(cb, S, "spin", l0, self.nmat, self.shape, cond_tol,
-                                            None, guard_freqs)
+                                            None, guard_freqs, workers=self.workers,
+                                            guard_exact=guard_exact)
                 else:
                     if hgd.mirror_guard:
                         for V_, ch in ((S, "spin"), (C, "charge")):
@@ -289,7 +298,8 @@ class PairVertexAccumulator:
                 del chi_s_b
                 if hgd is None:
                     chi_c_b, _ = _fb._dress(cb, C, "charge", l0, self.nmat, self.shape, cond_tol,
-                                            None, guard_freqs)
+                                            None, guard_freqs, workers=self.workers,
+                                            guard_exact=guard_exact)
                 else:
                     chi_c_b = hgd.stored(dress, cb, ls, C, "charge", None)
                 self._add("charge", C[None] @ chi_c_b @ C[None], l0, l1, ls)

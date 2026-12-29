@@ -20,7 +20,7 @@ import os
 import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from .base import (ParamDict, check_scf_status_path, npz_path,
+from .base import (ParamDict, check_output_names, check_scf_status_path, npz_path,
                    scf_status_file_name, write_scf_status)
 
 try:
@@ -36,7 +36,7 @@ except ImportError:
 import logging
 logger = logging.getLogger(__name__)
 
-from .rpa import (RPA, Lattice, Interaction, MOMENTUM_CONVENTION,
+from .rpa import (RPA, rpa_solve_workers, Lattice, Interaction, MOMENTUM_CONVENTION,
                   _case_insensitive_file_input, PAIRLIFT_INERT_WARNING, canonical_scheme_name)
 from .density_projection import project_density_pairs
 from .hartree_fock import masked_fermi as _masked_fermi
@@ -157,7 +157,8 @@ def _eigvals_small(M):
     the diagonal element itself for 1x1 -- which both avoids the batched
     LAPACK geev cost and, on the GPU, avoids the device-to-host round trip
     (CuPy has no general eigensolver). For ``nd >= 3`` this falls back to
-    host ``numpy.linalg.eigvals``.
+    host ``numpy.linalg.eigvals``, split over the ``HWAVE_RPA_THREADS``
+    worker threads (issue #391).
 
     The mu search consumes the eigenvalues only as an unordered set
     (``N(mu) = sum_j 1/(lam_j + mu)``), so no eigenvalue ordering is
@@ -192,7 +193,7 @@ def _eigvals_small(M):
         dm = a - d
         disc = xp.sqrt(dm * dm + 4.0 * (b * c))
         return xp.stack([0.5 * (tr + disc), 0.5 * (tr - disc)], axis=-1)
-    return np.linalg.eigvals(_bk.to_host(M))
+    return _threaded.eigvals(_bk.to_host(M), workers=rpa_solve_workers())
 
 
 class _AndersonMixer:
@@ -355,6 +356,10 @@ def _chi_full_flag(info_outputfile):
     if not hits:
         return False
     return _bk.strict_bool(info_outputfile[hits[0]], "[file.output] chi_full")
+
+
+#: host batch of FLEX._calc_veff_general, per scratch array
+_VEFF_BATCH_BYTES = 4 * 2 ** 20
 
 
 def _pair_transpose_into(out, v, no):
@@ -1616,23 +1621,26 @@ class FLEX(RPA):
     def _log_cpu_threads(self, gpu_active):
         """One INFO line with the CPU thread settings of the run, which are
         easy to miss on a large job (issue #391): ``fft_workers`` resolved as
-        scipy.fft resolves it and the configured upper bound of the RPA solve
-        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
-        bond channels still run their exact conditioning decompositions on
-        the host with ``fft_workers`` threads."""
+        scipy.fft resolves it and the configured upper bound of the worker
+        pool (``HWAVE_RPA_THREADS``). On the GPU the pool serves only the
+        eigenvalues of the chemical-potential search (blocks of dimension 3
+        or more), which are computed on the host; the bond channels still run
+        their exact conditioning decompositions on the host with
+        ``fft_workers`` threads."""
         if gpu_active:
+            pool = ("HWAVE_RPA_THREADS gives up to {} workers for the host-side eigenvalues "
+                    "of the chemical-potential search only (blocks of dimension 3 or more)"
+                    .format(rpa_solve_workers()))
             if getattr(self, "longitudinal_bond_channels", False):
-                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
-                            "on the GPU); fft_workers = {} sets the threads of the "
-                            "host-side bond conditioning guard".format(
-                                self._fft_workers_text()))
+                logger.info("    CPU threads (the solve runs on the GPU): fft_workers = {} "
+                            "sets the threads of the host-side bond conditioning guard; {}"
+                            .format(self._fft_workers_text(), pool))
             else:
-                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
-                            "(the solve runs on the GPU)")
+                logger.info("    CPU threads (the solve runs on the GPU): fft_workers is "
+                            "unused; {}".format(pool))
             return
-        from hwave.solver.rpa import rpa_solve_workers
         logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
-                    "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
+                    "(used for large arrays)".format(
                         self._fft_workers_text(), rpa_solve_workers()))
 
     def _resolve_flex_auto_scheme(self):
@@ -6650,8 +6658,13 @@ class FLEX(RPA):
 
         Notes
         -----
-        The assembly runs in frequency batches of ``nb = max(1, nmat //
-        8)``, so besides ``v_eff`` itself no full-size ``(nmat, nvol, ndx,
+        On the host the frequencies are split over the ``HWAVE_RPA_THREADS``
+        worker threads, in batches of about ``_VEFF_BATCH_BYTES`` per scratch
+        array; the buffers of all the workers together hold at most ``nb``
+        frequencies, so the memory statements below are upper bounds there.
+
+        On the device the assembly runs in frequency batches of ``nb = max(1,
+        nmat // 8)``, so besides ``v_eff`` itself no full-size ``(nmat, nvol, ndx,
         ndx)`` array is ever materialised -- neither ``W2`` nor any product.
         Exactly TWO ``(nb, nvol, ndx, ndx)`` temporaries are live at the peak
         (``T1``/``T2``): they are allocated once, reused across batches and
@@ -6701,33 +6714,53 @@ class FLEX(RPA):
         # ndx^2 * 16 bytes (T1, T2), plus accumulate_batch's finiteness
         # mask (T_bytes / 32) and constant buffering -- see its docstring.
         nb = max(1, nmat // 8)
-        T1 = xp.empty((nb, nvol, ndx, ndx), dtype=np.complex128)
-        T2 = xp.empty((nb, nvol, ndx, ndx), dtype=np.complex128)
-        for l0 in range(0, nmat, nb):
-            l1 = min(nmat, l0 + nb)
+
+        def assemble(l0, l1, t1, t2):
+            """V_eff of the frequencies [l0, l1) with the scratch t1, t2."""
             n = l1 - l0
             out = v_eff[l0:l1]
             # the ring from third order on:
             #   3/2 Us (chi_s - chibar) Us + 1/2 Uc (chi_c - chibar) Uc
             for chi_2d, UB, w in ((chis_2d, UsB, 1.5), (chic_2d, UcB, 0.5)):
-                xp.subtract(chi_2d[l0:l1], chi0_2d[l0:l1], out=T1[:n])
-                xp.matmul(UB, T1[:n], out=T2[:n])
-                xp.matmul(T2[:n], UB, out=T1[:n])
-                T1[:n] *= w
+                xp.subtract(chi_2d[l0:l1], chi0_2d[l0:l1], out=t1)
+                xp.matmul(UB, t1, out=t2)
+                xp.matmul(t2, UB, out=t1)
+                t1 *= w
                 # into the kernel's pair orientation (issue #251): the
-                # transpose is copied into T2, which is free again here
+                # transpose is copied into t2, which is free again here
                 if tperm is None:
-                    _pair_transpose_into(T2[:n], T1[:n], no)
+                    _pair_transpose_into(t2, t1, no)
                 else:
-                    xp.take(T1[:n].reshape(n, nvol, ndx * ndx), tperm, axis=-1,
-                            out=T2[:n].reshape(n, nvol, ndx * ndx))
-                out += T2[:n]
+                    xp.take(t1.reshape(n, nvol, ndx * ndx), tperm, axis=-1,
+                            out=t2.reshape(n, nvol, ndx * ndx))
+                out += t2
             # the exact local second order, added in place into the view.
             # The kernel borrows the SAME two buffers (sliced to this
             # batch's length, exactly like the ring products above), so
             # the whole assembly peaks at two temporaries, not four.
-            accumulate_batch(out, chi0_2d[l0:l1], l0, factors,
-                             work=(T1[:n], T2[:n]))
+            accumulate_batch(out, chi0_2d[l0:l1], l0, factors, work=(t1, t2))
+
+        def sweep(s):
+            """The batches of the frequency slice s with one pair of buffers."""
+            size = min(step, s.stop - s.start)
+            T1 = xp.empty((size, nvol, ndx, ndx), dtype=np.complex128)
+            T2 = xp.empty((size, nvol, ndx, ndx), dtype=np.complex128)
+            for l0 in range(s.start, s.stop, step):
+                l1 = min(s.stop, l0 + step)
+                assemble(l0, l1, T1[:l1 - l0], T2[:l1 - l0])
+
+        if xp is np:
+            # worker threads over the frequencies, in batches that stay in
+            # the cache (issue #391). All buffers together hold at most nb
+            # frequencies. Every matrix product is the same for any split
+            # (one BLAS thread), so the result does not depend on the workers.
+            step = min(nb, max(1, _VEFF_BATCH_BYTES // (16 * nvol * ndx * ndx)))
+            with _small_matrix_blas(xp):
+                _threaded.run_slices(nmat, sweep, stack=nvol,
+                                     workers=min(rpa_solve_workers(), nb // step))
+        else:
+            step = nb
+            sweep(slice(0, nmat))
         return v_eff
 
     @do_profile
@@ -7331,12 +7364,24 @@ class FLEX(RPA):
                 key in flex_bond._NPZ_ARTIFACTS)
         return artifacts
 
+    # the pairing files are not listed: they are written under str(value)
+    _output_name_keys = ("energy", "chi0q", "chiq", "chiq_s", "chiq_c",
+                         "sigma", "green", "longitudinal_bond")
+
     def check_output_paths(self, info_outputfile, print_check=None):
-        """Raise ValueError when ``[file.output] scf_status`` is not a string
-        or names the same file as another output of the run. FLEX writes no
+        """Raise ValueError when an output file name
+        (``_output_name_keys``) or ``[file.output] scf_status`` is not a
+        string, or when the status file is the same file as another output
+        of the run. FLEX writes no
         ``print_check`` file: the argument is accepted and ignored. Also
         reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
         value that is not a boolean is refused here, before any work."""
+        # the bond archive name is used only when the archive is written
+        bond_archive = (getattr(self, "longitudinal_bond_output_full", False)
+                        and self.max_iter > 0)
+        check_output_names(info_outputfile,
+                           [key for key in self._output_name_keys
+                            if key != "longitudinal_bond" or bond_archive])
         check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
         self.chi_full = _chi_full_flag(info_outputfile)
 

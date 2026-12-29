@@ -551,6 +551,7 @@ class UHFr(solver_base):
         else:
             self.Ncond = self.param_mod["Ncond"]
         TwoSz = self.param_mod["2Sz"]
+        self._check_ncond_range(self.Ncond, 2 * self.Nsize, TwoSz)
         if TwoSz is None:
             self.green_list = {"sz-free": {"label": [i for i in range(2 * self.Nsize)], "occupied": self.Ncond}}
         else:
@@ -1374,6 +1375,9 @@ class UHFr(solver_base):
                 else:
                     logger.warning("NOT IMPLEMENTED: Sz even and Sz != 0: this case will be implemented in near future")
 
+    _output_name_keys = ("energy", "eigen", "green", "initial", "fij")
+    _output_affix_keys = ("eigen", "fij")
+
     def _output_artifacts(self, info_outputfile):
         """The files :meth:`save_results` writes besides the status file,
         with the generated block prefixes."""
@@ -1383,7 +1387,7 @@ class UHFr(solver_base):
 
         def name(key):
             value = info_outputfile.get(key)
-            return value if isinstance(value, str) else None
+            return os.fspath(value) if isinstance(value, (str, os.PathLike)) else None
 
         for key in ("energy", "green", "initial"):
             if name(key) is not None:

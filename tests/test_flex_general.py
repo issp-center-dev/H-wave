@@ -17,7 +17,10 @@ import contextlib
 import logging
 import os
 import unittest
+from unittest import mock
 import numpy as np
+
+from tests.scratch_dirs import scratch_dir
 
 
 @contextlib.contextmanager
@@ -229,7 +232,6 @@ def _make_general_flex(norb=2):
     ``self.ham_info.param_ham``), which is all the downstream general-path
     methods need.
     """
-    import tempfile
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
 
@@ -244,8 +246,7 @@ def _make_general_flex(norb=2):
             },
         }
     else:
-        dirpath = os.path.join(tempfile.gettempdir(),
-                               "hwave_flex_2d_2orb_onsite")
+        dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
         _write_2d_2orb_onsite_fixture(dirpath)
         info_input = {
             'path_to_input': dirpath,
@@ -423,7 +424,6 @@ class TestGeneralOutputConvention(unittest.TestCase):
         and Kuroki S/C matrices coincide and the singlet/triplet vertices must
         match exactly."""
         import os
-        import tempfile
         from hwave.solver.eliashberg import io as sc_io
         from hwave.solver.eliashberg import vertex as sc_vertex
 
@@ -445,8 +445,7 @@ class TestGeneralOutputConvention(unittest.TestCase):
 
         # Build the interaction on the same grid from the same fixture files the
         # FLEX solver read, so both S/C matrices come from identical U/U'.
-        dirpath = os.path.join(tempfile.gettempdir(),
-                               "hwave_flex_2d_2orb_onsite")
+        dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
         input_dict = {"file": {"input": {"interaction": {
             "path_to_input": dirpath,
             "Geometry": "geom.dat", "Transfer": "transfer.dat",
@@ -759,6 +758,44 @@ class TestVeffGeneral(unittest.TestCase):
         V = flex._calc_veff_general(chi0, chi_s, chi_c, Us, Uc,
                                     factors=flex._second_order_factors)
         self.assertEqual(V.shape, (flex.nmat, flex.lattice.nvol, 4, 4))
+
+    def test_threads_and_batches_give_the_same_values(self):
+        """The host assembly splits the frequencies over worker threads and
+        small batches (issue #391); neither changes a bit, and the scratch of
+        all the workers stays within nmat // 8 frequencies."""
+        import hwave.solver.flex as flex_mod
+        from hwave.solver import threaded as tl
+        if not tl.available():
+            self.skipTest("threadpoolctl is not installed")
+        flex = _make_general_flex(norb=2)
+        rng = np.random.default_rng(391)
+        nmat, nvol = 40, flex.lattice.nvol
+        shape = (nmat, nvol, 2, 2, 2, 2)
+        chi0, chi_s, chi_c = (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)
+                              for _ in range(3))
+        Us, Uc = (rng.standard_normal((nvol, 4, 4)) + 0j for _ in range(2))
+        workers = []
+        run_slices = tl.run_slices
+
+        def spy(n, work, **kw):
+            workers.append(kw["workers"])
+            return run_slices(n, work, **kw)
+
+        def veff(threads, batch_bytes):
+            with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": str(threads)}), \
+                    mock.patch.object(flex_mod, "_VEFF_BATCH_BYTES", batch_bytes), \
+                    mock.patch.object(tl, "_MIN_ROWS", 1), \
+                    mock.patch.object(tl, "run_slices", side_effect=spy):
+                return flex._calc_veff_general(chi0, chi_s, chi_c, Us, Uc,
+                                               factors=flex._second_order_factors)
+
+        one = 16 * nvol * 16                    # one frequency per batch
+        ref = veff(1, 2 ** 40)
+        for threads, batch_bytes in ((1, one), (3, one), (3, 2 * one), (16, one), (3, 2 ** 40)):
+            with self.subTest(threads=threads, batch_bytes=batch_bytes):
+                np.testing.assert_array_equal(veff(threads, batch_bytes), ref)
+        # nmat // 8 = 5 frequencies of scratch: 5, 5 // 2 and 1 workers at most
+        self.assertEqual(workers, [1, 1, 3, 2, 5, 1])
 
     def test_values_two_orbital_vs_elementwise(self):
         """The ring from third order on, in the conserving pair orientation
@@ -1360,11 +1397,9 @@ class TestGeneralSolveEndToEnd(unittest.TestCase):
     """
 
     def test_runs_and_saves(self):
-        import tempfile
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.flex as solver_flex
-        dirpath = os.path.join(tempfile.gettempdir(),
-                               "hwave_flex_2d_2orb_onsite")
+        dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
         _write_2d_2orb_onsite_fixture(dirpath)
         info_input = {
             'path_to_input': dirpath,
@@ -1410,11 +1445,9 @@ class TestGeneralSolveEndToEnd(unittest.TestCase):
         the full-vertex path must build the MYO S/C matrices from these terms
         and converge to a finite sigma (the off-diagonal vertices the reduced
         path would drop are exactly what calc_scheme='general' keeps)."""
-        import tempfile
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.flex as solver_flex
-        dirpath = os.path.join(tempfile.gettempdir(),
-                               "hwave_flex_2d_2orb_onsite")
+        dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
         _write_2d_2orb_onsite_fixture(dirpath)
         info_input = {
             'path_to_input': dirpath,
@@ -1524,10 +1557,9 @@ def _make_chi0_general_flex():
     Uses a self-contained x-only 2-orbital fixture (see
     ``_write_1d_2orb_fixture``) so the 1D ``[4,1,1]`` (Nk=4) grid is valid.
     """
-    import tempfile
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_1d_2orb")
+    dirpath = scratch_dir("hwave_flex_1d_2orb")
     _write_1d_2orb_fixture(dirpath)
     info_input = {
         'path_to_input': dirpath,
@@ -1572,12 +1604,10 @@ class TestPublicChannelsUnchangedByTransposeRemoval(unittest.TestCase):
     """
 
     def _full_kanamori_flex(self):
-        import tempfile
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.flex as solver_flex
 
-        dirpath = os.path.join(tempfile.gettempdir(),
-                               "hwave_flex_2d_2orb_full_kanamori")
+        dirpath = scratch_dir("hwave_flex_2d_2orb_full_kanamori")
         _write_2d_2orb_full_kanamori_fixture(dirpath)
         info_input = {
             'path_to_input': dirpath,
@@ -1856,10 +1886,9 @@ def _run_flex_sigma(scheme, *, norb1=True, U=None, extra_interactions=None,
     # patching exchange).  The general path rejects off-site two-body terms
     # other than same-orbital CoulombInter, so both the general and reduced
     # runs here use on-site U' for a fair compare.
-    import tempfile
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite")
+    dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
     _write_2d_2orb_onsite_fixture(dirpath)
     info_input = {
         'path_to_input': dirpath,

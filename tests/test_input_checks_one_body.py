@@ -216,6 +216,41 @@ class TestExternRangeNonSpinOrbital(_Base):
             self._rpa(extern=[(0, 0, 0, 3, 3, 0.25, 0.0)])
 
 
+class TestExternTableWithoutFile(_Base):
+    """A table handed to the solver by a Python caller, without a file."""
+
+    def _solver(self, extern, flex=False):
+        from requests.structures import CaseInsensitiveDict
+        import hwave.qlmsio.read_input_k as read_input_k
+        import hwave.solver.flex as flex_mod
+        import hwave.solver.rpa as rpa_mod
+        d = self.d
+        _geom(os.path.join(d, "geom.dat"), 1)
+        _w90(os.path.join(d, "transfer.dat"), 1, _chain(1))
+        with _quiet():
+            ham = CaseInsensitiveDict(read_input_k.QLMSkInput(
+                {"path_to_input": d, "interaction": _inter(d)}
+            ).get_param("ham"))
+            ham["Extern"] = extern
+            self.assertFalse(hasattr(ham, "source_files"))
+            return (flex_mod.FLEX if flex else rpa_mod.RPA)(ham, {}, {
+                "mode": "FLEX" if flex else "RPA", "calc_scheme": "general",
+                "param": {"T": 0.5, "Ncond": 1, "CellShape": [4, 1, 1],
+                          "SubShape": [1, 1, 1], "Nmat": 16,
+                          "coeff_extern": 1.0}})
+
+    def test_table_is_checked(self):
+        for flex in (False, True):
+            for table, message in (
+                    ({((0, 0, 0), (1, 1)): 0.2}, "index 2"),
+                    ({((0, 0, 0), (0, 0)): float("nan")}, "non-finite"),
+                    ({((1, 0, 0), (0, 0)): 0.3}, "not Hermitian")):
+                with self.subTest(flex=flex, message=message):
+                    with self.assertRaisesRegex(ValueError, message):
+                        self._solver(table, flex)
+            self._solver({((0, 0, 0), (0, 0)): 0.2}, flex)
+
+
 class TestExternHermiticity(_Base):
     def test_missing_partner_refused(self):
         rows = [(1, 0, 0, 1, 1, 0.3, 0.0)]

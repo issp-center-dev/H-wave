@@ -345,7 +345,7 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
                                  hint))
 
 
-def _refuse_so_green_file(green_path, label="bond_green"):
+def _refuse_so_green_file(green_path):
     """Open a Green-function npz lazily and refuse a spin-orbital one.
 
     O(1): only the scalar marker keys are read, never the ``green`` array.
@@ -355,16 +355,13 @@ def _refuse_so_green_file(green_path, label="bond_green"):
         return
     try:
         data = np.load(green_path)
-    except (OSError, ValueError, EOFError, zipfile.BadZipFile,
-            AttributeError):
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile):
         return
-    try:
+    if not hasattr(data, "files"):
+        return    # a bare .npy under an .npz name: the loader reports it
+    with data:
         _refuse_so_archive_in_non_so_mode(data, green_path,
                                           check_index_convention=True)
-    finally:
-        close = getattr(data, "close", None)
-        if close is not None:
-            close()
 
 
 def _preflight_refuse_so_archives(input_dict, chi0q_mode):
@@ -393,8 +390,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
             continue
         try:
             data = np.load(path)
-        except (OSError, ValueError, EOFError, zipfile.BadZipFile,
-                AttributeError):
+        except (OSError, ValueError, EOFError, zipfile.BadZipFile):
             continue    # unreadable / not an npz: the loader reports it
         if not hasattr(data, "files"):
             continue    # a bare .npy under an .npz name: the loader reports it
@@ -459,13 +455,31 @@ def load_pair_space_meta(npz, path="<archive>"):
     return ps
 
 
+def _check_pair_block(arr, ps, path):
+    """Refuse an array of the archive ``path`` whose last two axes do not run
+    over the pairs of ``ps``."""
+    if arr.ndim < 2 or arr.shape[-2:] != (ps.n, ps.n):
+        raise ValueError("pair-space archive '{}' holds an array of shape {}, but its "
+                         "pair_index lists {} pairs.".format(path, arr.shape, ps.n))
+
+
+def _check_pair_payload(arr, ps, path, nvol):
+    """Refuse a susceptibility of the archive ``path`` that is not
+    ``(nfreq, nvol, |P|, |P|)``. The check of the momentum convention reads
+    the momenta on axis 1."""
+    _check_pair_block(arr, ps, path)
+    if arr.ndim != 4 or arr.shape[1] != nvol:
+        raise ValueError("pair-space archive '{}' holds an array of shape {}, but "
+                         "(nfreq, {}, {}, {}) is expected for the {} momenta of "
+                         "CellShape and the {} pairs of the archive.".format(
+                             path, arr.shape, nvol, ps.n, ps.n, nvol, ps.n))
+
+
 def _embed_pair_block(arr, ps, path):
     """The full-layout ``(..., norb**2, norb**2)`` matrix of the compact
     block ``arr`` of the archive ``path``; zero outside ``P x P``."""
     from hwave.solver.pair_space import embed
-    if arr.ndim < 2 or arr.shape[-2:] != (ps.n, ps.n):
-        raise ValueError("pair-space archive '{}' holds an array of shape {}, but its "
-                         "pair_index lists {} pairs.".format(path, arr.shape, ps.n))
+    _check_pair_block(arr, ps, path)
     return embed(arr, ps)
 
 
@@ -522,7 +536,7 @@ def _archive_pair_space(input_dict, chi0q_mode, norb):
             continue
         try:
             data = np.load(path)
-        except (OSError, ValueError, EOFError, zipfile.BadZipFile, AttributeError):
+        except (OSError, ValueError, EOFError, zipfile.BadZipFile):
             continue    # unreadable / not an npz: the loader reports it
         if not hasattr(data, "files"):
             continue
@@ -610,7 +624,7 @@ def _spin_average_chi0q(chi0q, file_name):
     return 0.5 * (chi0q[0] + chi0q[1])
 
 
-def _load_chi0q(input_dict, norb=None, so_run=None):
+def _load_chi0q(input_dict, norb=None, so_run=None, pair_space=None):
     """Load chi0q from NPZ file produced by H-wave RPA solver.
 
     Parameters
@@ -622,6 +636,10 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
         checked against this run (:func:`_so_check_archive`, the load-mode
         nmat rule) after the marker checks and before the chi0q array is
         read, and the result is returned as a third item.
+    pair_space : PairSpace, optional
+        The pair space of a compact archive (:func:`_archive_pair_space`).
+        With it the array is returned as stored, (nfreq, nvol, |P|, |P|);
+        without it a compact archive is placed into the full orbital layout.
 
     Returns
     -------
@@ -666,11 +684,16 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     chi0q = data["chi0q"]
     ps = load_pair_space_meta(data, file_name)
     if ps is not None:
-        # a compact pair-space chi0q of general FLEX (#394): placed into the
-        # six-axis (nfreq, nvol, a, c, b, d) layout, zero outside P x P (the
-        # vertex is checked to stay on P, _require_vertex_in_pair_space)
-        chi0q = _embed_pair_block(chi0q, ps, file_name)
-        chi0q = chi0q.reshape(chi0q.shape[:-2] + (ps.norb,) * 4)
+        # a compact pair-space chi0q of general FLEX (#394): kept as stored
+        # for a run on the pairs, otherwise placed into the six-axis
+        # (nfreq, nvol, a, c, b, d) layout, zero outside P x P (the vertex is
+        # checked to stay on P, _require_vertex_in_pair_space)
+        if pair_space is not None:
+            _check_pair_block(chi0q, ps, file_name)
+            norb = ps.n     # the layout checks below read (nfreq, nvol, |P|, |P|)
+        else:
+            chi0q = _embed_pair_block(chi0q, ps, file_name)
+            chi0q = chi0q.reshape(chi0q.shape[:-2] + (ps.norb,) * 4)
     logger.info("chi0q shape: {}".format(chi0q.shape))
 
     # coeff_tail provenance check (issue #80): the Matsubara tail correction
@@ -756,6 +779,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
             _cs.append(1)
         _grid = tuple(int(x) for x in _cs)
     _nvol = int(np.prod(_grid)) if _grid is not None else -1
+    if ps is not None and pair_space is not None and _grid is not None:
+        _check_pair_payload(chi0q, ps, file_name, _nvol)
     # With the orbital count known (the production entry always passes
     # it), validate the EXACT supported layouts up front (round-6 review:
     # without norb a malformed 8D file passed both marked and unmarked;
@@ -2736,7 +2761,7 @@ def _load_flex_green(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
 
 
 def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
-                                interactions=None):
+                                interactions=None, keep_pairs=False):
     """Load FLEX-computed susceptibilities at the static (zero bosonic
     frequency) limit from NPZ files.
 
@@ -2748,6 +2773,9 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
         Number of orbitals.
     Nx, Ny, Nz : int
         Grid dimensions.
+    keep_pairs : bool
+        Return the block of a compact pair-space archive as stored
+        (nd = |P|) instead of placing it into the full layout (nd = norb**2).
 
     Returns
     -------
@@ -2811,16 +2839,23 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
                                 legacy_s)
     _check_spin_block_discarded(chi_c_raw, norb, chi_convention, "chi_c",
                                 legacy_c)
-    chi_s_raw = chi_s_raw[center_s:center_s + 1]
-    chi_c_raw = chi_c_raw[center_c:center_c + 1]
-    if pair_space is not None:
-        # the compact pair-space block (#394): only the static slice is
-        # placed into the full layout
-        chi_s_raw = _embed_pair_block(chi_s_raw, pair_space, chi_s_path)
-        chi_c_raw = _embed_pair_block(chi_c_raw, pair_space, chi_c_path)
-    chis = _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention)[0]
-    chic = _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention)[0]
-
+    # copies: a view would keep every stored frequency alive
+    chi_s_raw = chi_s_raw[center_s:center_s + 1].copy()
+    chi_c_raw = chi_c_raw[center_c:center_c + 1].copy()
+    if pair_space is not None and keep_pairs:
+        _check_pair_payload(chi_s_raw, pair_space, chi_s_path, Nx * Ny * Nz)
+        _check_pair_payload(chi_c_raw, pair_space, chi_c_path, Nx * Ny * Nz)
+        shape = (Nx, Ny, Nz, pair_space.n, pair_space.n)
+        chis = chi_s_raw.reshape(shape)
+        chic = chi_c_raw.reshape(shape)
+    else:
+        if pair_space is not None:
+            # the compact pair-space block (#394): only the static slice is
+            # placed into the full layout
+            chi_s_raw = _embed_pair_block(chi_s_raw, pair_space, chi_s_path)
+            chi_c_raw = _embed_pair_block(chi_c_raw, pair_space, chi_c_path)
+        chis = _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention)[0]
+        chic = _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention)[0]
     green_dressed = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                      interactions=interactions)
     return chis, chic, green_dressed, chi_convention

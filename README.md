@@ -118,9 +118,14 @@ step-by-step walkthroughs.
 pytest tests/ -v
 ```
 
-Tests that need a CUDA device skip without one. On a GPU host, run them
-with `HWAVE_REQUIRE_GPU=1` so that a missing or unusable device fails
-instead of skipping.
+Tests that need a CUDA device skip without one, and CI has none. Before
+merging a change to a solver with a GPU path, run the modules that contain
+them on a GPU host. `HWAVE_REQUIRE_GPU=1` makes a missing or unusable
+device fail instead of skipping:
+
+```bash
+HWAVE_REQUIRE_GPU=1 pytest -m gpu
+```
 
 ## Citing
 

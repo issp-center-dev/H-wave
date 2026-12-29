@@ -10,7 +10,7 @@ import itertools
 import functools
 import copy
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict
+from .base import ParamDict, check_output_names
 from .sites import is_onsite, cross_site_rows
 
 try:
@@ -1622,7 +1622,12 @@ def _case_insensitive_file_input(info_inputfile, keys):
 def rpa_solve_workers():
     """Worker threads of the frequency-chunked RPA channel solve (an upper
     bound: ``_solve_rpa`` also uses at most ``nmat // 4`` and runs the pool
-    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``).
+    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``), of the
+    large Matsubara <-> imaginary-time transforms (:mod:`.matsubara`), and of
+    FLEX's general effective interaction and stacked eigenvalues (the last
+    also on GPU runs, which compute them on the host). The result does not
+    depend on it, except for the rounding of the transforms with numpy < 2 on
+    macOS arm64, whose complex product depends on the memory placement.
 
     ``HWAVE_RPA_THREADS`` unset, empty or 0: ``min(cpu_count, 4)`` (the solve
     streams a few GB per call and stops scaling at about four threads on a
@@ -3250,6 +3255,19 @@ class RPA:
 
         logger.info("End RPA calculations")
         pass
+
+    # the [file.output] keys whose values save_results uses as file names
+    _output_name_keys = ("chiq", "chi0q")
+
+    def check_output_paths(self, info_outputfile, print_check=None):
+        """Raise ValueError when an output file name (``_output_name_keys``)
+        is not a string. Called before the calculation starts. ``chiq`` is
+        looked at only when it is calculated (with an interaction). RPA writes
+        neither a status nor a ``print_check`` file: ``print_check`` is
+        accepted and ignored."""
+        check_output_names(info_outputfile,
+                           [key for key in self._output_name_keys
+                            if key != "chiq" or self.calc_chiq])
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -6739,6 +6757,9 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         green_info = read_io.get_param("green")
         green_info.update( solver.read_init(info_inputfile) )
 
+        # an unusable output name is refused before any work
+        solver.check_output_paths(info_outputfile)
+
         logger.info("Start RPA calculation")
         solver.solve(green_info, path_to_output)
 
@@ -6748,8 +6769,8 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         logger.info("all done.")
 
     else:
-        logger.warning("mode is incorrect: mode={}.".format(mode))
-        sys.exit(0)
+        logger.error("mode is incorrect: mode={}.".format(mode))
+        sys.exit(1)
 
     pass
 

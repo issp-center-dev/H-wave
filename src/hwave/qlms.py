@@ -223,18 +223,17 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         green_info.update(solver.read_init(info_inputfile))
 
     else:
-        logger.warning("mode is incorrect: mode={}.".format(mode))
-        exit(0)
+        logger.error("mode is incorrect: mode={}.".format(mode))
+        sys.exit(1)
 
     # Execute calculation
     if mode == "FLEX":
         # output-path validation before any work (a collision between two
         # artifacts is refused here, at solve entry and again before writing)
         solver.validate_output_paths(info_outputfile, path_to_output)
-    if mode in ("UHFr", "UHFk", "FLEX"):
-        # a bad [file.output] scf_status (not a string, or the same file as
-        # another output of the run) is refused before any work
-        solver.check_output_paths(info_outputfile, info_log.get("print_check"))
+    # a [file.output] name that is not a string, or an scf_status that is the
+    # same file as another output of the run, is refused before any work
+    solver.check_output_paths(info_outputfile, info_log.get("print_check"))
     logger.info("Start UHF calculation")
     solver.solve(green_info, path_to_output)
     logger.info("Save calculation results.")

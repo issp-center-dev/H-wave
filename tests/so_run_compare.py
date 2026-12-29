@@ -36,6 +36,19 @@ def eigenvalues_close(a, b, tol=EIGENVALUE_TOL):
     return bool(np.all(np.abs(a - b) <= tol * np.maximum(1.0, np.abs(a))))
 
 
+def assignment_max(a, b):
+    """The largest ``|a_i - b_pi(i)|`` over the optimal one-to-one assignment
+    ``pi`` of two eigenvalue lists of the same length. The order within a
+    list does not matter: degenerate eigenvalues and conjugate pairs have no
+    defined order."""
+    from scipy.optimize import linear_sum_assignment
+    a, b = np.asarray(a).ravel(), np.asarray(b).ravel()
+    assert a.size == b.size, (a.size, b.size)
+    cost = np.abs(a[:, None] - b[None, :])
+    r, c = linear_sum_assignment(cost)
+    return float(cost[r, c].max())
+
+
 def degenerate_sets(vals, tol=DEGENERACY_TOL):
     """The index lists of the eigenvalues of ``vals`` that coincide to
     ``tol * max(1, |lambda|)``, in the order of ``vals``."""

@@ -2,6 +2,7 @@
 import logging
 import os
 import secrets
+import time
 import zipfile
 from dataclasses import dataclass
 
@@ -630,6 +631,8 @@ def solve_dynamic_bond(input_dict):
     # ONE channel per hwave_sc run: the outputs keep the on-site file names,
     # so a second channel is a second run with its own path_to_output.
     ctl = PairingControls.from_param(eli_param, pairing_types=(pairing_type,))
+    from hwave.solver.rpa import rpa_solve_workers
+    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
     use_ir = ctl.matsubara_basis == "ir"
     xp, _gpu_active = _bk.get_backend(_ed._gpu_requested(eli_param), logger=logger,
                                       required=_ed._gpu_required_requested(eli_param))
@@ -986,6 +989,20 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
     oom = tuple(_bk.oom_error_types())
     caught = (Exception,) + oom
 
+    def clock():
+        # device work is queued: wait for it, so that a phase's time is its own.
+        # The wait can raise the deferred error of that work, so it is called
+        # inside the try block of the phase, which reports it. Only a missing
+        # stream interface is harmless: the time is then read without waiting
+        if xp is not np:
+            try:
+                stream = xp.cuda.get_current_stream()
+            except AttributeError:
+                stream = None
+            if stream is not None:
+                stream.synchronize()
+        return time.perf_counter()
+
     def fail(etas, phase, exc):
         msg = "{}: {}: {}".format(phase, type(exc).__name__, exc)
         logger.error("longitudinal_bond_pairing (%s) failed in phase %s: %s",
@@ -1002,6 +1019,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
         if use_ir:
             g_host = _ed._ir_compress(g_host, axF, nmat, "green")
         G2 = xp.asarray(_ed.calc_g2_dynamic(g_host, beta))
+        clock()                         # an error of the transfer concerns every channel
         del g_host
         nfreq = axF.n_freq if use_ir else nmat
     except caught as exc:
@@ -1014,6 +1032,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
     for group in groups:
         vertices = None
         try:
+            t_start = clock()
             if use_ir:
                 # the IR coefficients replace the W slot rather than joining it
                 store.release_slot("W")
@@ -1029,18 +1048,26 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
 
             def stages(a):
                 a.add_dressed(store, cond_tol=_bc._BOND_COND_FLOOR,
-                              guard_freqs=solver.longitudinal_bond_guard_freqs)
+                              guard_freqs=solver.longitudinal_bond_guard_freqs,
+                              guard_exact=solver.longitudinal_bond_guard_exact)
 
             stages(acc)
             vertices = acc.finish(ir_fit_tol=ctl.ir_fit_tol, stage_callable=stages)
             del acc
+            t_vertex = clock()
             _release_device_store(store, last_group=group is groups[-1], xp=xp)
+            logger.info("longitudinal_bond_pairing (%s): pairing vertex built in %.2f s",
+                        ",".join(group), t_vertex - t_start)
+            if xp is not np:
+                logger.info("longitudinal_bond_pairing (%s): device memory released in %.2f s",
+                            ",".join(group), clock() - t_vertex)
         except caught as exc:
             fail(group, "vertex", exc)
             continue
         for eta in group:
             K = None
             try:
+                t_start = clock()
                 # the previous channel's device arrays are gone by now; give
                 # them back to the driver so this admission measures the
                 # truth. On the numpy backend there is no device pool to give
@@ -1065,7 +1092,10 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                     nfreq=nfreq, V_inst=V_inst, axF=axF, residency="auto", admission=table,
                     host_cap=host_cap, device_cap=device_cap,
                     workers=getattr(solver, "fft_workers", 1))
+                t_kernel = clock()
                 logger.info("longitudinal_bond_pairing (%s): kernel residency %s", eta, K.residency)
+                logger.info("longitudinal_bond_pairing (%s): kernel prepared in %.2f s", eta,
+                            t_kernel - t_start)
                 kx, ky, kz = (np.linspace(0.0, 2.0 * np.pi, n, endpoint=False) for n in shape)
                 phi0, seed = _ed.build_seed(ctl.as_eli_param(), eta, norb, kx, ky, kz,
                                             K.gap_shape, use_ir, axF, nmat)
@@ -1079,6 +1109,8 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                         parity_leakage_policy="refuse",
                         parity_leakage_tol=ctl.resolved_parity_leakage_tol,
                         info_out=eig_info)
+                logger.info("longitudinal_bond_pairing (%s): eigenvalue problem solved in %.2f s",
+                            eta, clock() - t_kernel)
                 eigen_converged = bool(eig_info["eigen_converged"])
                 meta = {"bond_channels": True,
                         "bond_delta_r": np.asarray(view.delta_r, dtype=np.int64),

@@ -241,21 +241,21 @@ def _so_epsilon_k(input_dict, kx_array, ky_array, kz_array, hr, extern_table,
     coeff = _so_coeff_extern(input_dict)
     if coeff == 0.0:
         return epsilon_k
-    up, dn = 0, 1
-    for a in range(norb_phys):
-        t_up = hr.get(((0, 0, 0), (spin_orbital.interleaved_index(a, up),
-                                   spin_orbital.interleaved_index(a, up))), 0.0)
-        t_dn = hr.get(((0, 0, 0), (spin_orbital.interleaved_index(a, dn),
-                                   spin_orbital.interleaved_index(a, dn))), 0.0)
-        if t_up != t_dn:
-            logger.warning(
-                "Extern adds to spin-dependent on-site terms already present "
-                "in the Transfer file (orbital {}); the two fields add".format(
-                    a + 1))
-            break
     h1 = coeff * _build_hamiltonian_k(kx_array, ky_array, kz_array,
                                       extern_table, norb_phys)
     if np.any(h1 != 0):
+        up, dn = 0, 1
+        for a in range(norb_phys):
+            t_up = hr.get(((0, 0, 0), (spin_orbital.interleaved_index(a, up),
+                                       spin_orbital.interleaved_index(a, up))), 0.0)
+            t_dn = hr.get(((0, 0, 0), (spin_orbital.interleaved_index(a, dn),
+                                       spin_orbital.interleaved_index(a, dn))), 0.0)
+            if t_up != t_dn:
+                logger.warning(
+                    "Extern adds to spin-dependent on-site terms already present "
+                    "in the Transfer file (orbital {}); the two fields add".format(
+                        a + 1))
+                break
         logger.info("Zeeman sign: +h raises spin-up (favours spin-down "
                     "occupation)")
     epsilon_k[:norb_phys, :norb_phys] += h1

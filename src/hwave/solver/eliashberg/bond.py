@@ -630,6 +630,8 @@ def _build_bond_green(eigenvalues, eigenvectors, mu, beta, nmat,
     """
     if bond_green_path is not None:
         if not spin_orbital_mode:
+            # calc_eliashberg has checked the file already, before the memory
+            # preflight; this guards a direct caller
             _refuse_so_green_file(bond_green_path)
         Nx, Ny, Nz, norb = eigenvalues.shape
         green_sc, nfreq = _load_green_npz(

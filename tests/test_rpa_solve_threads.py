@@ -25,6 +25,7 @@ import numpy as np
 
 import hwave.solver.rpa as rpa_module
 from hwave.solver import threaded as tl
+from tests.scratch_dirs import scratch_dir
 
 
 def _stub(nvol):
@@ -438,7 +439,7 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         self.assertIn("fft_workers = 2,", lines[0])
         expected = 3 if tl.available() else 1
         self.assertIn("RPA solve pool: up to {} workers".format(expected), lines[0])
-        self.assertIn("ndx >= 16", lines[0])
+        self.assertIn("used for large arrays", lines[0])
 
     def test_all_cores_is_reported_resolved(self):
         lines = self._lines(-1, cores=6)
@@ -492,6 +493,7 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         solver.fft_workers = -1
         solver.longitudinal_bond_channels = bond
         with mock.patch("os.cpu_count", return_value=4), \
+                mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "1"}), \
                 self.assertLogs("hwave.solver.flex", level="INFO") as logs:
             solver._log_cpu_threads(gpu_active=True)
         self.assertEqual(len(logs.records), 1)
@@ -499,14 +501,15 @@ class TestFlexLogsTheThreadSettings(_CapReset):
 
     def test_gpu_line_without_host_work(self):
         line = self._gpu_line(False)
-        self.assertIn("fft_workers and HWAVE_RPA_THREADS are unused", line)
+        self.assertIn("fft_workers is unused", line)
+        self.assertIn("up to 1 workers for the host-side eigenvalues", line)
 
     def test_gpu_bond_line_names_the_host_guard_threads(self):
         line = self._gpu_line(True)
-        self.assertIn("HWAVE_RPA_THREADS is unused", line)
+        self.assertIn("up to 1 workers for the host-side eigenvalues", line)
         self.assertIn("fft_workers = 4 (from -1)", line)
         self.assertIn("host-side bond conditioning guard", line)
-        self.assertNotIn("fft_workers and HWAVE_RPA_THREADS are unused", line)
+        self.assertNotIn("unused", line)
 
 
 class TestFftWorkersValidation(_CapReset):
@@ -642,7 +645,7 @@ def _flex_filling_solve(extra_param=None):
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as flex_mod
     from tests.test_flex_general import _write_2d_2orb_onsite_fixture
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite_391")
+    dirpath = scratch_dir("hwave_flex_2d_2orb_onsite_391")
     _write_2d_2orb_onsite_fixture(dirpath)
     info_input = {
         'path_to_input': dirpath,

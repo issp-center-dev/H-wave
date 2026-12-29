@@ -446,8 +446,10 @@ parameters:
   every rung after the first of ``hwave_tsweep``, gets the same projected
   solve and the same automatic re-solve: the seed is only the ARPACK start
   vector and does not change which eigenvalue is reported, the largest real
-  part. Setting ``spectral_shift = "auto"`` for a repulsive-dominant
-  temperature scan still saves the extra solve.
+  part. For a repulsive-dominant temperature scan, a *number* for
+  ``spectral_shift`` (the warning of the re-solve prints the shift it used)
+  saves the extra solve; ``"auto"`` does not, because sizing its shift takes a
+  largest-magnitude solve as well.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -1282,24 +1284,25 @@ archive is read (see the note below).
 
 How it reads them:
 
-- The static solver places the stored block into the full orbital-pair
-  layout. The dynamic solver keeps the susceptibilities and the vertex
-  on the same-site pairs :math:`P` through the frequency and spatial
-  transforms, both on the uniform grid and in the IR basis. Both
-  treatments are exact because the spin and charge interaction matrices
-  vanish outside :math:`P \times P`.
-- The dynamic solver uses the same-site pairs only when the archive itself
+- Both solvers keep the susceptibilities and the vertex on the same-site
+  pairs :math:`P`, also through the spatial transform and, in the dynamic
+  solver, the frequency transform (uniform grid and IR basis). This is
+  exact because the spin and charge interaction matrices vanish outside
+  :math:`P \times P`.
+- The solvers use the same-site pairs only when the archive itself
   is compact (``chi_orbital_layout = "pairs"``). For an archive in the full
   or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
   "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
-  it still holds :math:`N_{\mathrm{orb}}^4` elements per momentum and
-  frequency, even if ``orbital_site`` is set.
+  they still hold :math:`N_{\mathrm{orb}}^4` elements per momentum (and
+  frequency in the dynamic solver), even if ``orbital_site`` is set.
 - The gap still spans **all** orbital pairs. A vertex element
   :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
   to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
-  belong to different sites. The dynamic kernel applies the two Green
-  functions separately and contracts the vertex by pairs of sites on
-  both CPU and GPU.
+  belong to different sites. The kernel contracts the vertex by pairs of
+  sites on both CPU and GPU. The dynamic kernel applies the two Green
+  functions separately; the static kernel keeps their frequency sum,
+  :math:`N_{\mathrm{orb}}^4` elements per momentum. The interaction matrices
+  are also built on all orbital pairs before they are restricted to :math:`P`.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
@@ -1668,8 +1671,8 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
    ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
-   ``spectral_shift = "auto"`` up front avoids the extra solve on the
-   unprojected path. Power iteration does not use ``num_eigenvalues``.
+   ``spectral_shift`` to a number up front (the warning of the re-solve prints
+   the shift it used) avoids the extra solve on the unprojected path. Power iteration does not use ``num_eigenvalues``.
    When it projects onto a wider sector or not at all, it reports an
    eigenvalue only if the converged state has more than half of its weight
    in the channel, and ``NaN`` otherwise. Inspect the weights to see how
@@ -2631,19 +2634,21 @@ re-run FLEX with ``write_densified = true``.
 GPU execution (CuPy)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Setting ``gpu = true`` in the ``[eliashberg]`` section runs the dynamic-mode
-kernel applications (the eigensolver's matvec) on a GPU. The two large
+Setting ``gpu = true`` in the ``[eliashberg]`` section runs the kernel
+applications (the eigensolver's matvec) on a GPU. The two large
 invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
 transfers the gap vector. For a compact archive
-(:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
-and the vertex holds only the same-site pairs. The result is numerically
+(:ref:`sc_pair_space_archives`) the vertex holds only the same-site pairs, and
+the dynamic solver keeps the pair bubble as two Green functions. The result is numerically
 identical to the CPU run (within double-precision round-off).
 
-- Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
-  setting ``gpu = true`` with ``frequency = "static"`` (or omitted, which
-  defaults to static) fails fast with a ``ValueError`` rather than silently
-  ignoring the flag.
+- Applies to ``frequency = "dynamic"`` and ``frequency = "static"``. The
+  memory formulas and the reference point below are for the dynamic solver.
+  Without ``bond_channels``, the static solver holds one vertex and one pair
+  bubble with no frequency axis, at most
+  :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k` bytes, and about twice that
+  while the kernel is built, plus workspace.
 - Requires `CuPy <https://cupy.dev/>`_ and a usable CUDA device. When CuPy is
   missing or no device is found, the solver warns and falls back to the CPU
   (numpy) path automatically -- same result, only slower.
@@ -3398,13 +3403,15 @@ run). The four weights sum to 1. They refine the weights above:
 :math:`w^{S_z=0}_\text{triplet} = w_{d_z}` and
 :math:`w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}`.
 The log has one line per eigenvector (in ``solver_mode = "iteration"``, the
-one gap as eigenvector 0)::
+one gap as eigenvector 0; in ``solver_mode = "both"``, the eigenvectors of the
+eigenvalue analysis, not the iterated gap, unless a run with bond channels
+obtains no eigenvector: then the gap it writes)::
 
    S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 
 The gap archive (``gap.npz``, or ``gap_dynamic.npz`` for a dynamic run)
 holds ``sz_weight_upup``, ``sz_weight_dndn``, ``sz_weight_singlet0`` and
-``sz_weight_triplet0`` (float64, one entry per eigenvector),
+``sz_weight_triplet0`` (float64, one entry per line of the log, in the same order),
 ``sz_conservation_residual`` and ``sz_conserved``. The residual measures
 whether the inputs conserve :math:`S_z`:
 :math:`r = \max(r_V, r_G)`, where :math:`r_V` is
@@ -5289,8 +5296,8 @@ the largest real part (its largest real part is below its smallest
 magnitude; in particular when its leading eigenvalue is negative), the
 solver, seeded or not, re-solves once with ``spectral_shift = "auto"``
 (largest real part), logs a WARNING, writes ``eigenvalue_selection:
-LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
-yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
+LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift`` to
+a number (the WARNING prints the shift it used) to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
 (``eigenvalue_selection: dense-LR``, or ``LR`` with a ``spectral_shift``, and
