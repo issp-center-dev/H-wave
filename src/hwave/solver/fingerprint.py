@@ -19,6 +19,7 @@ refused. See :func:`validate_structure` and :func:`check_so_archive`.
 import functools
 import hashlib
 import logging
+import operator
 import os
 import struct
 import subprocess
@@ -307,6 +308,18 @@ class BondInputs(NamedTuple):
 
 
 # -------------------------------------------------------------------- tables
+def _int_key(component, key):
+    """``(Rx, Ry, Rz, a, b)`` of a table key ``((Rx, Ry, Rz), (a, b))``; a
+    non-integer entry is refused (the ``<i8`` cast would truncate it to the
+    key of another entry)."""
+    try:
+        if [len(part) for part in key] != [3, 2]:
+            raise ValueError(f"malformed key {key!r} in {component}: not ((Rx, Ry, Rz), (a, b))")
+        return [operator.index(x) for part in key for x in part]
+    except TypeError:
+        raise ValueError(f"non-integer key {key!r} in {component}") from None
+
+
 def _table_chunks(component, table):
     if table is None:
         yield encode_bool(False)
@@ -316,7 +329,7 @@ def _table_chunks(component, table):
     yield encode_int(n)
     if n == 0:
         return
-    keys = np.array([[*k[0], *k[1]] for k in table], dtype="<i8").reshape(n, 5)
+    keys = np.array([_int_key(component, k) for k in table], dtype="<i8").reshape(n, 5)
     vals = np.array(list(table.values()), dtype="<c16")
     bad = ~np.isfinite(vals)
     if bad.any():
@@ -390,11 +403,23 @@ def band_inputs(transfer, extern, meta, *, version: int = FINGERPRINT_VERSION) -
 
 
 # --------------------------------------------------------------------- green
-def _canonical_bytes(block, what):
-    f = np.ascontiguousarray(block).astype("<c16", copy=True).view("<f8")
-    f += 0.0  # -0.0 -> +0.0
+def _canonical_bytes(block, what, f0=0, k0=0):
+    """The ``<c16`` bytes of the block ``(f, k, nd, nd)`` that starts at
+    frequency ``f0`` and k-point ``k0``, with ``-0.0`` mapped to ``+0.0``.
+    The block is copied only when it is not contiguous ``<c16`` already or
+    holds a ``-0.0``; it is never modified."""
+    c = np.ascontiguousarray(block, dtype="<c16")
+    f = c.view("<f8")
     if not np.isfinite(f).all():
-        raise ValueError(f"non-finite value in {what}")
+        i, k, a, b = (int(x) for x in np.argwhere(~np.isfinite(c))[0])
+        raise ValueError(
+            f"non-finite value in {what} at frequency index {f0 + i}, "
+            f"k index {k0 + k}, orbitals ({a}, {b}): {c[i, k, a, b]}")
+    negative_zero = np.signbit(f)
+    negative_zero &= f == 0.0
+    if negative_zero.any():
+        f = f.copy()
+        f += 0.0  # -0.0 -> +0.0; in place, which keeps the <f8 storage
     return memoryview(f)
 
 
@@ -403,6 +428,8 @@ def _green_chunks(green, layout):
     if layout == "b_f_k_o_o_v1":
         if len(shape) != 5 or shape[0] != 1:
             raise ValueError(f"layout {layout!r} needs shape (1, Nmat, nvol, nd, nd), got {shape}")
+        if shape[3] != shape[4]:
+            raise ValueError(f"layout {layout!r} needs square orbital blocks, got {shape}")
         nmat, nvol, nd = shape[1], shape[2], shape[3]
         view = green[0]
         frequency_last = False
@@ -410,6 +437,8 @@ def _green_chunks(green, layout):
         if len(shape) != 6:
             raise ValueError(
                 f"layout {layout!r} needs shape (nd, nd, Nx, Ny, Nz, Nmat), got {shape}")
+        if shape[0] != shape[1]:
+            raise ValueError(f"layout {layout!r} needs square orbital blocks, got {shape}")
         nd, nmat = shape[0], shape[5]
         nvol = shape[2] * shape[3] * shape[4]
         view = green
@@ -451,12 +480,13 @@ def _block_chunks(nmat, nvol, nd, block, max_freq=None):
         if max_freq is not None:
             nf = min(nf, max_freq)
         for f0 in range(0, nmat, nf):
-            yield _canonical_bytes(block(f0, min(f0 + nf, nmat), 0, nvol), "green")
+            yield _canonical_bytes(block(f0, min(f0 + nf, nmat), 0, nvol), "green", f0)
     else:
         nk = max(1, CHUNK_BYTES // (nd * nd * _C16_BYTES))
         for f0 in range(nmat):
             for k0 in range(0, nvol, nk):
-                yield _canonical_bytes(block(f0, f0 + 1, k0, min(k0 + nk, nvol)), "green")
+                yield _canonical_bytes(block(f0, f0 + 1, k0, min(k0 + nk, nvol)),
+                                       "green", f0, k0)
 
 
 def green_digest(green, layout: str, *, version: int = FINGERPRINT_VERSION) -> str:

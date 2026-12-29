@@ -425,6 +425,31 @@ class TestFlexMode(_FlexFixture):
                                  "eigenvalue.dat")).read()
         self.assertIn("flex_vertex_backward_error_max", prov)
 
+    def test_unmarked_chi0q_companion_is_refused(self):
+        """A chi0q companion that a spin-orbital FLEX run did not mark is
+        refused before the green is read, as by the static solver; the marked
+        original gets past the check (the green mock fires)."""
+        boom = AssertionError("green read before the check")
+        src = os.path.join(self.flex, "chi0q.npz")
+        for tag, drop, replace, pattern in (
+                ("unmarked", ("spin_orbital",), {},
+                 r"chi0q\.npz' has no spin_orbital marker"),
+                ("false", (), {"spin_orbital": False},
+                 r"records spin_orbital = False: it was not written by a "
+                 r"spin-orbital FLEX run"),
+                ("malformed", (), {"spin_orbital": np.array([True])},
+                 r"malformed spin_orbital")):
+            bad = self._out("flex_chi0q_" + tag)
+            shutil.copytree(self.flex, bad)
+            S._resave(src, os.path.join(bad, "chi0q.npz"), drop, **replace)
+            with self.subTest(marker=tag), _quiet(), \
+                    mock.patch.object(sc_io, "_load_flex_green", side_effect=boom), \
+                    self.assertRaisesRegex(ValueError, pattern):
+                sc.calc_eliashberg(self._flex_input(self._out("o_" + tag), flex=bad))
+        with _quiet(), mock.patch.object(sc_io, "_load_flex_green", side_effect=boom), \
+                self.assertRaisesRegex(AssertionError, "green read"):
+            sc.calc_eliashberg(self._flex_input(self._out("o_marked")))
+
     def test_zero_frequency_slice_equals_static_reader(self):
         with _quiet():
             full = sc_io._load_flex_so(self._flex_input("x"), S.ND, *S.CELL, full=True)

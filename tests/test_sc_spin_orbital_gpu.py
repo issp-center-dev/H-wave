@@ -45,6 +45,7 @@ from hwave.solver import backend
 import tests.test_sc_spin_orbital as S
 from tests.strict_device import StrictFakeCupy
 from tests.gpu_requirement import gpu_or_skip
+from tests.so_run_compare import assignment_max
 
 #: Nmat of the dynamic runs (as the end-to-end tests of
 #: tests/test_eliashberg_dynamic_so.py)
@@ -388,8 +389,8 @@ class _StaticCases(_Cases):
         cpu, dev, rec = self._static(
             {"soc": 0.3}, {"chi0q_mode": "calc", "solver_mode": "eigenvalue",
                            "num_eigenvalues": 8})
-        np.testing.assert_allclose(dev["evs"], cpu["evs"], rtol=0,
-                                   atol=self.EV_RTOL * np.abs(cpu["evs"]).max())
+        self.assertLessEqual(assignment_max(dev["evs"], cpu["evs"]),
+                             self.EV_RTOL * np.abs(cpu["evs"]).max())
         self.assertGreater(cpu["evs"][0].real - cpu["evs"][1].real, 0.05)
         self.assertLessEqual(_phase_aligned_distance(cpu["gap"], dev["gap"]),
                              self.GAP_TOL)

@@ -69,12 +69,22 @@ def classify_clusters(clusters, vecs0, gap_shape, norb_phys):
     ``vecs0``: the eigenvectors at ``H[0]`` in the full flat gap (columns)."""
     kinds, weights = [], []
     for c in clusters:
-        Qc, _ = np.linalg.qr(vecs0[:, list(c)])
+        Vc = vecs0[:, list(c)]
+        Vc = Vc / np.linalg.norm(Vc, axis=0)
+        # dependent columns would let the QR complete the basis with
+        # directions outside the eigenspace
+        smin = np.linalg.svd(Vc, compute_uv=False)[-1]
+        if smin <= 1e-6:
+            raise AssertionError("cluster %s: the eigenvectors are linearly dependent "
+                                 "(smallest singular value %.1e)" % (c, smin))
+        Qc, _ = np.linalg.qr(Vc)
         w = {"psi": 0.0, "d": 0.0}
         for j in range(Qc.shape[1]):
             sw = so_pairing.so_spin_decomposition(Qc[:, j].reshape(gap_shape), norb_phys)
             w["psi"] += sw["psi"] / len(c)
             w["d"] += (sw["dx"] + sw["dy"] + sw["dz"]) / len(c)
+        if abs(w["psi"] + w["d"] - 1.0) > 1e-10:
+            raise AssertionError("cluster %s: the spin weights do not add up to 1: %r" % (c, w))
         weights.append(w)
         if w["psi"] >= 0.99:
             kinds.append("singlet")

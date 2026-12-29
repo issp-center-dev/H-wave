@@ -345,7 +345,7 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
                                  hint))
 
 
-def _refuse_so_green_file(green_path, label="bond_green"):
+def _refuse_so_green_file(green_path):
     """Open a Green-function npz lazily and refuse a spin-orbital one.
 
     O(1): only the scalar marker keys are read, never the ``green`` array.
@@ -355,16 +355,13 @@ def _refuse_so_green_file(green_path, label="bond_green"):
         return
     try:
         data = np.load(green_path)
-    except (OSError, ValueError, EOFError, zipfile.BadZipFile,
-            AttributeError):
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile):
         return
-    try:
+    if not hasattr(data, "files"):
+        return    # a bare .npy under an .npz name: the loader reports it
+    with data:
         _refuse_so_archive_in_non_so_mode(data, green_path,
                                           check_index_convention=True)
-    finally:
-        close = getattr(data, "close", None)
-        if close is not None:
-            close()
 
 
 def _preflight_refuse_so_archives(input_dict, chi0q_mode):
@@ -393,8 +390,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
             continue
         try:
             data = np.load(path)
-        except (OSError, ValueError, EOFError, zipfile.BadZipFile,
-                AttributeError):
+        except (OSError, ValueError, EOFError, zipfile.BadZipFile):
             continue    # unreadable / not an npz: the loader reports it
         if not hasattr(data, "files"):
             continue    # a bare .npy under an .npz name: the loader reports it
@@ -522,7 +518,7 @@ def _archive_pair_space(input_dict, chi0q_mode, norb):
             continue
         try:
             data = np.load(path)
-        except (OSError, ValueError, EOFError, zipfile.BadZipFile, AttributeError):
+        except (OSError, ValueError, EOFError, zipfile.BadZipFile):
             continue    # unreadable / not an npz: the loader reports it
         if not hasattr(data, "files"):
             continue

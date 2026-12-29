@@ -131,7 +131,9 @@ def check_extern_indices(table, norb_phys, file_name, declared_norb=None,
     declared_norb : int, optional
         The orbital count the file header declares (line 2). Checked first:
         a header other than ``norb_phys`` is refused even when every row is
-        in range. ``None`` (a caller without a file) skips it.
+        in range. ``None`` (a caller without a file) skips it: only the
+        row indices are then checked, so a table meant for another orbital
+        count is accepted when its rows are in range.
 
     Raises
     ------

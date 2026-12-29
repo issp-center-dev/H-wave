@@ -212,6 +212,68 @@ class TestDigests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-finite"):
             fp.green_digest(h, "b_f_k_o_o_v1")
 
+    def test_non_square_green_refused(self):
+        for shape, layout in (((1, 2, 3, 2, 4), "b_f_k_o_o_v1"),
+                              ((2, 4, 3, 2, 1, 2), "sc_o_o_xyz_f")):
+            with self.subTest(layout=layout), \
+                    self.assertRaisesRegex(ValueError, "square orbital blocks"):
+                fp.green_digest(np.zeros(shape, complex), layout)
+
+    def test_table_malformed_key_refused(self):
+        # a cast would give the digest of the key ((0, 0, 0), (0, 0))
+        for bad in (((0.5, 0, 0), (0, 0)), ((0, 0, 0), (0, 0.0))):
+            with self.subTest(key=bad), \
+                    self.assertRaisesRegex(ValueError, "non-integer key .* in transfer"):
+                fp.table_digest("transfer", {bad: 1.0 + 0j})
+        # five integers in other groups would give the digest of another key
+        with self.assertRaisesRegex(ValueError, "malformed key .* in transfer"):
+            fp.table_digest("transfer", {((0, 0), (0, 0), (1,)): 1.0 + 0j})
+        npk = tuple(np.int64(i) for i in (1, 0, 0)), (np.int32(0), np.int64(1))
+        self.assertEqual(fp.table_digest("transfer", {npk: 1.0 + 0j}),
+                         fp.table_digest("transfer", {((1, 0, 0), (0, 1)): 1.0 + 0j}))
+
+    def test_non_finite_green_is_located(self):
+        """The message names the entry of the whole array, also when it lies
+        behind a chunk boundary in frequency or in k."""
+        g = _rand((1, 5, 6, 2, 2))
+        g[0, 3, 4, 1, 0] = complex(0.0, float("nan"))
+        pattern = r"frequency index 3, k index 4, orbitals \(1, 0\)"
+        one_slice, one_row = 6 * 4 * 16, 4 * 16
+        for chunk in (fp.CHUNK_BYTES, 2 * one_slice, 4 * one_row):
+            for a, layout in ((g, "b_f_k_o_o_v1"), (_to_sc(g), "sc_o_o_xyz_f")):
+                with self.subTest(chunk=chunk, layout=layout), \
+                        mock.patch.object(fp, "CHUNK_BYTES", chunk), \
+                        self.assertRaisesRegex(ValueError, pattern):
+                    fp.green_digest(a, layout)
+
+    def test_canonical_bytes_copies_only_for_a_negative_zero(self):
+        g = _rand((2, 3, 2, 2))
+        self.assertTrue(np.shares_memory(np.asarray(fp._canonical_bytes(g, "green")), g))
+        g[1, 2, 0, 1] = complex(-0.0, 1.0)
+        before = g.tobytes()
+        out = np.asarray(fp._canonical_bytes(g, "green"))
+        self.assertFalse(np.shares_memory(out, g))
+        self.assertEqual(out.tobytes(), (g.view("<f8") + 0.0).astype("<f8").tobytes())
+        self.assertEqual(g.tobytes(), before)          # the caller's array is untouched
+        self.assertFalse((np.signbit(out) & (out == 0.0)).any())
+
+    def test_frequency_last_layout_gathers_bounded_ranges(self):
+        nmat = 2 * fp._MAX_FREQ_GATHER + 5
+        g = _rand((1, nmat, 6, 2, 2))
+        ranges, real = [], fp._block_chunks
+
+        def spy(n, nvol, nd, block, max_freq=None):
+            def recorded(f0, f1, k0, k1):
+                ranges.append((f0, f1))
+                return block(f0, f1, k0, k1)
+            return real(n, nvol, nd, recorded, max_freq)
+
+        with mock.patch.object(fp, "_block_chunks", spy):
+            got = fp.green_digest(_to_sc(g), "sc_o_o_xyz_f")
+        self.assertEqual(got, _ref_array_digest("green", g[0]))
+        self.assertEqual([f0 for f0, _ in ranges] + [nmat], [0] + [f1 for _, f1 in ranges])
+        self.assertEqual(max(f1 - f0 for f0, f1 in ranges), fp._MAX_FREQ_GATHER)
+
     def test_shape_header_through_module(self):
         z = np.zeros((1, 2, 3, 1, 1), complex)
         self.assertNotEqual(fp.green_digest(z, "b_f_k_o_o_v1"),
