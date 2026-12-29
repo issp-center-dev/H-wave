@@ -35,7 +35,7 @@ The file contains several arrays bound to the following keys:
 
 - ``index_convention``:
 
-  A string marker (always ``"spin_block"``) recording that the spin-orbital axes are ordered as spin*norb+orb (spin-block), distinct from UHFk's interleaved 2*orb+spin output. A ``chi0q`` file lacking this marker (produced before the convention fix) is rejected when reloaded in spin-orbital mode.
+  A string marker (always ``"spin_block"``) recording that the spin-orbital axes are ordered as spin*norb+orb (spin-block), distinct from UHFk's interleaved 2*orb+spin output. A ``chi0q`` file lacking this marker (for example a file written by 1.0.x) is rejected when reloaded in spin-orbital mode. The order of the axes itself is the same as in 1.0.x; what changed is the order of the indices in the Transfer file (see :ref:`the migration of RPA spin-orbital input <rpa_so_index_migration>`).
 
 - ``spin_orbital``:
 

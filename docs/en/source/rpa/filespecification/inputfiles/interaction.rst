@@ -246,11 +246,32 @@ Usage rules
    number (**release note:** earlier releases skipped them without a
    message).
 
-   .. note::
+   .. _rpa_so_index_migration:
 
-      **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
-      spin-orbital count (= 2 × physical orbitals); double any pre-existing RPA
-      spin-orbital ``geom.dat`` ``Norbit``.
+   .. warning::
+
+      **Migration of RPA spin-orbital input from 1.0.x.** Two things changed, and
+      both files must be updated:
+
+      (1) ``geom.dat``: ``Norbit`` is now the spin-orbital count
+          (= 2 × physical orbitals). Double it, and give one Wannier-center line
+          for each spin orbital.
+      (2) Transfer file: the order of the orbital indices changed. Version 1.0.x
+          used the spin-block order (:math:`1, \ldots, N_\text{orbital}` for spin
+          up and :math:`N_\text{orbital}+1, \ldots, 2N_\text{orbital}` for spin
+          down). Renumber both orbital indices of every row: an old index
+          :math:`i` stands for :math:`\alpha = (i-1) \bmod N_\text{orbital}` and
+          :math:`s = \lfloor (i-1)/N_\text{orbital} \rfloor`, and the new index is
+          :math:`2\alpha + s + 1`. For two orbitals, the old indices 1, 2, 3, 4
+          become 1, 3, 2, 4. With one orbital nothing changes.
+
+      A file with two or more orbitals in which only ``Norbit`` was doubled is read
+      **without a warning** and describes a different model. The other interaction
+      files keep the physical orbital indices, and the order of the axes of
+      ``chi0q`` and ``chiq`` is the same as in 1.0.x (spin-block). The values of
+      ``chiq`` can still differ from 1.0.x, because the vertex now includes the
+      on-site exchange (see ``spinful_vertex_exchange`` in
+      :doc:`../config/index_config`).
 
 -  **Non-finite coefficients.** A Transfer or Extern coefficient that is not finite (``nan`` or ``inf``) is refused when the file is read, in every solver (RPA, FLEX, ``hwave_sc``); the error names the file, :math:`R` and the 1-based orbitals, and the value. The same Transfer check is made by UHFk and UHFr, and by the ``--bare-transfer`` file of ``hwave_sigma_split``.
 

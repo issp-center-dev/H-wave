@@ -713,9 +713,12 @@ in the input TOML file. In this mode:
 
 .. note::
 
-   **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
-   spin-orbital count; double any pre-existing RPA spin-orbital ``geom.dat``
-   ``Norbit``.
+   **Migration (RPA):** RPA spin-orbital input written for version 1.0.x needs two
+   changes. Double ``Norbit`` in ``geom.dat``, which is now the spin-orbital
+   count, **and** renumber the orbital indices of the Transfer file from the
+   spin-block to the interleaved order. The second change is not checked by the
+   program; see :ref:`the migration of RPA spin-orbital input
+   <rpa_so_index_migration>`.
 
 .. _so_migration_note:
 
