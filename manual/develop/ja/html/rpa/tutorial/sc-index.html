@@ -364,7 +364,8 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 混合は 2 つ目のシフトとして働き、反復を遅くするだけだからです
 （<code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">=</span> <span class="pre">0.5</span></code>でおよそ 2 倍のステップ数）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code>: ギャップ関数の収束条件。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>: 固有値モードで計算する固有値の数。
+<li><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>: 固有値モードで計算する固有値の数。整数で指定します（<code class="docutils literal notranslate"><span class="pre">4</span></code>または<code class="docutils literal notranslate"><span class="pre">4.0</span></code>。
+<code class="docutils literal notranslate"><span class="pre">&quot;4&quot;</span></code>や<code class="docutils literal notranslate"><span class="pre">4.5</span></code>は計算の最初に拒否します）。
 下記の最後の場合を除き、これは列挙される固有値の個数を決めるだけで、どれが主固有値として報告されるかは
 決めません。動的経路では、カーネルがチャネルの偶振動数セクターを保存する場合、
 主固有値はそのセクターに制限した対称性整合な解（下記の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を
@@ -1750,7 +1751,7 @@ pre-flight エラーになります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段で Eliashberg ソルバーも実行します。
 これにはベース TOML に<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションが必要で、無い場合は pre-flight
 が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、整数でない
-<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>（<code class="docutils literal notranslate"><span class="pre">4</span></code>と書き、<code class="docutils literal notranslate"><span class="pre">&quot;4&quot;</span></code>や<code class="docutils literal notranslate"><span class="pre">4.0</span></code>とは書きません）、
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>、
 動的ソルバーの誤った<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>、静的ソルバーでの<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>（<code class="docutils literal notranslate"><span class="pre">filling</span></code>が
 必要です）も、最初の FLEX の計算の前に拒否します。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のみを連鎖させる FLEX 専用の掃引になります。</p></li>

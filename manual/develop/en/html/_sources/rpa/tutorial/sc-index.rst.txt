@@ -332,7 +332,8 @@ parameters:
   shift and only slows the run (about twice as many steps at
   ``alpha = 0.5``).
 - ``convergence_tol``: Convergence criterion on the gap function.
-- ``num_eigenvalues``: Number of eigenvalues to compute in eigenvalue mode.
+- ``num_eigenvalues``: Number of eigenvalues to compute in eigenvalue mode,
+  an integer (``4`` or ``4.0``; ``"4"`` and ``4.5`` are refused at the start).
   Except for the last case below, it controls only how many eigenvalues are
   listed, not which one is reported as leading. On the dynamic path, when the kernel conserves the
   channel's even-frequency sector, the leading eigenvalue is taken from a
@@ -1937,7 +1938,7 @@ The ``[continuation]`` section
   each rung. This requires the base TOML to already have an ``[eliashberg]``
   section -- pre-flight raises an error otherwise, naming the missing
   section. Pre-flight also refuses, before the first FLEX step, a
-  ``num_eigenvalues`` that is not an integer (``4``, not ``"4"`` or ``4.0``),
+  ``num_eigenvalues`` that is not an integer,
   a wrong ``fft_workers`` of the dynamic solver, and ``Ncond`` with the static
   solver, which needs ``filling``. Set to ``false`` to run a FLEX-only sweep that chains only
   ``sigma_init``.
