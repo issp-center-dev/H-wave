@@ -41,7 +41,7 @@ StdFaceライブラリの使用
   ``"uhfk"``\ または\ ``"rpa"``\ を指定した場合はWannier90(-like)形式の入力ファイルを生成します。
   ``"uhfr"``\ を指定した場合はH-waveの実空間UHFプログラムUHFr向けの入力ファイルを出力します。
   デフォルトは\ ``calcmode = "uhfk"``\ です。
-- ``exportall = 0``\ はWannier90(-like)形式の出力をコンパクトにするオプションです。
+- ``exportall = 0``\ はWannier90(-like)形式の出力から値がゼロの成分を省き、コンパクトにするオプションです。
   
 入力ファイルの詳細については、:ref:`Ch:HowToExpert` , :ref:`Ch:HowToWannier90` , :ref:`Ch:HowToWannier90_rpa`\ のセクションを参照してください。
 
