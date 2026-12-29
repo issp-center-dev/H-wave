@@ -1034,8 +1034,9 @@ def _solve_so_bond_dynamic(input_dict, cfg, *, so_run, cell, epsilon_k, beta, fi
     archive ``flex_bond_archive`` of a spin-orbital bond FLEX run
     (:func:`hwave.solver.so_bond_archive.load_so_bond_archive`, which checks
     it against this run) and its companion Green function. The memory is
-    admitted before any bond array is allocated. ``run_args`` are the
-    options of :func:`_solve_and_write` this function does not decide."""
+    admitted before the Green function of a file is read and before any bond
+    array is allocated. ``run_args`` are the options of
+    :func:`_solve_and_write` this function does not decide."""
     from hwave.solver.eliashberg.bond import (
         _admit_so_bond_dynamic, _so_bond_dynamic_operator, _so_bond_dynamic_vertex,
         _so_bond_green)
@@ -1054,28 +1055,33 @@ def _solve_so_bond_dynamic(input_dict, cfg, *, so_run, cell, epsilon_k, beta, fi
     elif _so_bond_has_offsite_pairlift(so_run.context.compiled):
         logger.info(_SO_BOND_PAIRLIFT_INFO)
 
+    def admit(archive_sources, green_path):
+        return _admit_so_bond_dynamic(
+            so_run, cfg=cfg, cell=cell, nmat=nmat, nd=2 * norb_phys,
+            shape=np.shape(epsilon_k)[2:5], solver_mode=run_args["solver_mode"],
+            num_eigenvalues=run_args["num_eigenvalues"], max_iter=max(1, run_args["max_iter"]),
+            spectral_shift=eli.get("spectral_shift"),
+            eigenvalue_method=run_args["eigenvalue_method"], log=logger, green_path=green_path,
+            archive_sources=archive_sources)
+
     archive, green_path = None, cfg.green
     if chi0q_mode == "flex":
         from hwave.solver.so_bond_archive import load_so_bond_archive
         path = os.path.join(_resolve_flex_dir(input_dict),
                             str(eli.get("flex_bond_archive", "longitudinal_bond.npz")))
+        admitted = []
         archive = load_so_bond_archive(
             path, run_band=so_run.band, run_state=so_run.state,
-            run_interaction=so_run.context.interaction, run_bond=so_run.bond.inputs)
-        green_path = archive.green_path
+            run_interaction=so_run.context.interaction, run_bond=so_run.bond.inputs,
+            admit=lambda *files: admitted.append(admit(*files)))
+        admission, green_path = admitted[0], archive.green_path
         logger.info("Using the bond susceptibility of the spin-orbital FLEX run in '%s' "
                     "(all %d bosonic frequencies) and its Green function '%s'",
                     path, nmat, green_path)
         if archive.scf_converged is False:
             logger.warning(_SO_BOND_ARCHIVE_UNCONVERGED, path)
-
-    admission = _admit_so_bond_dynamic(
-        so_run, cfg=cfg, cell=cell, nmat=nmat, nd=2 * norb_phys,
-        shape=np.shape(epsilon_k)[2:5], solver_mode=run_args["solver_mode"],
-        num_eigenvalues=run_args["num_eigenvalues"], max_iter=max(1, run_args["max_iter"]),
-        spectral_shift=eli.get("spectral_shift"),
-        eigenvalue_method=run_args["eigenvalue_method"], log=logger, green_path=green_path,
-        archive=archive)
+    else:
+        admission = admit(None, green_path)
     so_green = _so_bond_green(
         epsilon_k, so_run, norb_phys=norb_phys, filling=filling, beta=beta, nmat=nmat,
         coeff_tail=cfg.coeff_tail, bond_green=green_path,
@@ -1178,15 +1184,18 @@ def solve_dynamic_so(input_dict):
     eli_raw["frequency"] = "dynamic"
     so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
     eli = CaseInsensitiveDict(eli_raw)
-    # checked before anything is read (issue #391)
-    from hwave.solver.threaded import validate_fft_workers
-    fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
+    # the options are checked before anything is read (issue #391)
     from hwave.solver.rpa import rpa_solve_workers
     rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
     max_iter = read_max_iter(eli)
     bond_cfg = _read_so_bond_config(eli)
+    fft_workers = 1
     if bond_cfg.use_bond:
         _so_bond_entry_warnings(eli, logger)
+    else:       # the bond path does not use the key
+        from hwave.solver.threaded import validate_fft_workers
+        fft_workers = validate_fft_workers(eli.get("fft_workers", 1),
+                                           "[eliashberg] fft_workers")
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     beta = _coerce_run_beta(T)

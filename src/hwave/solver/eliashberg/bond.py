@@ -1099,15 +1099,16 @@ class _SOBondDynamic(NamedTuple):
 
 def _admit_so_bond_dynamic(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
                            num_eigenvalues, max_iter, spectral_shift, eigenvalue_method, log,
-                           green_path=None, archive=None, layout_request=None):
+                           green_path=None, archive_sources=None, layout_request=None):
     """The :class:`_SOBondAdmission` of a dynamic spin-orbital bond run:
     :func:`_admit_so_bond_static` with the rows of the dynamic path (a bond
     store with every bosonic frequency, the pairing vertex formed in place in
     it, and the kernel on ``nmat`` fermionic frequencies). ``green_path`` is
-    the file the Green function is read from, if any; ``archive`` the bond
-    archive whose ``chi_B`` is used (a member stored inline is read whole,
-    which adds a row); ``layout_request`` overrides ``cfg.layout_request``. An over-cap run is refused here, before
-    any bond array is allocated."""
+    the file the Green function is read from, if any; ``archive_sources`` the
+    ``sources`` of the bond archive whose ``chi_B`` is used (a member stored
+    inline is read whole, which adds a row); ``layout_request`` overrides
+    ``cfg.layout_request``. An over-cap run is refused here, before any bond
+    array is allocated."""
     from hwave.solver import so_bond
     info = {}
     caps = so_bond.resolve_host_cap(cfg.cap_raw, key=_SO_BOND_CAP_KEY, log=log,
@@ -1122,8 +1123,8 @@ def _admit_so_bond_dynamic(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
     if eigenvalue_method != "arnoldi":
         raise ValueError(_SO_BOND_METHOD_REFUSAL.format(method=repr(eigenvalue_method)))
     nvol = int(np.prod(shape))
-    inline = [] if archive is None else [
-        16 * int(np.prod(dims, dtype=object)) for name, (src, dims) in archive.sources.items()
+    inline = [] if archive_sources is None else [
+        16 * int(np.prod(dims, dtype=object)) for name, (src, dims) in archive_sources.items()
         if src == "inline" and not name.startswith("Gamma_bond")]
     archive_rows = (("chi_dynamic", "archive_member", max(inline)),) if inline else ()
     plan = so_bond.plan_so_bond(

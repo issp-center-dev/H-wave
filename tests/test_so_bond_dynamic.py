@@ -23,7 +23,7 @@ from unittest import mock
 import numpy as np
 
 from hwave import results
-from hwave.solver import so_bond, so_pairing
+from hwave.solver import fingerprint, so_bond, so_pairing
 from hwave.solver.eliashberg import bond, bond_io, dynamic, dynamic_so
 from hwave.solver.eliashberg import config as sc_config
 from tests import so_bond_entry_fixtures as F
@@ -47,7 +47,7 @@ def _dense(matvec, n):
                      for i in range(n)], axis=1)
 
 
-def _so_operator(input_dict):
+def _so_operator(input_dict, entry=dynamic_so.solve_dynamic_so):
     """``(operator, basis, keyword arguments)`` of the eigenproblem the
     dynamic spin-orbital entry sets up for ``input_dict``."""
     got = {}
@@ -58,7 +58,7 @@ def _so_operator(input_dict):
 
     with mock.patch.object(dynamic_so, "_solve_and_write", capture):
         try:
-            dynamic_so.solve_dynamic_so(input_dict)
+            entry(input_dict)
         except _Captured:
             pass
     return got["A"], got["basis"], got["kwargs"]
@@ -378,6 +378,36 @@ class TestFlexArchive(unittest.TestCase):
             size = max(z[k].nbytes for k in z.files if k.startswith("chi_w"))
         self.assertIn(("chi_dynamic", "archive_member", size), got[-1]["extra_rows"])
 
+    def test_memory_is_refused_before_the_green_function_is_read(self):
+        with mock.patch.object(fingerprint, "green_digest",
+                               side_effect=AssertionError("green was read")):
+            with self.assertRaisesRegex(ValueError, "bond_memory_cap_gb"):
+                dynamic_so.solve_dynamic_so(self._with(bond_memory_cap_gb=1e-6))
+
+    def test_replaced_green_function_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            inp, path = self._marked(d)
+            green = os.path.join(os.path.dirname(path), "green.npz")
+            with np.load(green, allow_pickle=False) as z:
+                data = {k: z[k] for k in z.files}
+            G = 1.01 * data["green"]
+            np.savez(green, **dict(data, green=G))
+            with self.assertRaisesRegex(ValueError, "green.npz.*fp_green mismatch"):
+                dynamic_so.solve_dynamic_so(inp)
+            # consistent in itself, but not the Green function of the archive
+            np.savez(green, **dict(data, green=G, fp_green=np.array(
+                fingerprint.green_digest(G, fingerprint.GREEN_LAYOUT))))
+            with self.assertRaisesRegex(ValueError, "longitudinal_bond.npz.*fp_green mismatch"):
+                dynamic_so.solve_dynamic_so(inp)
+
+    def test_direct_call_without_frequency(self):
+        eli = {k: v for k, v in self.inp["eliashberg"].items() if k != "frequency"}
+        self.assertNotEqual(eli, self.inp["eliashberg"])
+        A, basis, _ = _so_operator(self.inp)
+        B, _, _ = _so_operator(dict(self.inp, eliashberg=eli), dynamic.solve_dynamic)
+        x = _probe(basis)
+        np.testing.assert_array_equal(A @ x, B @ x)
+
     def test_missing_archive(self):
         with self.assertRaises((ValueError, FileNotFoundError)) as cm:
             dynamic_so.solve_dynamic_so(self._with(flex_bond_archive="absent.npz"))
@@ -429,6 +459,13 @@ class TestEntry(unittest.TestCase):
                 dynamic_so.solve_dynamic_so(_calc_case(d, F.SOC_ALL_TYPES,
                                                        bond_memory_cap_gb=1e-6))
             bubble.assert_not_called()
+
+    def test_unused_fft_workers_is_not_checked(self):
+        with tempfile.TemporaryDirectory() as d:
+            inp = _calc_case(d, F.SOC_ALL_TYPES, fft_workers="many")
+            with self.assertLogs(level="WARNING") as log:
+                A, _, _ = _so_operator(inp)
+        self.assertTrue(any("fft_workers" in m for m in log.output))
 
     def test_unused_keys_warning(self):
         given = {"g2_tail": True, "mem_limit_gb": 10.0, "gpu": True,
