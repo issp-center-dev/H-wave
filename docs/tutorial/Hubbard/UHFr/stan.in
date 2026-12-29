@@ -8,3 +8,4 @@ t = 1.0
 U = 8.0
 ncond = 8
 2Sz = 0
+calcmode = "uhfr"
