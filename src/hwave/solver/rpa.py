@@ -3196,6 +3196,9 @@ class RPA:
                     # rejection fires before either expensive step runs.
                     self._transverse_bond_resource_preflight(
                         self._transverse_bond_topo)
+                    # last, so that an input with another problem as well
+                    # is told of that one first
+                    self._require_spin_dependent_band()
                 else:
                     self._reject_cross_site_rows_under_ladder()
                     self._check_transverse_representable(ham_orig)
@@ -6059,6 +6062,21 @@ class RPA:
                 "transverse_bond_channels=false.")
 
         return topo
+
+    def _require_spin_dependent_band(self):
+        """Refuse ``transverse_bond_channels=true`` for a one-body part that
+        is the same for both spins: the Green function then has one block for
+        both, while the bubble is built from a G_up and a G_down block (#491).
+        """
+        if self.spin_mode == "spin-free":
+            raise ValueError(
+                "[mode.param] transverse_bond_channels=true needs separate "
+                "up and down bands, not mixed with each other (an Extern "
+                "term, or a Transfer that differs between up and down spin); "
+                "the one-body part of this input was found to be the same for "
+                "both spins, within a tolerance of {:g} T. Set "
+                "transverse_bond_channels=false or make the one-body part "
+                "spin-dependent.".format(SPIN_REDUNDANT_RTOL))
 
     def _transverse_bond_resource_preflight(self, topo):
         """Estimate the peak memory/compute cost of the bond-resolved
