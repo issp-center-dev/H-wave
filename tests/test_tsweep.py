@@ -168,7 +168,7 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
     ts.preflight(base, {"run_eliashberg": True})
 
 
-def test_preflight_requires_the_green_file_of_the_dynamic_solver():
+def test_preflight_requires_the_green_file_of_the_dynamic_solver(tmp_path):
     """hwave_sc builds the pair bubble from the Green function of the FLEX step
     and stopped only after that step when the file was not written (#493)."""
     base = _valid_base()
@@ -186,7 +186,10 @@ def test_preflight_requires_the_green_file_of_the_dynamic_solver():
     ts.preflight(base, {"run_eliashberg": True})
     # a file outside the directory of the rung is not written by the sweep
     del base["file"]["output"]["green"]
-    base["eliashberg"]["flex_green"] = os.path.abspath("green.npz")
+    base["eliashberg"]["flex_green"] = str(tmp_path / "green.npz")
+    with pytest.raises(ValueError, match=r"\[file.output\] green"):
+        ts.preflight(base, {"run_eliashberg": True})
+    (tmp_path / "green.npz").touch()
     ts.preflight(base, {"run_eliashberg": True})
 
 

@@ -202,14 +202,14 @@ def _check_flex_green_handover(base):
     if eliashberg_frequency(base) != "dynamic" or eli.get("chi0q_mode") != "flex":
         return
     read = str(eli.get("flex_green", "green.npz"))
-    if os.path.isabs(read):
-        return                      # not a file of the rung
     # FLEX looks the key up exactly as it is written here
     name = base.get("file", {}).get("output", {}).get("green")
     head = ("a temperature sweep with run_eliashberg = true, frequency = "
             "\"dynamic\" and chi0q_mode = \"flex\" reads the Green function "
             "of the FLEX step of each rung; ")
-    if not name:
+    if os.path.isabs(read) and (name is not None or os.path.exists(read)):
+        return                      # not a file of the rung
+    if name is None:
         raise ValueError(
             head + "set [file.output] green (in lower case), e.g. green = \"green\".")
     written = name if str(name).endswith(".npz") else "%s.npz" % name

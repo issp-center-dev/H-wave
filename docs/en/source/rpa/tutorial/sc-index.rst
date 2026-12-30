@@ -2015,8 +2015,8 @@ Three flags control the run:
   starts fresh and overwrites the existing sweep
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
-The exit status is ``1`` when at least one rung ended with an error, also with
-``--keep-going``, and ``0`` otherwise. A rung whose FLEX step did not converge
+The exit status is ``1`` when at least one rung has the status ``error`` in the
+summary, also with ``--keep-going``, and ``0`` otherwise. A rung whose FLEX step did not converge
 (status ``not_converged``) is not an error.
 
 The three are distinct: **warm start** (``warm_start``/``seed_gap``) chains
@@ -2177,6 +2177,7 @@ Example
 
     [file.output]
       path_to_output = "output"
+      green          = "green"   # required by the dynamic pairing step
 
     [eliashberg]
       frequency     = "dynamic"
