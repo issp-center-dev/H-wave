@@ -89,6 +89,14 @@
 <p><strong>説明 :</strong> 整数でない電子数（<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>の値、または<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span> <span class="pre">=</span> <span class="pre">&quot;as-is&quot;</span></code>のときの<code class="docutils literal notranslate"><span class="pre">filling</span></code>から得た値）は、各スピンの電子数に分けられません。<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>のときも停止します。</p>
 <p><strong>モード :</strong> UHFr, UHFk</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">an</span> <span class="pre">integer</span> <span class="pre">at</span> <span class="pre">T</span> <span class="pre">=</span> <span class="pre">0:</span></code> ...</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">=</span> <span class="pre">0</span></code>では整数個の状態を占有します。<code class="docutils literal notranslate"><span class="pre">T</span></code>を0より大きくする（<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>を固定しない場合）か、<code class="docutils literal notranslate"><span class="pre">filling</span></code>を使う場合は<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span></code>に<code class="docutils literal notranslate"><span class="pre">&quot;round&quot;</span></code>などの丸めを指定してください。<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>のときも停止します。</p>
+<p><strong>モード :</strong> UHFr, UHFk</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unknown</span> <span class="pre">initial_mode</span></code> ...</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code>の値が、メッセージに示された値のいずれでもありません。</p>
+<p><strong>モード :</strong> UHFk</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">|2Sz|</span> <span class="pre">&lt;=</span> <span class="pre">min(Ncond,</span> <span class="pre">Nstate</span> <span class="pre">-</span> <span class="pre">Ncond)</span></code> ...</p>
 <p><strong>説明 :</strong> 指定した<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>と<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>では、一方のスピンの電子数が負、またはそのスピンの状態数を超える（<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>では警告）</p>
 <p><strong>モード :</strong> UHFr, UHFk</p>

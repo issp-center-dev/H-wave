@@ -323,6 +323,10 @@ UHFr の出力<code class="docutils literal notranslate"><span class="pre">green
 </section>
 <section id="file-output">
 <h4><code class="docutils literal notranslate"><span class="pre">file.output</span></code>セクション<a class="headerlink" href="#file-output" title="Link to this heading">¶</a></h4>
+<p>1 回の実行で書き出す出力ファイルは、互いに異なるファイルでなければなりません。
+比較には、自動的に付く<code class="docutils literal notranslate"><span class="pre">.npz</span></code>やデフォルトの名前も含めた実際のファイル名を使い、
+大文字と小文字だけが違う名前は同じとみなします。同じファイルになる指定は、計算を
+始める前にエラーになります。</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">path_to_output</span></code></p>
 <p><strong>形式 :</strong> str型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;output&quot;</span></code> )</p>

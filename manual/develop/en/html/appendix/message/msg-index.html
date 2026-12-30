@@ -92,6 +92,16 @@
 with <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>, too.</p>
 <p><strong>mode :</strong> UHFr, UHFk</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">an</span> <span class="pre">integer</span> <span class="pre">at</span> <span class="pre">T</span> <span class="pre">=</span> <span class="pre">0:</span></code> …</p>
+<p><strong>description :</strong> at <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">=</span> <span class="pre">0</span></code> a whole number of states is filled. Set <code class="docutils literal notranslate"><span class="pre">T</span></code> greater than zero (<code class="docutils literal notranslate"><span class="pre">2Sz</span></code> must
+then be free) or, with <code class="docutils literal notranslate"><span class="pre">filling</span></code>, a rounding <code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span></code> such as <code class="docutils literal notranslate"><span class="pre">&quot;round&quot;</span></code>. The program stops with
+<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>, too.</p>
+<p><strong>mode :</strong> UHFr, UHFk</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unknown</span> <span class="pre">initial_mode</span></code> …</p>
+<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> is none of the values listed in the message.</p>
+<p><strong>mode :</strong> UHFk</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">|2Sz|</span> <span class="pre">&lt;=</span> <span class="pre">min(Ncond,</span> <span class="pre">Nstate</span> <span class="pre">-</span> <span class="pre">Ncond)</span></code> …</p>
 <p><strong>description :</strong> with the given <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>, the electrons of one spin are fewer than zero or exceed its states
 (a warning when <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>).</p>

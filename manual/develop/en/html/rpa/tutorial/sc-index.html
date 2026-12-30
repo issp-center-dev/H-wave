@@ -1869,11 +1869,16 @@ the Eliashberg step reads all four. The four names must differ and be
 plain file names, which are placed in the directory of the rung; an
 absolute name, or one that leaves the directory through <code class="docutils literal notranslate"><span class="pre">..</span></code>, would be
 shared by the temperatures and is refused, and so is a subdirectory, which
-the FLEX step does not create. With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>,
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> and <code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code> are checked before
-the first FLEX step as well: they must differ from each other, from
-<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and from the four FLEX archives (names that differ only
-in case count as equal). <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the default) is refused;
+the FLEX step does not create. In every sweep with
+<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> and
+<code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code> are checked before the first FLEX step as well: they
+must differ from each other, from the gap archive (<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> with
+<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>) and from the files the FLEX step writes: its
+archives, <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> (names that differ only in case
+count as equal). Every sweep, also one with FLEX only, refuses output names
+that are the same file for two outputs or for two temperatures (an absolute
+name), and a <code class="docutils literal notranslate"><span class="pre">summary_file</span></code> that is another file of the sweep.
+<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the default) is refused;
 <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> runs with a warning, because it recomputes the bare quantities
 and does not use the FLEX solution. The bond
 channels (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code> and
@@ -4094,8 +4099,8 @@ match);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>;</p></li>
 <li><p>an <code class="docutils literal notranslate"><span class="pre">init_gap</span></code> with no fermion-antisymmetric component;</p></li>
 <li><p>an explicit <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>;</p></li>
-<li><p>an <code class="docutils literal notranslate"><span class="pre">output_gap</span></code> whose gap archive name (see <em>Outputs</em>) equals
-<code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_gap</span></code>, its gap archive (see <em>Outputs</em>) and <code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code>
+that are not three different files;</p></li>
 <li><p>an odd spin-orbital count (Geometry <code class="docutils literal notranslate"><span class="pre">norb</span></code>);</p></li>
 <li><p>an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> file with an orbital index outside <span class="math notranslate nohighlight">\(1 \ldots N\)</span>, a
 header that does not declare <span class="math notranslate nohighlight">\(N\)</span> orbitals, or a non-Hermitian

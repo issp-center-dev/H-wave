@@ -391,6 +391,11 @@ The keys of this section are case-insensitive (``trans`` is treated as ``Trans``
 ``file.output`` section
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Two output files of a run must not be the same file. The names are compared as
+the files are written, including the ``.npz`` that is appended and the default
+names, and names that differ only in case count as equal. A run with such names
+is refused before the calculation starts.
+
 - ``path_to_output``
 
   **Type :**

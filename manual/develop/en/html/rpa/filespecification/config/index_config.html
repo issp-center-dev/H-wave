@@ -1713,6 +1713,10 @@ These parameters specify the filenames for the definitions of the corresponding 
 </section>
 <section id="file-output-section">
 <h4><code class="docutils literal notranslate"><span class="pre">file.output</span></code> section<a class="headerlink" href="#file-output-section" title="Link to this heading">¶</a></h4>
+<p>Two output files of a run must not be the same file. The names are compared as
+the files are written, including the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> that is appended and the default
+names, and names that differ only in case count as equal. A run with such names
+is refused before the calculation starts.</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">path_to_output</span></code></p>
 <p><strong>Type :</strong>
