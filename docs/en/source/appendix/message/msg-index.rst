@@ -83,6 +83,20 @@ List of error messages
 
   **mode :** UHFr, UHFk
 
+- ``Ncond must be an integer at T = 0:`` ...
+
+  **description :** at ``T = 0`` a whole number of states is filled. Set ``T`` greater than zero or, with
+  ``filling``, another ``Ncond_round_mode`` than ``"as-is"``. The program stops with
+  ``trustme_interaction_range = true``, too.
+
+  **mode :** UHFr, UHFk
+
+- ``unknown initial_mode`` ...
+
+  **description :** ``initial_mode`` is none of the values listed in the message.
+
+  **mode :** UHFk
+
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
   **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states

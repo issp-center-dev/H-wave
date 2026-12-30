@@ -79,6 +79,18 @@
 
   **モード :** UHFr, UHFk
 
+- ``Ncond must be an integer at T = 0:`` ...
+
+  **説明 :** ``T = 0``\ では整数個の状態を占有します。\ ``T``\ を0より大きくするか、\ ``filling``\ を使う場合は\ ``Ncond_round_mode``\ を\ ``"as-is"``\ 以外にしてください。\ ``trustme_interaction_range = true``\ のときも停止します。
+
+  **モード :** UHFr, UHFk
+
+- ``unknown initial_mode`` ...
+
+  **説明 :** ``initial_mode``\ の値が、メッセージに示された値のいずれでもありません。
+
+  **モード :** UHFk
+
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
   **説明 :** 指定した\ ``Ncond``\ と\ ``2Sz``\ では、一方のスピンの電子数が負、またはそのスピンの状態数を超える（\ ``trustme_interaction_range = true``\ では警告）

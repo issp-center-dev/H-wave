@@ -422,7 +422,8 @@ class solver_base():
         a completely filled system is accepted. With relaxed parameter checks
         a warning is logged, otherwise the program exits. A fractional
         ``ncond`` with a fixed 2Sz always exits: the electrons of each spin
-        would be truncated to integers.
+        would be truncated to integers. At T = 0 a fractional ``ncond`` always
+        exits as well: the solvers fill a whole number of states there.
 
         Parameters
         ----------
@@ -438,6 +439,11 @@ class solver_base():
         if twosz is not None and not self._is_integral(ncond):
             logger.error("Ncond must be an integer when 2Sz is fixed: Ncond={}, 2Sz={}"
                          .format(ncond, twosz))
+            sys.exit(1)
+        if self.param_mod["T"] == 0 and not self._is_integral(ncond):
+            logger.error("Ncond must be an integer at T = 0: Ncond={}. Set T > 0, "
+                         "or, with filling, another Ncond_round_mode than "
+                         "\"as-is\"".format(ncond))
             sys.exit(1)
         # written so that a NaN fails
         if not (0 <= ncond <= nstate):

@@ -207,6 +207,8 @@ class UHFk(solver_base):
         else:
             self.filling = None
             ncond = self.param_mod["Ncond"]
+        if self._is_integral(ncond):
+            ncond = int(ncond)  # 16.0 cannot count states at T = 0
 
         # - Sz fixed or free
         if self.param_mod["2Sz"] is None:
@@ -874,6 +876,12 @@ class UHFk(solver_base):
             elif green_info["initial_mode"] == "random":
                 logger.info("initialize green function with random numbers")
                 _data = self._initial_green_random_simple()
+            else:
+                logger.error(
+                    "unknown initial_mode {!r}: it must be one of \"zero\", "
+                    "\"one\", \"unity\", \"random\", \"conventional_random\""
+                    .format(green_info["initial_mode"]))
+                exit(1)
 
         if _data is None: # default = zero
             logger.info("initialize green function with zeros")
