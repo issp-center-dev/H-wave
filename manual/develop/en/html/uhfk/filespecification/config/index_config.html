@@ -520,12 +520,14 @@ The file names are the prefix followed by the name of the term and <code class="
 <code class="docutils literal notranslate"><span class="pre">zvo_Geometry.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">zvo_Transfer.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">zvo_CoulombIntra.dat</span></code>.
 When <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is larger than <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, the files describe the enlarged unit cell (the sublattice):
 the orbitals are those of all its sites, and the translation vectors count the enlarged cells.
-In this case the translation vectors are folded into <span class="math notranslate nohighlight">\(0, \ldots, n_i-1\)</span> (<span class="math notranslate nohighlight">\(n_i\)</span> is the number of enlarged cells),
-and the files of interactions between different cells are refused as input, because the entries of the opposite direction are missing.
-Elements with an absolute value of <span class="math notranslate nohighlight">\(10^{-12}\)</span> or less are not written.
-The spin dependence of a <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file in the 9-column format is not kept in a form that UHFk can read:
-the file is written in the 7-column format with the spin folded into the orbital index, and must not be used
-as input. Use the original <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file instead.
+The one-body terms then have translation vectors in <span class="math notranslate nohighlight">\(0, \ldots, n_i-1\)</span> (<span class="math notranslate nohighlight">\(n_i\)</span> is the number of enlarged cells),
+the two-body terms the ones nearest zero. An interaction at the distance of exactly <span class="math notranslate nohighlight">\(n_i/2\)</span> cells is written
+half at <span class="math notranslate nohighlight">\(+n_i/2\)</span> and half at <span class="math notranslate nohighlight">\(-n_i/2\)</span>. A file with such an entry needs <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>
+in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> when it is used as input; the program shows a warning when it writes the file.
+A <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> bond that connects an orbital with itself around the whole cell is written half at <span class="math notranslate nohighlight">\(+n_1\)</span> and
+half at <span class="math notranslate nohighlight">\(-n_1\)</span>, and needs the same key.
+Elements with an absolute value of <span class="math notranslate nohighlight">\(10^{-12}\)</span> or less are not written, except for two-body terms with a sublattice.
+A <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file in the 9-column format is written in the same format.
 If it is not set, no output will be generated.</p>
 </li>
 </ul>
