@@ -10,7 +10,7 @@ import itertools
 import functools
 import copy
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict, check_output_names
+from .base import ParamDict, check_distinct_outputs, check_output_names, npz_path
 from .sites import is_onsite, cross_site_rows
 
 try:
@@ -3259,15 +3259,26 @@ class RPA:
     # the [file.output] keys whose values save_results uses as file names
     _output_name_keys = ("chiq", "chi0q")
 
+    def _output_artifacts(self, info_outputfile):
+        """The files :meth:`save_results` writes; ``chiq`` only when it is
+        calculated."""
+        path = info_outputfile.get("path_to_output", "output")
+        return [(key, npz_path(os.path.join(path, info_outputfile[key])))
+                for key in self._output_name_keys
+                if key in info_outputfile and (key != "chiq" or self.calc_chiq)]
+
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when an output file name (``_output_name_keys``)
-        is not a string. Called before the calculation starts. ``chiq`` is
-        looked at only when it is calculated (with an interaction). RPA writes
-        neither a status nor a ``print_check`` file: ``print_check`` is
-        accepted and ignored."""
+        is not a string, or when the two outputs are the same file. Called
+        before the calculation starts. ``chiq`` is looked at only when it is
+        calculated (with an interaction). RPA writes neither a status nor a
+        ``print_check`` file: ``print_check`` is accepted and ignored."""
         check_output_names(info_outputfile,
                            [key for key in self._output_name_keys
                             if key != "chiq" or self.calc_chiq])
+        check_distinct_outputs([
+            ("[file.output] " + label, path)
+            for label, path in self._output_artifacts(info_outputfile)])
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -3290,6 +3301,7 @@ class RPA:
         """
         logger.info("Save RPA results")
         path_to_output = info_outputfile["path_to_output"]
+        RPA.check_output_paths(self, info_outputfile)   # also for a direct caller
 
         self._init_wavevec()
 

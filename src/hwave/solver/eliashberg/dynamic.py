@@ -3429,6 +3429,8 @@ def solve_dynamic(input_dict):
     input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
     read_max_iter(input_dict.get("eliashberg"))
     read_num_eigenvalues(input_dict.get("eliashberg"))
+    from hwave.solver.eliashberg.output import check_dynamic_output_names
+    check_dynamic_output_names(input_dict)
     # checked before anything is read (issue #391): 0 is serial like 1, -k
     # follows scipy.fft, a value below -cpu_count is refused here
     from hwave.solver.threaded import validate_fft_workers

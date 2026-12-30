@@ -275,40 +275,96 @@ def preflight(base, cont):
             "the previous one; set [continuation] warm_start = false.")
 
 
-def _check_so_output_names(base, rung_outs):
-    """The spin-orbital dynamic solver's check of its output names
-    (:func:`~hwave.solver.eliashberg.dynamic_so.check_output_names`) in the
-    output directory of every rung, which replaces ``path_to_output``: an
-    absolute name can collide in one of them only. Neither these two names nor
-    the fixed ``gap_dynamic.npz`` may be an archive of the FLEX step of that
-    rung, which the solver would overwrite after reading it."""
+def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, shared):
+    """Refuse output names that would make one file of the sweep overwrite
+    another: two files of the FLEX step of a rung, a file of its FLEX step and
+    one of hwave_sc (checked as in hwave_sc itself,
+    :func:`~hwave.solver.eliashberg.output.check_sc_output_names`), files of
+    different rungs (an absolute name), or any of them and the files of the
+    whole sweep, ``shared`` (``[(label, path)]``). The output directory of a
+    rung replaces ``path_to_output``."""
+    from hwave.solver.base import (_same_file_key, check_distinct_outputs, npz_path,
+                                   scf_status_file_name)
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
-    if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
-        return
-    from hwave.solver.base import _same_file_key, npz_path
-    from hwave.solver.eliashberg.dynamic_so import _OUTPUT_NPZ, check_output_names
-    eli = base["eliashberg"]
-    names = {"output_gap": eli.get("output_gap", "gap.dat"),
-             "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
-    flex_out = base.get("file", {}).get("output", {})
+    from hwave.solver.eliashberg.output import check_sc_output_names
+    from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+    from hwave.solver.base import ParamDict
+    from hwave.solver.flex import FLEX
+    spin_orbital = _resolve_spin_orbital_flag(base)
+    # Use the solver's parser and artifact names for the optional bond files.
+    # They also belong to the sweep: a locally distinct file can overwrite
+    # another temperature's output or the summary/manifest outside its rung.
+    param = ParamDict(base.get("mode", {}).get("param", {}) or {})
+    bond_labels = set()
+    if param.get("longitudinal_bond_channels", False):
+        parsed = FLEX._parse_phase_b_keys(base["mode"])
+        if param.get("IterationMax", 100) > 0:
+            if parsed["longitudinal_bond_output_full"]:
+                bond_labels.add("[file.output] longitudinal_bond")
+                if not spin_orbital and parsed["longitudinal_bond_output_layout"] == "sidecar":
+                    bond_labels.update("[file.output] longitudinal_bond ({})".format(member)
+                                       for member in ("chi_s_w", "chi_c_w"))
+            pairing = parsed["longitudinal_bond_pairing"]
+            if pairing != "none":
+                bond_labels.update("[file.output] {}_bond_{}".format(kind, channel)
+                                   for channel in pairing
+                                   for kind in ("eliashberg", "eigenvalue", "gap"))
+    flex_out = dict(base.get("file", {}).get("output", {}))
+    flex_out["scf_status"] = scf_status_file_name(flex_out)
+    if warm_start and not flex_out.get("sigma"):
+        flex_out["sigma"] = "sigma"           # the name run() gives it
+    for key in ("chiq_s", "chiq_c"):
+        if spin_orbital:
+            flex_out.pop(key, None)           # not written
+        else:
+            flex_out.setdefault(key, key)     # written also when the key is absent
+    names, gap_npz = {}, None
+    if run_eliashberg:
+        eli = base["eliashberg"]
+        names = {"output_gap": eli.get("output_gap", "gap.dat"),
+                 "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
+        if eliashberg_frequency(base) == "dynamic":
+            gap_npz = "gap_dynamic.npz"
+        elif spin_orbital:
+            gap_npz = _so_gap_npz_name(names["output_gap"])
+    files = list(shared)
     for rung_out in rung_outs:
-        check_output_names(rung_out, *names.values())
-        archives = {_same_file_key(npz_path(os.path.join(rung_out, flex_out[key]))): key
-                    for key in ("chiq", "chi0q", "green", "sigma")
-                    if isinstance(flex_out.get(key), str)}   # else refused by FLEX
-        fixed = archives.get(_same_file_key(os.path.join(rung_out, _OUTPUT_NPZ)))
+        if run_eliashberg:
+            check_sc_output_names(rung_out, *names.values(), gap_npz)
+        written = {}
+        files.extend((label, path) for label, path in FLEX._output_artifacts(
+            dict(flex_out, path_to_output=rung_out)) if label in bond_labels)
+        for key in ("chiq", "chiq_s", "chiq_c", "chi0q", "green", "sigma", "energy",
+                    "scf_status"):
+            name = flex_out.get(key)
+            text = key in ("energy", "scf_status")
+            if not isinstance(name, str) or (text and not name):
+                continue           # not written, or refused by the FLEX step
+            path = os.path.join(rung_out, name)
+            path = path if text else npz_path(path)
+            written[_same_file_key(path)] = (key, "file" if text else "archive")
+            files.append(("[file.output] " + key, path))
+        fixed = (None if gap_npz is None else
+                 written.get(_same_file_key(os.path.join(rung_out, gap_npz))))
         if fixed is not None:
             raise ValueError(
-                "[file.output] %s = %r: hwave_sc would overwrite this archive of the "
+                "[file.output] %s = %r: hwave_sc would overwrite this %s of the "
                 "FLEX step in '%s' with its gap archive %s; choose a different name."
-                % (fixed, flex_out[fixed], rung_out, _OUTPUT_NPZ))
+                % (fixed[0], flex_out[fixed[0]], fixed[1], rung_out, gap_npz))
         for key, name in names.items():
-            path = _same_file_key(os.path.join(rung_out, name))
-            if path in archives:
+            path = os.path.join(rung_out, name)
+            found = written.get(_same_file_key(path))
+            if found is not None:
                 raise ValueError(
-                    "[eliashberg] %s = %r would overwrite the %s archive of the FLEX "
+                    "[eliashberg] %s = %r would overwrite the %s %s of the FLEX "
                     "step ([file.output] %s) in '%s'; choose a different name."
-                    % (key, name, archives[path], archives[path], rung_out))
+                    % (key, name, *found, found[0], rung_out))
+            files.append(("[eliashberg] " + key, path))
+        if gap_npz is not None:
+            files.append(("the gap archive", os.path.join(rung_out, gap_npz)))
+    check_distinct_outputs(
+        files, "choose different names, without a directory for the files of the "
+        "temperatures")
 
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
@@ -1010,11 +1066,13 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
-    if run_eli:
-        _check_so_output_names(input_dict, [
-            os.path.join(rung_dir(out_dir, idx, T), "output")
-            for idx, T in enumerate(ladder)])
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
+    _check_sweep_output_names(
+        input_dict,
+        [os.path.join(rung_dir(out_dir, idx, T), "output") for idx, T in enumerate(ladder)],
+        run_eli, warm_start,
+        [("[continuation] summary_file", os.path.join(out_dir, summary_file)),
+         ("the sweep manifest", os.path.join(out_dir, MANIFEST_NAME))])
     resume = resume or bool(cont.get("resume", False))
     # eigenvalue.dat name (per-rung override honored via output_eigenvalue); the
     # resume scan needs it before make_rung_dicts is called.

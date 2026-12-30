@@ -20,8 +20,9 @@ import os
 import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from .base import (ParamDict, check_output_names, check_scf_status_path, npz_path,
-                   scf_status_file_name, write_scf_status)
+from .base import (ParamDict, check_distinct_outputs, check_output_names,
+                   check_scf_status_path, npz_path, scf_status_file_name,
+                   write_scf_status)
 
 try:
     from .perf import do_profile
@@ -445,6 +446,9 @@ class FLEX(RPA):
     #: spin structure must be judged from the matrix first, #323)
     _COLLAPSE_SPIN_FREE_TRANSFER = True
     _default_freq_range = "all"
+    # replaced by the configured values in __init__
+    max_iter = 0
+    longitudinal_bond_channels = False
     #: the spin-orbital (spinful) Hartree-Fock FLEX of #83; set by _init_spin_orbital
     _so_spinful = False
     _keep_spinful = False
@@ -7316,7 +7320,8 @@ class FLEX(RPA):
                         "eigenvalue_bond_singlet", "eigenvalue_bond_triplet",
                         "gap_bond_singlet", "gap_bond_triplet")
 
-    def _output_artifacts(self, info_outputfile):
+    @staticmethod
+    def _output_artifacts(info_outputfile):
         """``[(label, path)]`` of every file a FLEX run can write, made from
         ``info_outputfile`` and the default names only (no solver state, so
         it serves objects built with ``__new__`` and every configuration):
@@ -7373,10 +7378,10 @@ class FLEX(RPA):
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when an output file name
         (``_output_name_keys``) or ``[file.output] scf_status`` is not a
-        string, or when the status file is the same file as another output
-        of the run. FLEX writes no
-        ``print_check`` file: the argument is accepted and ignored. Also
-        reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
+        string, when the status file is the same file as another output
+        of the run, or when two outputs this configuration writes are the
+        same file. FLEX writes no ``print_check`` file: the argument is
+        accepted and ignored. Also reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
         value that is not a boolean is refused here, before any work."""
         # the bond archive name is used only when the archive is written
         bond_archive = (getattr(self, "longitudinal_bond_output_full", False)
@@ -7384,7 +7389,16 @@ class FLEX(RPA):
         check_output_names(info_outputfile,
                            [key for key in self._output_name_keys
                             if key != "longitudinal_bond" or bond_archive])
-        check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
+        artifacts = self._output_artifacts(info_outputfile)
+        check_scf_status_path(info_outputfile, artifacts)
+        written = {"[file.output] " + key
+                   for key in self._phase_b_active_outputs(info_outputfile)}
+        if getattr(self, "longitudinal_bond_output_layout", "npz") == "sidecar":
+            written |= {"[file.output] longitudinal_bond ({})".format(member)
+                        for member in ("chi_s_w", "chi_c_w")
+                        if "[file.output] longitudinal_bond" in written}
+        check_distinct_outputs([(label, path) for label, path in artifacts
+                                if label in written])
         self.chi_full = _chi_full_flag(info_outputfile)
 
     def _plain_zero_steps(self):

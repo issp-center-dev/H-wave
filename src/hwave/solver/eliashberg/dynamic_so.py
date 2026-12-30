@@ -761,22 +761,8 @@ def check_output_names(output_dir, gap_file, eigenvalue_file):
     they will be opened (absolute paths and ../ aliases included), must be
     distinct (names that differ only in case count as the same file). Called
     before any input is read."""
-    from hwave.solver.base import _same_file_key
-    outs = (("output_gap", gap_file), ("output_eigenvalue", eigenvalue_file),
-            ("the gap archive", _OUTPUT_NPZ))
-    resolved = [os.path.realpath(os.path.join(output_dir, name))
-                for _, name in outs]
-    for i in range(len(outs)):
-        for j in range(i + 1, len(outs)):
-            if _same_file_key(resolved[i]) == _same_file_key(resolved[j]):
-                raise ValueError(
-                    "[mode] enable_spin_orbital = true with frequency = "
-                    "\"dynamic\": {} ({!r}) and {} ({!r}) resolve to the same "
-                    "file '{}' (the gap archive is '{}' in path_to_output); "
-                    "choose different names for [eliashberg] output_gap and "
-                    "output_eigenvalue.".format(
-                        outs[i][0], outs[i][1], outs[j][0], outs[j][1],
-                        resolved[i], _OUTPUT_NPZ))
+    from hwave.solver.eliashberg.output import check_sc_output_names
+    check_sc_output_names(output_dir, gap_file, eigenvalue_file, _OUTPUT_NPZ)
 
 
 def _solve_and_write(A, basis, *, eli, nmat, axF, solver_mode, num_eigenvalues,

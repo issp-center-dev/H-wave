@@ -609,6 +609,8 @@ def solve_dynamic_bond(input_dict):
     reject_spin_orbital_mode(input_dict)
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
     input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
+    from hwave.solver.eliashberg.output import check_dynamic_output_names
+    check_dynamic_output_names(input_dict)
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     from hwave.solver.eliashberg.config import _coerce_run_beta

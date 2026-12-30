@@ -361,7 +361,8 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                     ({"output_gap": "gap_dynamic.npz"}, True),
                     ({"output_eigenvalue": os.path.join("sub", "..", "gap.dat")}, True),
                     ({"output_gap": os.path.join(rung1, "gap_dynamic.npz")}, True),
-                    ({"output_gap": os.path.join(shared, "gap_dynamic.npz")}, False),
+                    # one file for both temperatures
+                    ({"output_gap": os.path.join(shared, "gap_dynamic.npz")}, True),
                     ({"output_gap": "g.dat", "output_eigenvalue": "e.dat"}, False)):
                 with self.subTest(names=names):
                     base, cont = self._base({"enable_spin_orbital": True})
