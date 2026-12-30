@@ -56,11 +56,9 @@ Then, run ``hwave_dry.out`` with the file above as an input:
 
     $ cd path_to_Hwave/docs/tutorial/Hubbard/RPA
     $ ln -s path_to_Stdface/build/src/hwave_dry.out .
-    $ ./hwave_dry.out stan.in
+    $ ./uhf_dry.out stan.in
 
 When the program finishes, a geometry information file ``geom.dat``
 and interaction definition files ``transfer.dat`` and ``coulombinter.dat``,
 are generated in the current directory.
-For the lattices and the interactions that can be specified in StdFace library, see the
-sections of the input file format of the Standard mode in the manuals of HΦ or mVMC.
 
