@@ -610,7 +610,7 @@
 
      .. code-block:: bash
 
-        $ python3 path_to_H-wave/qlms.py input.toml
+        $ python3 path_to_H-wave/src/qlms.py input.toml
 
      計算終了後、計算結果が出力ディレクトリに出力されます。
      出力ファイルの詳細については、ファイルフォーマットの章を参照してください。

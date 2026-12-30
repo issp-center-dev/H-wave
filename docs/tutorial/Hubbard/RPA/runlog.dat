@@ -1,44 +1,56 @@
-2023-03-07 18:55:44,682 INFO qlms: RPA mode
-2023-03-07 18:55:44,682 INFO qlms: Read interaction definitions from files
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read Gemoetry from input/geom.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction Transfer from input/transfer.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction CoulombIntra from input/coulombintra.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction CoulombInter from input/coulombinter.dat
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa: Lattice parameters:
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     CellShape       = (32, 32, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     cell volume     = 1024
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     cell dimension  = 3
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     SubShape        = (1, 1, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     subshape volume = 1
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     Shape           = (32, 32, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     shape volume    = 1024
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     has_sublattice  = False
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa: RPA parameters:
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     norbit          = 1
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     nspin           = 2
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     nd              = 2
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     Nmat            = 1024
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     mu              = 0.0
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     T               = 0.5
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     E_cutoff        = 1.000000e+02
-2023-03-07 18:55:44,683 INFO qlms: Start UHF calculation
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa: Start RPA calculations
-2023-03-07 18:55:47,726 INFO hwave.solver.rpa: End RPA calculations
-2023-03-07 18:55:47,726 INFO qlms: Save calculation results.
-2023-03-07 18:55:47,726 INFO hwave.solver.rpa: Save RPA results
-2023-03-07 18:55:47,925 INFO hwave.solver.rpa: save_results: save chiq in file output/chiq
-2023-03-07 18:55:48,294 INFO hwave.solver.rpa: save_results: save chi0q in file output/chi0q
-2023-03-07 18:55:48,294 INFO qlms: All procedures are finished.
+2026-12-30 08:04:27,301 INFO qlms: RPA mode
+2026-12-30 08:04:27,301 INFO qlms: Read interaction definitions from files
+2026-12-30 08:04:27,301 INFO qlms.read_input: QLMSkInput: read Gemoetry from ./geom.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction Transfer from ./transfer.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction CoulombIntra from ./coulombintra.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction CoulombInter from ./coulombinter.dat
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa: Lattice parameters:
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     CellShape       = (32, 32, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     cell volume     = 1024
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     cell dimension  = 3
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     SubShape        = (1, 1, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     subshape volume = 1
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     Shape           = (32, 32, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     shape volume    = 1024
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     has_sublattice  = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: RPA parameters:
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     norbit          = 1
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     nspin           = 2
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     nd              = 2
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     Nmat            = 1024
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     coeff_tail      = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     mu              = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     T               = 0.5
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     E_cutoff        = 1.000000e+02
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     coeff_extern    = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     freq_range      = all
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_chiq       = True
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     spin_orbital    = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_scheme     = auto (resolved at read_init/solve)
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_type       = ring
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     transverse_bond_channels = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     longitudinal_bond_channels = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: RPA read initial configs
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: auto-resolved calc_scheme: calc_scheme='reduced' principal chi array ~0.067 GB (Nmat=1024, Nvol=1024, nd=2)
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: auto mode for calc_scheme: set to reduced (auto:exact:diagonal_transfer)
+2026-12-30 08:04:27,304 INFO qlms: Start UHF calculation
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: Start RPA calculations
+2026-12-30 08:04:27,582 INFO hwave.solver.rpa: End RPA calculations
+2026-12-30 08:04:27,583 INFO qlms: Save calculation results.
+2026-12-30 08:04:27,583 INFO hwave.solver.rpa: Save RPA results
+2026-12-30 08:04:27,599 INFO hwave.solver.rpa: save_results: save chiq in file output/chiq
+2026-12-30 08:04:27,602 INFO hwave.solver.rpa: save_results: save chi0q in file output/chi0q
+2026-12-30 08:04:27,602 INFO qlms: All procedures are finished.
 --------------------------------------------------------------------------------
 Statistics
   function                         :  total elapsed  : average elapsed : ncalls
 --------------------------------------------------------------------------------
-  hwave.solver.rpa.__init__        :      1.037 msec :      1.037 msec :      1
-  hwave.solver.rpa.read_init       :      0.001 msec :      0.001 msec :      1
-  hwave.solver.rpa._calc_epsilon_k :     22.587 msec :     22.587 msec :      1
-  hwave.solver.rpa._calc_green     :    130.035 msec :    130.035 msec :      1
-  hwave.solver.rpa._calc_chi0q     :   1886.201 msec :   1886.201 msec :      1
-  hwave.solver.rpa._solve_rpa      :   1003.617 msec :   1003.617 msec :      1
-  hwave.solver.rpa.solve           :   3042.926 msec :   3042.926 msec :      1
-  hwave.solver.rpa.save_results    :    567.897 msec :    567.897 msec :      1
+  hwave.solver.rpa.__init__        :      1.003 msec :      1.003 msec :      1
+  hwave.solver.rpa.read_init       :      0.053 msec :      0.053 msec :      1
+  hwave.solver.rpa._calc_epsilon_k :      0.042 msec :      0.042 msec :      1
+  hwave.solver.rpa._calc_green     :      7.761 msec :      7.761 msec :      1
+  hwave.solver.rpa._calc_chi0q     :     35.302 msec :     35.302 msec :      1
+  hwave.solver.rpa._solve_rpa      :    214.801 msec :    214.801 msec :      1
+  hwave.solver.rpa.solve           :    279.181 msec :    279.181 msec :      1
+  hwave.solver.rpa.save_results    :     18.844 msec :     18.844 msec :      1
 --------------------------------------------------------------------------------

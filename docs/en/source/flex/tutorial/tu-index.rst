@@ -347,12 +347,13 @@ two-dimensional square lattice at half filling (:math:`n = 1`).
 
 .. math::
 
-   H = -\sum_{\langle i,j \rangle, \sigma} t_{ij}\,
+   H = \sum_{i,j,\sigma} T_{ij}\,
        c^\dagger_{i\sigma} c_{j\sigma}
      + U \sum_i n_{i\uparrow} n_{i\downarrow}
 
-with nearest-neighbor hopping :math:`t = 1.0`,
-next-nearest-neighbor hopping :math:`t' = 0.5`,
+with the nearest-neighbor matrix element :math:`T_1 = 1.0`, the
+next-nearest-neighbor matrix element :math:`T_2 = 0.5` along one diagonal
+only (the displacements :math:`(1,1)` and :math:`(-1,-1)`),
 on-site Coulomb repulsion :math:`U = 4.0`,
 and temperature :math:`T = 0.5`.
 
@@ -399,8 +400,11 @@ A single orbital at the origin.
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-Nearest-neighbor (:math:`t = 1.0`) and next-nearest-neighbor
-(:math:`t' = 0.5`) hopping on the square lattice. FLEX applies the same
+Nearest-neighbor (:math:`T_1 = 1.0`) and next-nearest-neighbor
+(:math:`T_2 = 0.5`) matrix elements on the square lattice. The file holds
+the coefficients of :math:`c^\dagger_{i\sigma} c_{j\sigma}` themselves,
+without a minus sign, and lists the :math:`(1,1)` diagonal but not the
+:math:`(1,-1)` diagonal. FLEX applies the same
 checks to the Transfer and Extern files as RPA (non-finite coefficients are
 refused, and for Extern the orbital indices, the header and Hermiticity are
 checked); see :doc:`/rpa/filespecification/inputfiles/interaction`.
@@ -989,7 +993,10 @@ throughput matters.
 A complete input for a single-band square lattice with an on-site ``U`` and a
 nearest-neighbour ``V`` (the interaction files follow the Wannier90-style
 format of the :ref:`interaction input <Ch:Config_rpa>`; ``coulombinter.dat``
-lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``):
+lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``). With hopping entries
+``-1.0`` it converges, for example, at ``U`` = 2 and ``V`` = 0.25 (19
+iterations); a strong coupling such as ``U`` = 4, ``V`` = 1 stops with
+``BondConditioningError``, near the instability:
 
 .. code-block:: toml
 
@@ -1454,7 +1461,9 @@ physical orbital indices; see :ref:`Ch:Config_rpa`). A complete input for
 one physical orbital on a square lattice with an on-site ``U``, a
 nearest-neighbour ``V`` (``coulombinter.dat`` lists the four bonds
 ``(+-1, 0, 0)``, ``(0, +-1, 0)``) and, optionally, a Zeeman field from an
-Extern file:
+Extern file. With hopping entries ``-1.0`` it converges, for example, at
+``U`` = 2 and ``V`` = 0.25 (17 iterations without a field); ``U`` = 4, ``V``
+= 1 stops with ``BondConditioningError``:
 
 .. code-block:: toml
 
@@ -3331,8 +3340,9 @@ outputs as ``bond_residency``.
 A single-band example (both entries)
 """"""""""""""""""""""""""""""""""""""
 
-On-site :math:`U = 4t` and nearest-neighbour :math:`V = t` on a 32x32
-lattice, ``Nmat`` 1024, solving both pairing channels in-process:
+On-site :math:`U = 2t` and nearest-neighbour :math:`V = t/4` on a 32x32
+square lattice (hopping entries ``-1.0``, i.e. :math:`t = 1`), ``Nmat``
+1024, solving both pairing channels in-process:
 
 .. code-block:: toml
 
@@ -3417,7 +3427,16 @@ only the post-processing entry is wanted), then a second input through
 
    $ hwave_sc input_sc.toml
 
-Both give the leading eigenvalue and gap to round-off on the uniform grid.
+Both give the leading eigenvalue and gap to round-off on the uniform grid:
+0.3160 for the singlet (0.0542 for the triplet). The FLEX run converges in 19
+iterations; it takes a few minutes and about 6 GB on 4 CPU cores. At
+:math:`U = 4t`, :math:`V = t` the same input stops in the first iteration
+with ``BondConditioningError``, because the bare bubble is past the spin
+instability.
+
+On a system without ``/proc/meminfo`` (macOS), install ``psutil`` or set
+``[eliashberg] bond_memory_cap_gb``: without either, 8 GiB of available
+memory is assumed, and this example is refused before the first iteration.
 
 .. note::
 
@@ -3446,7 +3465,8 @@ in-process entry is shown because it never writes the uniform-grid archive.
      longitudinal_bond_pairing = "singlet"
    [eliashberg]
      matsubara_basis = "ir"
-     ir_fit_tol = 0.1
+     ir_keep_static_chi = true
+     ir_fit_tol = 0.2
      solver_mode = "eigenvalue"
      num_eigenvalues = 4
 
@@ -3455,7 +3475,10 @@ fitting the uniform-grid bond vertex onto the IR basis; real uniform-FFT
 archives with the constant retained (``ir_keep_static_chi = true``)
 typically give a 0.1-0.2 residual, so the tighter value above is a
 reasonable check on a well-resolved run and may need loosening on a
-coarser ``Nmat``.
+coarser ``Nmat``. Keep ``ir_keep_static_chi = true`` here: without it the
+constant part of the vertex counts as misfit, and the single-band example
+above is refused even with the default ``ir_fit_tol`` (residual 1.1 in the
+post-processing entry; 0.11 with the key).
 
 .. note::
 
@@ -3484,7 +3507,8 @@ basis, however, a nonzero instantaneous vertex makes the two differ by
 :math:`O(\beta / N_{\rm mat})`: the uniform grid truncates the Matsubara
 sum of the frequency-flat term at a finite ``Nmat``, while the IR
 representation evaluates it analytically. Measured on the single-band
-:math:`U=4`, :math:`V=1`, 4x4 fixture at :math:`T=0.5`:
+:math:`U=4`, :math:`V=1`, 4x4 fixture at :math:`T=0.5`, half filling, with
+``ir_keep_static_chi = true``:
 
 .. list-table::
    :header-rows: 1
@@ -3494,11 +3518,11 @@ representation evaluates it analytically. Measured on the single-band
      - singlet, uniform vs. IR
      - triplet, uniform vs. IR
    * - 64
-     - 5.7 %
-     - 3.0 %
+     - 2.6 %
+     - 3.1 %
    * - 128
-     - 1.7 %
-     - 0.9 %
+     - 0.3 %
+     - 0.1 %
 
 The two converge to the same continuum limit as ``Nmat`` grows; for
 production use, check this shift at your own model's ``Nmat`` before
@@ -3556,12 +3580,15 @@ inter-orbital Coulomb interaction and Hund's coupling:
        \varepsilon_{\alpha\beta}(\mathbf{k})\,
        c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
      + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-     + V \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-     - 2J \sum_{i,\alpha\neq\beta}
-       \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
+     + V \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+     - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
 
 with :math:`U = 4.0`, :math:`V = 1.0`, :math:`J = 0.5`,
 and temperature :math:`T = 1.0`.
+
+The :math:`V` term is ``CoulombInter`` and the :math:`J` term is ``Hund``. This sample
+has no ``Exchange`` file, so the spin-flip part of the Hund's coupling is
+not included.
 
 Prepare input files
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3625,11 +3652,11 @@ Run the calculation
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 3.587e-01
+      convergence: |dSigma|/|Sigma| = 2.996e-01
     ...
     FLEX iteration 59/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 8.870e-07
+      convergence: |dSigma|/|Sigma| = 8.345e-07
     FLEX converged after 59 iterations
 
 (This is a particle-hole symmetric half-filled model, so :math:`\mu = 0`.)
@@ -4383,13 +4410,23 @@ The interactions follow the Kanamori parameterization:
 .. math::
 
    H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-   + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-   - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
-   + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
-     c_{i\beta\downarrow} c_{i\beta\uparrow}
+   + U' \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+   - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
+   - J \sum_{i,\alpha<\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)
 
-with :math:`U = 1.5`, :math:`J = J' = 0.25`, :math:`U' = U - 2J = 1.0`,
+with :math:`U = 1.5`, :math:`J = 0.25`, :math:`U' = U - 2J = 1.0`,
 at temperature :math:`T = 0.1` and half filling (:math:`n = 2`).
+The terms are, in this order, ``CoulombIntra``, ``CoulombInter``, ``Hund``
+and ``Exchange``; each pair of orbitals is counted once, although the files
+list both :math:`(\alpha, \beta)` and :math:`(\beta, \alpha)`
+(see :doc:`/rpa/filespecification/inputfiles/interaction`). The last three
+terms together equal
+:math:`(U' - J/2) \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta} - 2J \sum_{i,\alpha<\beta} \mathbf{S}_{i\alpha}
+\cdot \mathbf{S}_{i\beta}`. The pair hopping
+:math:`J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}` of the full
+Kanamori interaction is **not** part of this sample; to include it, add a
+``PairHop`` file.
 
 The Fermi surface consists of hole pockets at :math:`\Gamma` and
 electron pockets at :math:`M = (\pi, 0)` / :math:`(0, \pi)`.
@@ -4445,12 +4482,12 @@ Run the calculation
     FLEX._find_mu_dressed: mu = 1.562757
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
-    FLEX._find_mu_dressed: mu = 1.551623
-      convergence: |dSigma|/|Sigma| = 7.139e-01
+    FLEX._find_mu_dressed: mu = 1.553287
+      convergence: |dSigma|/|Sigma| = 7.989e-01
     ...
     FLEX iteration 62/200
-    FLEX._find_mu_dressed: mu = 1.512917
-      convergence: |dSigma|/|Sigma| = 8.716e-07
+    FLEX._find_mu_dressed: mu = 1.519494
+      convergence: |dSigma|/|Sigma| = 9.156e-07
     FLEX converged after 62 iterations
 
 

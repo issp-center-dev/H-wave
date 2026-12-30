@@ -631,7 +631,7 @@ Basic usage
 
      .. code-block:: bash
 
-        $ python3 path_to_H-wave/qlms.py input.toml
+        $ python3 path_to_H-wave/src/qlms.py input.toml
 
      When the calculation is completed, the results will be written in the output directory.
      See File format sections for the details of the output files.

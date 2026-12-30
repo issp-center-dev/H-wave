@@ -579,27 +579,31 @@ The output log shows the iteration progress:
 .. code-block:: text
 
     hwave_sc: === Self-consistent iteration ===
-    hwave_sc: Iteration    0: eigenvalue = 0.925449, diff = 3.540384e-01
-    hwave_sc: Iteration    1: eigenvalue = 0.818387, diff = 7.885727e-02
     ...
-    hwave_sc: Iteration  192: eigenvalue = 0.961078, diff = 9.752299e-06
-    hwave_sc: Converged at iteration 193
-    hwave_sc: Iteration result: eigenvalue = 0.961078, converged = True, n_iter = 193
+    hwave_sc: Iteration    0: iterate norm = 0.889973, diff = 1.393550e-01
+    hwave_sc: Iteration    1: iterate norm = 0.848402, diff = 4.511370e-02
+    ...
+    hwave_sc: Iteration  284: iterate norm = 0.961079, diff = 4.920622e-07
+    hwave_sc: Converged at iteration 285 (contraction rate 0.9485, estimated remaining distance 9.55e-06)
+    ...
+    hwave_sc: Iteration result: eigenvalue = 0.961079, converged = True, n_iter = 285
 
 followed by the eigenvalue analysis:
 
 .. code-block:: text
 
     hwave_sc: === Eigenvalue analysis ===
+    ...
     hwave_sc: Leading eigenvalues:
     hwave_sc:     0: 0.961079 (|ev| = 0.961079)
-    hwave_sc:     1: 0.837896 (|ev| = 0.837896)
-    hwave_sc:     2: 0.812195 (|ev| = 0.812195)
-    hwave_sc:     3: -0.889340 (|ev| = 0.889340)
-    hwave_sc:     4: -1.072771 (|ev| = 1.072771)
-    hwave_sc:     5: -1.351573 (|ev| = 1.351573)
-    hwave_sc:     6: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
-    hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
+    hwave_sc:     1: 0.961079 (|ev| = 0.961079)
+    hwave_sc:     2: 0.837896 (|ev| = 0.837896)
+    hwave_sc:     3: 0.812195 (|ev| = 0.812195)
+    hwave_sc:     4: -0.889340 (|ev| = 0.889340)
+    hwave_sc:     5: -1.072771 (|ev| = 1.072771)
+    hwave_sc:     6: -1.351573 (|ev| = 1.351573)
+    hwave_sc:     7: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
+    hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
     ...
 
 An eigenvalue :math:`\lambda > 1` (positive) indicates a superconducting instability
@@ -621,6 +625,14 @@ spin channel they are forbidden by the Pauli principle and do **not** represent
 a physical instability (see the note on parity below). The last column of
 ``eigenvalue.dat`` records this as ``match`` (``1`` = channel parity, ``0`` =
 spurious).
+
+The triplet channel is computed in the same way with ``input_triplet.toml``,
+which uses the same susceptibility and writes ``gap_triplet.dat`` and
+``eigenvalue_triplet.dat``:
+
+.. code-block:: bash
+
+    $ hwave_sc input_triplet.toml
 
 
 Results
@@ -694,7 +706,9 @@ Plotting script
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The above figures can be reproduced using the plotting script included
-in the sample directory:
+in the sample directory, after both the singlet and the triplet calculations.
+The global phase of the gap function is arbitrary; the script chooses it so that
+:math:`\Sigma_{00}(\mathbf{k})` is real:
 
 .. code-block:: bash
 
@@ -730,14 +744,15 @@ The eigenvalues of the linearized Eliashberg equation:
     # Iteration eigenvalue
     # iteration_converged = true
     # solver_mode='both' with spectral_shift='auto': ... (abridged)
-    9.61078331e-01
+    9.61078565e-01
     # eigen_converged = true
     # leading value: the largest real part of the 'singlet' parity sector, ...
-    # leading_eigenvalue = 9.61078596e-01 -3.64174908e-12
+    # leading_eigenvalue = 9.61078596e-01 -3.64203336e-12
     # Eigenvalue analysis
     # index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=channel-parity)
-       0  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
-       1  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
+       0  9.61078596e-01 -3.64203336e-12  9.61078596e-01 1
+       1  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
+       2  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
        ...
 
 (``solver_mode = "both"``: the scalar under ``# Iteration eigenvalue`` is the
@@ -2209,10 +2224,9 @@ Example
    ``general`` FLEX path accepts the off-site ``CoulombInter`` this
    workflow uses (as its Hartree vertex only, with a warning; it is
    spin-free only), so under the default the sweep would run on the
-   ``general`` path and produce different susceptibilities from the ones
-   this tutorial's reference results were made with. Requesting
-   ``reduced`` explicitly reproduces those results, and is what H-wave
-   1.0.x did for this input:
+   ``general`` path and produce different susceptibilities. Requesting
+   ``reduced`` explicitly keeps the scheme that H-wave 1.0.x used for this
+   input:
 
    .. code-block:: toml
 

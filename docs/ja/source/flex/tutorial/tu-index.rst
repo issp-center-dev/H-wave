@@ -326,12 +326,13 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. math::
 
-   H = -\sum_{\langle i,j \rangle, \sigma} t_{ij}\,
+   H = \sum_{i,j,\sigma} T_{ij}\,
        c^\dagger_{i\sigma} c_{j\sigma}
      + U \sum_i n_{i\uparrow} n_{i\downarrow}
 
-最近接ホッピング\ :math:`t = 1.0`\ 、
-次近接ホッピング\ :math:`t' = 0.5`\ 、
+最近接の行列要素\ :math:`T_1 = 1.0`\ 、
+一方の対角方向のみ（変位\ :math:`(1,1)`\ と\ :math:`(-1,-1)`\ ）の
+次近接の行列要素\ :math:`T_2 = 0.5`\ 、
 オンサイトクーロン斥力\ :math:`U = 4.0`\ 、
 温度\ :math:`T = 0.5`\ を使用します。
 
@@ -376,7 +377,10 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
+正方格子上の最近接 (:math:`T_1 = 1.0`) および次近接 (:math:`T_2 = 0.5`) の行列要素。
+このファイルには\ :math:`c^\dagger_{i\sigma} c_{j\sigma}`\ の係数を、
+負号を付けずにそのまま書きます。対角方向は\ :math:`(1,1)`\ のみで、
+:math:`(1,-1)`\ 方向は含まれません。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
 
 **オンサイト相互作用** (``coulombintra.dat``):
 
@@ -884,7 +888,10 @@ GPU（``gpu = true``\ 、CuPy 経由）でも実行できます。\ ``flex_hartr
 オンサイト\ ``U``\ と最近接\ ``V``\ を
 持つ単一バンド正方格子の完全な入力例を示します（相互作用ファイルは
 :ref:`相互作用入力 <Ch:Config_rpa>`\ の Wannier90 形式で、\ ``coulombinter.dat``\ には
-4本のボンド\ ``(+-1, 0, 0)``\ ・\ ``(0, +-1, 0)``\ を列挙します）:
+4本のボンド\ ``(+-1, 0, 0)``\ ・\ ``(0, +-1, 0)``\ を列挙します）。ホッピングの値を
+``-1.0``\ とすると、例えば\ ``U`` = 2、\ ``V`` = 0.25 で収束します（19 反復）。
+``U`` = 4、\ ``V`` = 1 のような強い相互作用では、不安定性の近くで
+``BondConditioningError``\ により停止します:
 
 .. code-block:: toml
 
@@ -1298,7 +1305,9 @@ Hartree-Fock の部分であり、最後のグリーン関数から求めたも�
 インデックス、相互作用ファイルと Extern は物理軌道インデックス。\ :ref:`Ch:Config_rpa`\ を
 参照）。正方格子上の物理軌道1つ、オンサイトの\ ``U``\ 、最近接の\ ``V``
 （\ ``coulombinter.dat``\ に4本のボンド\ ``(+-1, 0, 0)``\ 、\ ``(0, +-1, 0)``\ を記載）、
-必要なら Extern ファイルによる Zeeman 場をもつ完全な入力例です。
+必要なら Extern ファイルによる Zeeman 場をもつ完全な入力例です。ホッピングの値を
+``-1.0``\ とすると、例えば\ ``U`` = 2、\ ``V`` = 0.25 で収束します（磁場なしで 17 反復）。
+``U`` = 4、\ ``V`` = 1 では\ ``BondConditioningError``\ により停止します。
 
 .. code-block:: toml
 
@@ -3067,9 +3076,9 @@ bond 分解頂点によるペアリング固有値
 単一バンドの例（両方の経路）
 """"""""""""""""""""""""""""""""""""""
 
-オンサイト\ :math:`U = 4t`\ と最近接\ :math:`V = t`\ を持つ
-32x32格子、``Nmat`` 1024 で、両方のペアリングチャネルをインプロセスで
-解く例です:
+オンサイト\ :math:`U = 2t`\ と最近接\ :math:`V = t/4`\ を持つ
+32x32正方格子（ホッピングの値は\ ``-1.0``\ 、すなわち\ :math:`t = 1`\ ）、
+``Nmat`` 1024 で、両方のペアリングチャネルをインプロセスで解く例です:
 
 .. code-block:: toml
 
@@ -3155,7 +3164,14 @@ bond 分解頂点によるペアリング固有値
    $ hwave_sc input_sc.toml
 
 どちらも一様格子上では、先頭固有値とギャップが丸め誤差の範囲で
-一致します。
+一致します。先頭固有値は singlet が 0.3160、triplet が 0.0542 です。FLEX は 19 反復で
+収束し、CPU 4 コアで数分、メモリは約 6 GB を要します。\ :math:`U = 4t`\ 、\
+:math:`V = t`\ では、裸のバブルがスピン不安定性を越えているため、同じ入力は最初の反復で
+``BondConditioningError``\ により停止します。
+
+``/proc/meminfo``\ のないシステム（macOS）では、\ ``psutil``\ をインストールするか、
+``[eliashberg] bond_memory_cap_gb``\ を指定してください。どちらもない場合は利用可能な
+メモリが 8 GiB と仮定され、この例は最初の反復の前に拒否されます。
 
 .. note::
 
@@ -3187,7 +3203,8 @@ IR 基底での3軌道の例
      longitudinal_bond_pairing = "singlet"
    [eliashberg]
      matsubara_basis = "ir"
-     ir_fit_tol = 0.1
+     ir_keep_static_chi = true
+     ir_fit_tol = 0.2
      solver_mode = "eigenvalue"
      num_eigenvalues = 4
 
@@ -3196,7 +3213,10 @@ IR 基底にフィットさせた際の成分ごとの相対残差です。定�
 （``ir_keep_static_chi = true``\ ）実際の一様 FFT アーカイブでは、
 通常 0.1〜0.2 程度の残差になるため、上記のようなより厳しい値は
 十分に解像された計算での妥当な検査であり、``Nmat``\ が粗い計算では
-緩める必要があるかもしれません。
+緩める必要があるかもしれません。ここでは\ ``ir_keep_static_chi = true``\ を
+外さないでください。外すとバーテックスの定数部分がフィットの残差に数えられ、
+上の単一バンドの例はデフォルトの\ ``ir_fit_tol``\ でも拒否されます（後処理の経路での
+残差は 1.1、このキーを指定すると 0.11）。
 
 .. note::
 
@@ -3226,7 +3246,8 @@ IR 結果の Nmat 依存性
 N_{\rm mat})`\ だけ異なります。一様格子は有限の\ ``Nmat``\ で
 振動数に依存しない項の松原和を打ち切るのに対し、IR 表現はそれを
 解析的に評価するためです。単一バンド\ :math:`U=4`\ 、\ :math:`V=1`\ 、
-4x4のフィクスチャで\ :math:`T=0.5`\ における実測値:
+4x4のフィクスチャで\ :math:`T=0.5`\ 、ハーフフィリング、
+``ir_keep_static_chi = true``\ における実測値:
 
 .. list-table::
    :header-rows: 1
@@ -3236,11 +3257,11 @@ N_{\rm mat})`\ だけ異なります。一様格子は有限の\ ``Nmat``\ で
      - singlet, 一様 vs. IR
      - triplet, 一様 vs. IR
    * - 64
-     - 5.7 %
-     - 3.0 %
+     - 2.6 %
+     - 3.1 %
    * - 128
-     - 1.7 %
-     - 0.9 %
+     - 0.3 %
+     - 0.1 %
 
 ``Nmat``\ を大きくすると2つは同じ連続極限に収束します。実運用では、
 IR の結果をそのまま信頼する前に、自分のモデルの\ ``Nmat``\ における
@@ -3297,12 +3318,14 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
        \varepsilon_{\alpha\beta}(\mathbf{k})\,
        c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
      + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-     + V \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-     - 2J \sum_{i,\alpha\neq\beta}
-       \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
+     + V \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+     - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
 
 :math:`U = 4.0`, :math:`V = 1.0`, :math:`J = 0.5`,
 温度\ :math:`T = 1.0`\ を使用します。
+
+:math:`V`\ の項が\ ``CoulombInter``\ 、\ :math:`J`\ の項が\ ``Hund``\ です。このサンプルには
+``Exchange``\ ファイルがないため、フント結合のスピンフリップ部分は含まれません。
 
 入力ファイルの準備
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3365,11 +3388,11 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 3.587e-01
+      convergence: |dSigma|/|Sigma| = 2.996e-01
     ...
     FLEX iteration 59/200
     FLEX._find_mu_dressed: mu = 0.000000
-      convergence: |dSigma|/|Sigma| = 8.870e-07
+      convergence: |dSigma|/|Sigma| = 8.345e-07
     FLEX converged after 59 iterations
 
 （粒子ホール対称なハーフフィリング模型のため\ :math:`\mu = 0`\ となります。）
@@ -4072,13 +4095,22 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
 .. math::
 
    H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-   + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-   - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
-   + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
-     c_{i\beta\downarrow} c_{i\beta\uparrow}
+   + U' \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta}
+   - J \sum_{i,\alpha<\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
+   - J \sum_{i,\alpha<\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)
 
-:math:`U = 1.5`, :math:`J = J' = 0.25`, :math:`U' = U - 2J = 1.0`,
+:math:`U = 1.5`, :math:`J = 0.25`, :math:`U' = U - 2J = 1.0`,
 温度\ :math:`T = 0.1`\ 、ハーフフィリング (:math:`n = 2`)。
+各項は順に\ ``CoulombIntra``\ 、\ ``CoulombInter``\ 、\ ``Hund``\ 、\ ``Exchange``
+に対応します。ファイルには\ :math:`(\alpha, \beta)`\ と\ :math:`(\beta, \alpha)`
+の両方の行を書きますが、軌道の組は1回だけ数えます
+（\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください）。
+後ろの3項の和は
+:math:`(U' - J/2) \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta} - 2J \sum_{i,\alpha<\beta} \mathbf{S}_{i\alpha}
+\cdot \mathbf{S}_{i\beta}`\ に等しくなります。完全なKanamori相互作用に現れる
+ペアホッピング\ :math:`J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}`\ は、
+このサンプルには\ **含まれません**\ 。含める場合は\ ``PairHop``\ ファイルを追加してください。
 
 フェルミ面は\ :math:`\Gamma`\ 点のホールポケットと
 :math:`M = (\pi, 0)` / :math:`(0, \pi)`\ の電子ポケットから成ります。
@@ -4135,12 +4167,12 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
     FLEX._find_mu_dressed: mu = 1.562757
       convergence: |dSigma|/|Sigma| = 1.000e+00
     FLEX iteration 2/200
-    FLEX._find_mu_dressed: mu = 1.551623
-      convergence: |dSigma|/|Sigma| = 7.139e-01
+    FLEX._find_mu_dressed: mu = 1.553287
+      convergence: |dSigma|/|Sigma| = 7.989e-01
     ...
     FLEX iteration 62/200
-    FLEX._find_mu_dressed: mu = 1.512917
-      convergence: |dSigma|/|Sigma| = 8.716e-07
+    FLEX._find_mu_dressed: mu = 1.519494
+      convergence: |dSigma|/|Sigma| = 9.156e-07
     FLEX converged after 62 iterations
 
 

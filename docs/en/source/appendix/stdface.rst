@@ -38,7 +38,10 @@ which reads:
   In this example, the square lattice ``square`` is chosen.
   ``W`` and ``L`` denote the size of the lattice.
 
-- ``t`` and ``V`` denote parameters of the hopping and the neighbor-site Coulomb interaction, respectively.
+- ``t`` denotes the hopping parameter between the nearest-neighbor sites, and ``t0'`` the one between the next-nearest-neighbor sites along the diagonal (1,1).
+  ``t1'`` is the one along the other diagonal (1,-1), and ``t'`` sets both.
+  The coefficients written to ``transfer.dat`` are these parameters with a minus sign.
+  ``U`` and ``V`` denote the on-site and the nearest-neighbor Coulomb interactions, respectively.
 
 - ``calcmode = "uhfk"`` and ``calcmode = "rpa"`` specify the output to be in the Wannier90(-like) format.
   ``calcmode = "uhfr"`` specifies the output for input files of UHFr. The default is ``calcmode = "uhfk"``.
@@ -50,15 +53,19 @@ See Section :ref:`Ch:HowToExpert` , :ref:`Ch:HowToWannier90` , :ref:`Ch:HowToWan
 Run StdFace library
 ----------------------------------------------------------------
 
-Then, run ``hwave_dry.out`` with the file above as an input:
+Then, run ``hwave_dry.out`` with the file above as an input.
+Files of the same names in the current directory are overwritten, so we work in a new directory:
 
 .. code-block:: bash
 
-    $ cd path_to_Hwave/docs/tutorial/Hubbard/RPA
-    $ ln -s path_to_Stdface/build/src/hwave_dry.out .
-    $ ./uhf_dry.out stan.in
+    $ mkdir stdface_work && cd stdface_work
+    $ cp path_to_Hwave/docs/tutorial/Hubbard/RPA/stan.in .
+    $ path_to_StdFace/build/src/hwave_dry.out stan.in
 
 When the program finishes, a geometry information file ``geom.dat``
-and interaction definition files ``transfer.dat`` and ``coulombinter.dat``,
+and interaction definition files ``transfer.dat``, ``coulombintra.dat``, and ``coulombinter.dat``
 are generated in the current directory.
+They have the same contents as the files used in the RPA tutorial.
+For the lattices and the interactions that can be specified in StdFace library, see the
+sections of the input file format of the Standard mode in the manuals of HΦ or mVMC.
 
