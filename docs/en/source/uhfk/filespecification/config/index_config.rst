@@ -540,10 +540,10 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   ``zvo_Geometry.dat``, ``zvo_Transfer.dat`` and ``zvo_CoulombIntra.dat``.
   When ``SubShape`` is larger than ``[1, 1, 1]``, the files describe the enlarged unit cell (the sublattice):
   the orbitals are those of all its sites, and the translation vectors count the enlarged cells.
-  In this case the translation vectors are folded into :math:`0, \ldots, n_i-1` (:math:`n_i` is the number of enlarged cells),
-  and the files of interactions between different cells are refused as input, because the entries of the opposite direction are missing.
+  The one-body terms then have translation vectors in :math:`0, \ldots, n_i-1` (:math:`n_i` is the number of enlarged cells),
+  the two-body terms the ones nearest zero. An interaction at the distance of exactly :math:`n_i/2` cells is written
+  half at :math:`+n_i/2` and half at :math:`-n_i/2`. A file with such an entry needs ``trustme_interaction_range = true``
+  in ``[mode.param]`` when it is used as input; the program shows a warning when it writes the file.
   Elements with an absolute value of :math:`10^{-12}` or less are not written.
-  The spin dependence of a ``Transfer`` file in the 9-column format is not kept in a form that UHFk can read:
-  the file is written in the 7-column format with the spin folded into the orbital index, and must not be used
-  as input. Use the original ``Transfer`` file instead.
+  A ``Transfer`` file in the 9-column format is written in the same format.
   If it is not set, no output will be generated.
