@@ -101,19 +101,13 @@ Transferに指定するファイルは、電子系のTransferに相当するHami
 
 .. literalinclude:: ../sample/coulombinter.dat
 
-この2つのファイルと\ ``geom.dat``\ は、同じディレクトリにある\ ``stan.in``\ から StdFace で生成されるものと同じ内容です。
+これらのファイルと\ ``geom.dat``\ 、\ ``transfer.dat``\ は、同じディレクトリにある\ ``stan.in``\ から StdFace で生成されるものと同じ内容です(\ :ref:`Ch:StdFace`\ を参照)。
 ``U = 4.0``\ が\ ``coulombintra.dat``\ の原点の要素に、
 ``V = 1.0``\ が\ ``coulombinter.dat``\ の\ :math:`(\pm1,0,0)`\ と\ :math:`(0,\pm1,0)`\ の4つの要素に対応します。
+StdFace はホッピングのパラメータに負号を付けて出力します。
+``t = -1.0``\ が最近接サイト間の係数\ :math:`+1`\ に、
+``t0' = -0.5``\ が\ :math:`\pm(1,1,0)`\ (2つの対角方向のうちの片方)の係数\ :math:`+0.5`\ に対応します。
 
-.. note::
-
-   このチュートリアルの\ ``transfer.dat``\ は、\ ``stan.in``\ から生成されるファイルとは\ **異なります**\ 。
-   係数は、最近接サイト間が\ :math:`+1`\ 、\ :math:`\pm(1,1,0)`\ のみ(2つの対角方向のうちの片方のみ)が\ :math:`+0.5`\ です。
-   一方、StdFace の出力では、最近接サイト間が\ :math:`-t=-1`\ 、2つの対角方向の両方が\ :math:`-t'=-0.5`\ になります。
-   以下に示す結果は、このディレクトリにあるファイルを用いて得られたものです。
-   StdFace を実行すると\ ``transfer.dat``\ が上書きされますので、別のディレクトリで実行してください。
-
-   
 計算の実行
 ----------------------------------------
 
@@ -124,7 +118,7 @@ Transferに指定するファイルは、電子系のTransferに相当するHami
 
     $ hwave input.toml
 
-計算が開始されると以下のようなログが出力されます(\ ``mu = 0.0``\ の場合)。
+計算が開始されると以下のようなログが出力されます。
 
 .. literalinclude:: ../sample/runlog.dat
 
@@ -142,7 +136,7 @@ Transferに指定するファイルは、電子系のTransferに相当するHami
 
     $ python3 view.py
 
-``output/chi0q.npz``\ と\ ``output/chiq.npz``\ を読み込み、松原振動数\ :math:`{\rm i}\omega_m=0`\ での電荷感受率\ :math:`\chi_c(\vec{q})`\ およびスピン感受率\ :math:`\chi_s(\vec{q})`\ の値を各\ :math:`\vec{q}`\ ごとに標準出力に書き出します。あわせて、これらの値を3Dプロットした以下の図(\ ``mu = 0.0``\ の場合)を PNG 形式で出力します。
+``output/chi0q.npz``\ と\ ``output/chiq.npz``\ を読み込み、松原振動数\ :math:`{\rm i}\omega_m=0`\ での電荷感受率\ :math:`\chi_c(\vec{q})`\ およびスピン感受率\ :math:`\chi_s(\vec{q})`\ の値を各\ :math:`\vec{q}`\ ごとに標準出力に書き出します。あわせて、これらの値を3Dプロットした以下の図を PNG 形式で出力します。
 
 .. tabularcolumns:: CC
 

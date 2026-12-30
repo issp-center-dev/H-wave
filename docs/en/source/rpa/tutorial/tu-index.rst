@@ -133,19 +133,14 @@ The interactions of this tutorial are the on-site repulsion :math:`U=4`
 
 .. literalinclude:: ../sample/coulombinter.dat
 
-These two files and ``geom.dat`` are the ones StdFace generates from ``stan.in`` in the same
-directory: ``U = 4.0`` gives the element at the origin of ``coulombintra.dat``,
+These files, ``geom.dat`` and ``transfer.dat`` are the ones StdFace generates from ``stan.in``
+in the same directory (see :ref:`Ch:StdFace`).
+``U = 4.0`` gives the element at the origin of ``coulombintra.dat``,
 and ``V = 1.0`` gives the four elements at :math:`(\pm1,0,0)` and :math:`(0,\pm1,0)`
 of ``coulombinter.dat``.
-
-.. note::
-
-   ``transfer.dat`` of this tutorial is **not** the file generated from ``stan.in``.
-   It has the coefficient :math:`+1` for the nearest neighbors, and :math:`+0.5` for
-   :math:`\pm(1,1,0)` only, i.e. along one of the two diagonals.
-   StdFace gives :math:`-t=-1` for the nearest neighbors, and :math:`-t'=-0.5` along both diagonals.
-   The results shown below are obtained with the file in the directory.
-   Run StdFace in another directory, because it overwrites ``transfer.dat``.
+StdFace writes the hopping parameters with a minus sign:
+``t = -1.0`` gives the coefficient :math:`+1` for the nearest neighbors, and
+``t0' = -0.5`` gives :math:`+0.5` for :math:`\pm(1,1,0)`, i.e. along one of the two diagonals.
 
 Run
 ----------------------------------------
@@ -158,7 +153,7 @@ as an argument.
 
     $ hwave input.toml
 
-The calculation starts with the logs as shown below (with ``mu = 0.0``):
+The calculation starts with the logs as shown below:
 
 .. literalinclude:: ../sample/runlog.dat
 
@@ -183,7 +178,7 @@ and the spin susceptibility :math:`\chi_s(\vec{q})`
 at Matsubara frequency :math:`{\rm i}\omega_m=0`
 for each :math:`\vec{q}`
 to the standard output.
-It also produces the figures of these quantities in PNG format shown as below (with ``mu = 0.0``):
+It also produces the figures of these quantities in PNG format shown as below:
 
 .. tabularcolumns:: CC
 

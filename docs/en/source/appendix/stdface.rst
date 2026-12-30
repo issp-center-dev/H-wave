@@ -38,7 +38,9 @@ which reads:
   In this example, the square lattice ``square`` is chosen.
   ``W`` and ``L`` denote the size of the lattice.
 
-- ``t`` and ``t'`` denote the hopping parameters between the nearest-neighbor sites and between the next-nearest-neighbor sites, respectively.
+- ``t`` denotes the hopping parameter between the nearest-neighbor sites, and ``t0'`` the one between the next-nearest-neighbor sites along the diagonal (1,1).
+  ``t1'`` is the one along the other diagonal (1,-1), and ``t'`` sets both.
+  The coefficients written to ``transfer.dat`` are these parameters with a minus sign.
   ``U`` and ``V`` denote the on-site and the nearest-neighbor Coulomb interactions, respectively.
 
 - ``calcmode = "uhfk"`` and ``calcmode = "rpa"`` specify the output to be in the Wannier90(-like) format.
@@ -63,8 +65,7 @@ Files of the same names in the current directory are overwritten, so we work in 
 When the program finishes, a geometry information file ``geom.dat``
 and interaction definition files ``transfer.dat``, ``coulombintra.dat``, and ``coulombinter.dat``
 are generated in the current directory.
-Note that this ``transfer.dat`` differs from the one used in the RPA tutorial
-(see the tutorial of RPA).
+They have the same contents as the files used in the RPA tutorial.
 For the lattices and the interactions that can be specified in StdFace library, see the
 sections of the input file format of the Standard mode in the manuals of HΦ or mVMC.
 

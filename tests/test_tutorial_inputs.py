@@ -154,9 +154,10 @@ class TestRPATutorial(unittest.TestCase):
         self.assertEqual(_rows(RPA / files["CoulombIntra"]),
                          {(0, 0, 0, 1, 1): float(stan["U"])})
         neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-        # not the StdFace output for the same stan.in, as the page explains
-        hopping = {(x, y, 0, 1, 1): float(stan["t"]) for x, y in neighbours}
-        hopping.update({(s, s, 0, 1, 1): float(stan["t'"]) for s in (1, -1)})
+        # StdFace writes -t, and -t0' along the diagonal (1, 1) only
+        self.assertFalse({"t'", "t1'"} & set(stan))
+        hopping = {(x, y, 0, 1, 1): -float(stan["t"]) for x, y in neighbours}
+        hopping.update({(s, s, 0, 1, 1): -float(stan["t0'"]) for s in (1, -1)})
         self.assertEqual(_rows(RPA / files["Transfer"]), hopping)
         self.assertEqual(_rows(RPA / files["CoulombInter"]),
                          {(x, y, 0, 1, 1): float(stan["V"]) for x, y in neighbours})
@@ -193,6 +194,8 @@ class TestRPATutorial(unittest.TestCase):
         chi0 = chi0q[:, :, 0, 0]
         spin = chiq[:, :, 0, 0] - chiq[:, :, 0, 1]
         charge = chiq[:, :, 0, 0] + chiq[:, :, 0, 1]
+        # the published condition is on the normal side of the RPA instability
+        self.assertLess(U * chi0.real.max(), 1)
         np.testing.assert_allclose(spin, chi0 / (1 - U * chi0), rtol=1e-10, atol=1e-12)
         np.testing.assert_allclose(charge, chi0 / (1 + (U + 2 * Vq) * chi0),
                                    rtol=1e-10, atol=1e-12)
