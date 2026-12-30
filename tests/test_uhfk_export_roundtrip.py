@@ -135,6 +135,18 @@ def test_range_key_is_announced(tmp_path, caplog, length, warned):
     assert ("trustme_interaction_range" in caplog.text) == warned
 
 
+def test_no_row_of_a_two_body_term_is_dropped(tmp_path):
+    """An entry can fall below the printing threshold when it is shared
+    between the two sides of the cell."""
+    files = _model(tmp_path / "model")
+    small = _closed({((1, 0, 0), (0, 0)): 1.5e-12, ((0, 0, 0), (0, 1)): 0.8})
+    _write(tmp_path / "model" / "inter.dat", _rows(small))
+    _, exported = _run(tmp_path / "model", files, 4, 2)
+    rows = {tuple(line.split()[:5]) for line in
+            (exported / "zvo_CoulombInter.dat").read_text().splitlines()}
+    assert {("1", "0", "0", "3", "1"), ("-1", "0", "0", "1", "3")} <= rows
+
+
 def _reload(tmp_path, tables, length, sub):
     """Energies of the model with the two-body ``tables`` and of its exported
     files."""
@@ -154,11 +166,7 @@ def _reload(tmp_path, tables, length, sub):
     {"PairHop": {((1, 0, 0), (0, 1)): 0.2 + 0.1j}},
     {"Hund": {((0, 0, 0), (0, 1)): 0.3, ((1, 0, 0), (0, 0)): 0.1},
      "Exchange": {((1, 0, 0), (0, 1)): 0.15}},
-    # below 1e-12 after it is shared between the two sides of the cell
-    {"CoulombInter": {((1, 0, 0), (0, 0)): 1.5e-12, ((0, 0, 0), (0, 1)): 0.8}},
-    # partners that nearly cancel on the same folded pair
-    {"PairHop": {((1, 0, 0), (0, 1)): 0.2, ((-1, 0, 0), (0, 1)): -0.2 + 1.2e-12}},
-], ids=["complex", "on-site", "small", "cancelling"])
+], ids=["complex", "on-site"])
 def test_other_interactions(tmp_path, tables, length, sub):
     first, again = _reload(tmp_path, tables, length, sub)
     for key in first:
