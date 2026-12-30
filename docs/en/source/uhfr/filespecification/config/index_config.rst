@@ -196,7 +196,7 @@ that has no effect under the current settings.
   the norm of the difference between the previous and new Green's function falls
   below :math:`10^{\rm -EPS}`.
   The residue is defined by
-  :math:`R = \sqrt{\sum_{i,j} \left| G_{ij}^{\rm new} - G_{ij}^{\rm old} \right|^2} \,/\, 2N^2`,
+  :math:`R = \sqrt{\sum_{i,j} \left| G_{ij}^{\rm new} - G_{ij}^{\rm old} \right|^2} \,/\, (2N^2)`,
   where :math:`N` is the number of sites and :math:`i`, :math:`j` run over the :math:`2N` pairs of site and spin
   (see :ref:`subsec:scf_status.dat`).
   It must be greater than or equal to zero.
@@ -455,8 +455,8 @@ The keys of this section are case-insensitive (``trans`` is treated as ``Trans``
 
   **Description :**
   This parameter specifies the output file for pair-orbital factor :math:`f_{ij}`.
-  It is available for ``2Sz = 0`` (the file name is prefixed with ``Sz0_``) and, for an even number of electrons, without a fixed ``2Sz`` (prefixed with ``sz-free_``).
-  In the other cases a warning is shown and the file is not written.
+  It is available for ``2Sz = 0`` (the file name is prefixed with ``Sz0_``) and, for an even integer number of electrons, without a fixed ``2Sz`` (prefixed with ``sz-free_``).
+  In the other cases a warning is shown and the file is not written, except for a non-integer number of electrons, for which the program stops with an error after the other files are written.
   If it is not given, the output is not exported.
 
 - ``scf_status``
