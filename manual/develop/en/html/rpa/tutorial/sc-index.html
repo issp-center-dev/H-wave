@@ -220,7 +220,8 @@ parameters:</p>
 default – of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> since this version, and of the in-process FLEX
 bond pairing step, <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>),
 <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> (self-consistent power iteration; opt-in, to follow one
-symmetry sector deliberately), or <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>. The power iteration runs
+symmetry sector deliberately), or <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>. Any other value is refused
+before the calculation starts (it used to end without a result). The power iteration runs
 with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> unless told otherwise, and reports an
 eigenvalue only when it converged; see <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> reads <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> from the RPA output

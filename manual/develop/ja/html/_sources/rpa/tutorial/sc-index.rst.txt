@@ -163,7 +163,8 @@ once with different spellings``\ というエラーで拒否します（スピ�
   ``hwave_sc``\ の既定であり、FLEX 実行内のボンドペアリング
   （\ ``[mode.param] longitudinal_bond_pairing``\ ）の既定)、``"iteration"``
   (自己無撞着べき乗法。ある対称性セクターを意図的に追うためのオプトイン)、
-  または\ ``"both"``\ 。
+  または\ ``"both"``\ 。これ以外の値は計算を始める前にエラーになります
+  （以前は結果を出さずに終了していました）。
   べき乗反復は、指定がなければ\ ``spectral_shift = "auto"``\ で実行され、収束した
   ときにのみ固有値を報告します（\ :ref:`sc_eigen_convergence`\ を参照）。
 - ``chi0q_mode``: ``"load"``\ はRPA出力ファイルから

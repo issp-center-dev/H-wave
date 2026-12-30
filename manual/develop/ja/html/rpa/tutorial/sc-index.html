@@ -214,7 +214,8 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の既定であり、FLEX 実行内のボンドペアリング
 （<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>）の既定)、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>
 (自己無撞着べき乗法。ある対称性セクターを意図的に追うためのオプトイン)、
-または<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>。
+または<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>。これ以外の値は計算を始める前にエラーになります
+（以前は結果を出さずに終了していました）。
 べき乗反復は、指定がなければ<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>で実行され、収束した
 ときにのみ固有値を報告します（<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>はRPA出力ファイルから
