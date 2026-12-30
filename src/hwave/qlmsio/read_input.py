@@ -1,9 +1,5 @@
-import bz2
-import gzip
 import logging
-import lzma
 import numpy as np
-import os
 import re
 from requests.structures import CaseInsensitiveDict
 
@@ -77,28 +73,25 @@ class QLMSInput():
         if file_key in self.file_names:
             file_name = self.file_names[file_key]
             try:
-                # ndmin=2 so that a single-entry file is still a (1, ncol) array
-                # rather than a 1D array that breaks per-row iteration downstream.
-                data = np.loadtxt(file_name, skiprows = 5, ndmin = 2)
+                # opened as np.loadtxt opens a name (compressed files too)
+                with np.lib.npyio.DataSource().open(file_name, "rt") as f:
+                    header = [f.readline() for _ in range(5)]
+                    # ndmin=2 so that a single-entry file is still a (1, ncol) array
+                    # rather than a 1D array that breaks per-row iteration downstream.
+                    data = np.loadtxt(f, ndmin = 2)
             except OSError:
                 logger.error("read_input: file not found: {}".format(file_name))
                 exit(1)
         else:
             return None
-        self._check_green_count(file_name, len(data))
+        self._check_green_count(file_name, header[1], len(data))
         return data
 
-    def _check_green_count(self, file_name, found):
-        """Warn when line 2 does not declare the number of entries that follow.
-        The entries are used as listed."""
-        # np.loadtxt reads compressed files too
-        opener = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}.get(
-            os.path.splitext(file_name)[1], open)
-        with opener(file_name, "rt", errors="replace") as f:
-            f.readline()
-            words = f.readline().split()
+    def _check_green_count(self, file_name, line, found):
+        """Warn when ``line``, line 2 of the file, does not declare the number of
+        entries that follow. The entries are used as listed."""
         try:
-            count = int(words[1])
+            count = int(line.split()[1])
         except (IndexError, ValueError):
             count = None
         if count != found:
