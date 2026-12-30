@@ -207,6 +207,8 @@ class UHFk(solver_base):
         else:
             self.filling = None
             ncond = self.param_mod["Ncond"]
+        if self._is_integral(ncond):
+            ncond = int(ncond)  # 16.0 cannot count states at T = 0
 
         # - Sz fixed or free
         if self.param_mod["2Sz"] is None:
@@ -791,14 +793,16 @@ class UHFk(solver_base):
 
         if print_level > 0:
             logger.info("step, rest, energy, NCond, Sz")
-        if print_check is not None:
-            fch = open(os.path.join(path_to_output, print_check), "w")
 
         self._make_ham_trans() # T_ab(k)
         self._make_ham_inter() # J_ab(r)
         self._detect_blocks()  # Detect block-diagonal structure
 
         self.Green = self._initial_green(green_info)
+
+        # opened only now: a refused initial state leaves an earlier log as it is
+        if print_check is not None:
+            fch = open(os.path.join(path_to_output, print_check), "w")
 
         # the convergence record (scf_status.dat), defined before the loop
         # so that a run of zero steps has one too
@@ -874,6 +878,12 @@ class UHFk(solver_base):
             elif green_info["initial_mode"] == "random":
                 logger.info("initialize green function with random numbers")
                 _data = self._initial_green_random_simple()
+            else:
+                logger.error(
+                    "unknown initial_mode {!r}: it must be one of \"zero\", "
+                    "\"one\", \"unity\", \"random\", \"conventional_random\""
+                    .format(green_info["initial_mode"]))
+                exit(1)
 
         if _data is None: # default = zero
             logger.info("initialize green function with zeros")

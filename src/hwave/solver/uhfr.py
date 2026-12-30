@@ -550,6 +550,8 @@ class UHFr(solver_base):
             self.Ncond = self._round_to_int(self.param_mod["filling"] * 2 * self.Nsize, round_mode)
         else:
             self.Ncond = self.param_mod["Ncond"]
+        if self._is_integral(self.Ncond):
+            self.Ncond = int(self.Ncond)  # 16.0 cannot count states at T = 0
         TwoSz = self.param_mod["2Sz"]
         self._check_ncond_range(self.Ncond, 2 * self.Nsize, TwoSz)
         if TwoSz is None:
@@ -1334,7 +1336,7 @@ class UHFr(solver_base):
             Ne = self.Ncond
 
             if self.param_mod["2Sz"] is None:
-                if Ne % 2 == 1:
+                if Ne % 2 != 0:  # odd or not an integer
                     logger.warning("FATAL: Ne={}. Ne should be even for calculating fij".format(Ne))
                 else:
                     logger.info("Calculations of fij for free-Sz")
@@ -1356,6 +1358,8 @@ class UHFr(solver_base):
                 TwoSz = self.param_mod["2Sz"]
                 if TwoSz % 2 == 1:
                     logger.warning("FATAL: 2Sz={}. 2Sz should be even for calculating fij".format(TwoSz))
+                elif Ne % 2 != 0:  # possible when the checks are relaxed
+                    logger.warning("FATAL: Ne={}. Ne should be even for calculating fij".format(Ne))
                 elif TwoSz == 0:
                     logger.info("Calculations of fij for Sz=0")
 
