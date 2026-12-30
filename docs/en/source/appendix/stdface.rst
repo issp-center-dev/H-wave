@@ -65,4 +65,6 @@ and interaction definition files ``transfer.dat``, ``coulombintra.dat``, and ``c
 are generated in the current directory.
 Note that this ``transfer.dat`` differs from the one used in the RPA tutorial
 (see the tutorial of RPA).
+For the lattices and the interactions that can be specified in StdFace library, see the
+sections of the input file format of the Standard mode in the manuals of HΦ or mVMC.
 

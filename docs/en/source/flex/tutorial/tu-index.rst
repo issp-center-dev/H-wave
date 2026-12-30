@@ -351,8 +351,8 @@ two-dimensional square lattice at half filling (:math:`n = 1`).
        c^\dagger_{i\sigma} c_{j\sigma}
      + U \sum_i n_{i\uparrow} n_{i\downarrow}
 
-with the nearest-neighbor matrix element :math:`T = 1.0`, the
-next-nearest-neighbor matrix element :math:`T' = 0.5` along one diagonal
+with the nearest-neighbor matrix element :math:`T_1 = 1.0`, the
+next-nearest-neighbor matrix element :math:`T_2 = 0.5` along one diagonal
 only (the displacements :math:`(1,1)` and :math:`(-1,-1)`),
 on-site Coulomb repulsion :math:`U = 4.0`,
 and temperature :math:`T = 0.5`.
@@ -400,8 +400,8 @@ A single orbital at the origin.
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-Nearest-neighbor (:math:`T = 1.0`) and next-nearest-neighbor
-(:math:`T' = 0.5`) matrix elements on the square lattice. The file holds
+Nearest-neighbor (:math:`T_1 = 1.0`) and next-nearest-neighbor
+(:math:`T_2 = 0.5`) matrix elements on the square lattice. The file holds
 the coefficients of :math:`c^\dagger_{i\sigma} c_{j\sigma}` themselves,
 without a minus sign, and lists the :math:`(1,1)` diagonal but not the
 :math:`(1,-1)` diagonal. FLEX applies the same
@@ -4421,9 +4421,9 @@ and ``Exchange``; each pair of orbitals is counted once, although the files
 list both :math:`(\alpha, \beta)` and :math:`(\beta, \alpha)`
 (see :doc:`/rpa/filespecification/inputfiles/interaction`). The last three
 terms together equal
-:math:`(U' - J/2) \sum n_{i\alpha} n_{i\beta} - 2J \sum \mathbf{S}_{i\alpha}
+:math:`(U' - J/2) \sum_{i,\alpha<\beta} n_{i\alpha} n_{i\beta} - 2J \sum_{i,\alpha<\beta} \mathbf{S}_{i\alpha}
 \cdot \mathbf{S}_{i\beta}`. The pair hopping
-:math:`J' \sum_{\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+:math:`J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
 c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}` of the full
 Kanamori interaction is **not** part of this sample; to include it, add a
 ``PairHop`` file.
