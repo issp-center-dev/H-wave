@@ -544,6 +544,8 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   the two-body terms the ones nearest zero. An interaction at the distance of exactly :math:`n_i/2` cells is written
   half at :math:`+n_i/2` and half at :math:`-n_i/2`. A file with such an entry needs ``trustme_interaction_range = true``
   in ``[mode.param]`` when it is used as input; the program shows a warning when it writes the file.
-  Elements with an absolute value of :math:`10^{-12}` or less are not written.
+  A ``CoulombInter`` bond that connects an orbital with itself around the whole cell is written half at :math:`+n_1` and
+  half at :math:`-n_1`, and needs the same key.
+  Elements with an absolute value of :math:`10^{-12}` or less are not written, except for two-body terms with a sublattice.
   A ``Transfer`` file in the 9-column format is written in the same format.
   If it is not set, no output will be generated.
