@@ -1040,16 +1040,19 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     if run_eli:
-        rung_outs = [os.path.join(rung_dir(out_dir, idx, T), "output")
-                     for idx, T in enumerate(ladder)]
-        _check_so_output_names(input_dict, rung_outs)
-        _check_flex_green_handover(input_dict, rung_outs)
+        _check_so_output_names(input_dict, [
+            os.path.join(rung_dir(out_dir, idx, T), "output")
+            for idx, T in enumerate(ladder)])
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     resume = resume or bool(cont.get("resume", False))
     # eigenvalue.dat name (per-rung override honored via output_eigenvalue); the
     # resume scan needs it before make_rung_dicts is called.
     eig_name = input_dict.get("eliashberg", {}).get(
         "output_eigenvalue", "eigenvalue.dat")
+    if run_eli:
+        _check_flex_green_handover(input_dict, [
+            os.path.join(rung_dir(out_dir, idx, T), "output")
+            for idx, T in enumerate(ladder)])
     # Fingerprint the shape/physics config BEFORE resolving input paths to
     # absolute, so it is stable across machines/CWD (see config_fingerprint);
     # base_dir lets it still locate + content-hash the interaction files.
