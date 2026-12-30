@@ -1358,6 +1358,8 @@ class UHFr(solver_base):
                 TwoSz = self.param_mod["2Sz"]
                 if TwoSz % 2 == 1:
                     logger.warning("FATAL: 2Sz={}. 2Sz should be even for calculating fij".format(TwoSz))
+                elif Ne % 2 != 0:  # possible when the checks are relaxed
+                    logger.warning("FATAL: Ne={}. Ne should be even for calculating fij".format(Ne))
                 elif TwoSz == 0:
                     logger.info("Calculations of fij for Sz=0")
 

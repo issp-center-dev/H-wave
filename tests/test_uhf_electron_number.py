@@ -106,6 +106,20 @@ def test_uhfr_fij_at_finite_t(number, written, tmp_path, caplog):
     assert (tmp_path / "output" / "energy.dat").exists()
 
 
+@pytest.mark.parametrize("ncond, written", [(15, False), (16, True)])
+def test_uhfr_fij_with_fixed_2sz(ncond, written, tmp_path, caplog):
+    """An odd number with 2Sz = 0 runs when the checks are relaxed, with one
+    electron less; its pairs were written without a message."""
+    params = _params("UHFr", tmp_path, Ncond=ncond)
+    params["mode"]["param"]["2Sz"] = 0
+    params["mode"]["param"]["trustme_interaction_range"] = True
+    params["file"]["output"]["fij"] = "fij.dat"
+    with caplog.at_level(logging.WARNING):
+        hwave.qlms.run(input_dict=params)
+    assert (tmp_path / "output" / "Sz0_fij.dat").exists() == written
+    assert ("Ne should be even for calculating fij" in caplog.text) != written
+
+
 def test_unknown_initial_mode_is_refused(tmp_path, caplog):
     """#490: a misspelled value used to start from zeros."""
     params = _params("UHFk", tmp_path)
