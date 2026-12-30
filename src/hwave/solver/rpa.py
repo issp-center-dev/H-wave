@@ -5924,8 +5924,8 @@ class RPA:
     def _validate_transverse_bond_prereqs(self):
         """Top-level guards for ``transverse_bond_channels=true`` (spec
         "Production surface"): no active off-site transverse-resolved
-        declaration, ``spin_mode='spinful'``, and an externally supplied
-        ``chi0q_init`` are each a REJECT, naming the gate as inapplicable
+        declaration, ``spin_mode`` other than ``'spin-diag'``, and an
+        externally supplied ``chi0q_init`` are each a REJECT, naming the gate as inapplicable
         rather than silently falling back to the plain path -- every
         gate-on run that starts is bond-owned (spec: "the rev-3
         warn-and-fall-back is RETRACTED").
@@ -5966,6 +5966,17 @@ class RPA:
                 "directly), which a file-based chi0q does not carry. "
                 "Recompute chi0q internally (omit chi0q_init) or set "
                 "transverse_bond_channels=false.")
+
+        if self.spin_mode == "spin-free":
+            # one block of the Green function for both spins, while the
+            # bubble is built from a G_up and a G_down block (#491)
+            raise ValueError(
+                "[mode.param] transverse_bond_channels=true needs a "
+                "spin-dependent one-body part (an Extern term, or a Transfer "
+                "that differs between up and down spin); the one-body part of "
+                "this input is the same for both spins. Set "
+                "transverse_bond_channels=false or make the one-body part "
+                "spin-dependent.")
 
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
