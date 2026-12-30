@@ -5927,8 +5927,8 @@ class RPA:
     def _validate_transverse_bond_prereqs(self):
         """Top-level guards for ``transverse_bond_channels=true`` (spec
         "Production surface"): no active off-site transverse-resolved
-        declaration, ``spin_mode`` other than ``'spin-diag'``, and an
-        externally supplied ``chi0q_init`` are each a REJECT, naming the gate as inapplicable
+        declaration, ``spin_mode='spinful'``, and an externally supplied
+        ``chi0q_init`` are each a REJECT, naming the gate as inapplicable
         rather than silently falling back to the plain path -- every
         gate-on run that starts is bond-owned (spec: "the rev-3
         warn-and-fall-back is RETRACTED").
