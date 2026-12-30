@@ -185,6 +185,25 @@ def reshape_interaction(ham, subshape, shape, norb_so_orig, norb_phys_orig,
     return ham_new
 
 
+def symmetric_vectors(table, shape):
+    """Replace the vectors ``[0, n)`` of a folded table by those nearest zero.
+
+    :func:`reshape_interaction` leaves the partner of an entry at
+    ``(-R) % n``; here it is at the literal ``-R``, as the input files of the
+    two-body terms require. A component ``n/2`` is its own partner modulo
+    ``n``, so its value is shared equally between ``n/2`` and ``-n/2``;
+    folding the result again gives ``table``.
+    """
+    out = {}
+    for (irvec, orbvec), v in table.items():
+        images = [(r, -r) if r > 0 and 2 * r == n else (r - n if 2 * r > n else r,)
+                  for r, n in zip(irvec, shape)]
+        images = list(itertools.product(*images))
+        for ir in images:
+            out[(ir, orbvec)] = v / len(images)
+    return out
+
+
 def _layout_dims(cellshape, subshape):
     """Validate the cell/sub shapes; return (cellshape, subshape, shape)."""
     cellshape = tuple(int(n) for n in cellshape)

@@ -1785,19 +1785,31 @@ class UHFk(solver_base):
 
     def _export_interaction(self, type, file_name):
         intr = self.param_ham[type]
+        if self.has_sublattice and type not in ["Transfer", "Extern"]:
+            # the reader of the two-body terms looks for the partner of an
+            # entry at -R, not at -R modulo the cell
+            intr = fold.symmetric_vectors(intr, self.shape)
+        spin_columns = type == "Transfer" and self.spin_resolved_transfer
 
         min_r = [0,0,0]
         max_r = [0,0,0]
-        for (irvec,orbvec), v in self.param_ham[type].items():
+        for (irvec,orbvec), v in intr.items():
             for k in range(3):
                 min_r[k] = irvec[k] if irvec[k] < min_r[k] else min_r[k]
                 max_r[k] = irvec[k] if irvec[k] > max_r[k] else max_r[k]
         rshape = [ max_r[i]-min_r[i]+1 for i in range(3) ]
         rsize = rshape[0] * rshape[1] * rshape[2]
+        if self.has_sublattice and any(w > n for w, n in zip(rshape, self.shape)):
+            logger.warning(
+                "export {}: the vectors of the exported terms are wider than the "
+                "{} enlarged cells. Set trustme_interaction_range = true to use "
+                "{} as input.".format(type, list(self.shape), file_name))
 
         with open(file_name, "w") as fw:
             # write header
-            fw.write("{} with sublattice for uhfk\n".format(type))
+            fw.write("{} with sublattice for uhfk{}\n".format(
+                type, " {}/{}".format(wan90.SPIN_COLUMN_FORMAT, wan90.SPIN_COLUMN_VERSION)
+                if spin_columns else ""))
             # write number of orbitals
             fw.write("{}\n".format(self.norb))
             # write number of points of box enclosing transport vectors
@@ -1811,10 +1823,16 @@ class UHFk(solver_base):
             # write index and elements. Orbital indices are stored 0-based in
             # memory but the wannier90-like format is 1-based (read_w90 subtracts
             # one), so emit orbvec + 1 to keep the file round-trippable.
-            for (irvec,orbvec), v in self.param_ham[type].items():
+            for (irvec,orbvec), v in intr.items():
                 if (abs(v) > 1.0e-12):
-                    fw.write("{:3} {:3} {:3} {:3} {:3}  {:.12f} {:.12f}\n".format(
-                        *irvec, orbvec[0] + 1, orbvec[1] + 1, v.real, v.imag
+                    if spin_columns:
+                        (a, s), (b, t) = (spin_orbital.spinblock_split(i, self.norb)
+                                          for i in orbvec)
+                        orb = "{:3} {:3} {:3} {:3}".format(a + 1, b + 1, s, t)
+                    else:
+                        orb = "{:3} {:3}".format(orbvec[0] + 1, orbvec[1] + 1)
+                    fw.write("{:3} {:3} {:3} {}  {:.12f} {:.12f}\n".format(
+                        *irvec, orb, v.real, v.imag
                     ))
 
     def _export_hamiltonian(self, path_to_output, prefix):

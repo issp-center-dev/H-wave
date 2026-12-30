@@ -1,0 +1,135 @@
+"""The files of ``export_hamiltonian`` are valid input of the same model
+(#492: spin-resolved Transfer, #496: sublattice)."""
+import itertools
+import logging
+
+import numpy as np
+import pytest
+
+import hwave.qlms
+from hwave.qlmsio import wan90
+
+# one-dimensional two-orbital model; both directions are listed
+HOPPING = {
+    ((0, 0, 0), (0, 1)): 0.3,
+    ((1, 0, 0), (0, 0)): -1.0 + 0.2j,
+    ((1, 0, 0), (1, 1)): -0.6,
+    ((1, 0, 0), (0, 1)): 0.25j,
+}
+INTER = {
+    ((0, 0, 0), (0, 1)): 0.8,
+    ((1, 0, 0), (0, 0)): 0.7,
+    ((1, 0, 0), (0, 1)): 0.4,
+}
+
+
+def _closed(table):
+    out = dict(table)
+    for (r, (a, b)), v in table.items():
+        out[(tuple(-x for x in r), (b, a))] = np.conj(v)
+    return out
+
+
+def _rows(table):
+    return ["{} {} {} {} {} {:.12f} {:.12f}".format(
+        *r, a + 1, b + 1, np.real(v), np.imag(v)) for (r, (a, b)), v in table.items()]
+
+
+def _write(path, rows, title="model"):
+    path.write_text("\n".join([title, "2", "1", "1"] + rows) + "\n")
+
+
+def _model(path, spin=False):
+    """Write the input files into ``path`` and return their names."""
+    path.mkdir()
+    (path / "geom.dat").write_text("1 0 0\n0 1 0\n0 0 1\n2\n0 0 0\n0.5 0 0\n")
+    transfer = _closed(HOPPING)
+    if spin:
+        # spin-dependent hopping, a Zeeman field and a spin-flip term
+        rows = []
+        for s in (0, 1):
+            for (r, (a, b)), v in transfer.items():
+                v = v * (1.0 - 0.3 * s)
+                rows.append("{} {} {} {} {} {} {} {:.12f} {:.12f}".format(
+                    *r, a + 1, b + 1, s, s, np.real(v), np.imag(v)))
+            rows += ["0 0 0 {0} {0} {1} {1} {2} 0".format(a, s, 0.5 - s) for a in (1, 2)]
+            rows.append("0 0 0 1 1 {} {} 0.0 {}".format(s, 1 - s, 0.2 - 0.4 * s))
+        _write(path / "transfer.dat", rows, "model w90spin/1")
+    else:
+        _write(path / "transfer.dat", _rows(transfer))
+    _write(path / "intra.dat", _rows({((0, 0, 0), (a, a)): 2.0 for a in (0, 1)}))
+    _write(path / "inter.dat", _rows(_closed(INTER)))
+    return {"Geometry": "geom.dat", "Transfer": "transfer.dat",
+            "CoulombIntra": "intra.dat", "CoulombInter": "inter.dat"}
+
+
+def _run(path, files, length, sub, **param):
+    out = path / "output"
+    hwave.qlms.run(input_dict={
+        "log": {"print_level": 0},
+        "mode": {"mode": "UHFk", "param": dict(
+            {"T": 0.5, "Ncond": NCOND, "IterationMax": 2000, "EPS": 10, "Mix": 0.5,
+             "CellShape": [length, 1, 1], "SubShape": [sub, 1, 1]}, **param)},
+        "file": {
+            "input": {"path_to_input": "", "interaction": dict(
+                files, path_to_input=str(path))},
+            "output": {"path_to_output": str(out), "energy": "energy.dat",
+                       "export_hamiltonian": "zvo_"}}})
+    energy = {}
+    for line in (out / "energy.dat").read_text().splitlines():
+        if "=" in line:
+            key, value = line.split("=")
+            energy[key.strip()] = float(value)
+    return energy, out
+
+
+NCOND = 7
+EXPORTED = {k: "zvo_{}.dat".format(k)
+            for k in ("Geometry", "Transfer", "CoulombIntra", "CoulombInter")}
+
+
+@pytest.mark.parametrize("spin", [False, True], ids=["plain", "w90spin"])
+@pytest.mark.parametrize("length, sub", [(4, 1), (4, 2), (6, 2), (8, 2), (4, 4)])
+def test_exported_files_give_the_same_energy(tmp_path, length, sub, spin):
+    files = _model(tmp_path / "model", spin)
+    first, exported = _run(tmp_path / "model", files, length, sub)
+    # two cells: both R = 1 and R = -1 are listed, which is wider than the cell
+    param = {"trustme_interaction_range": True} if length // sub == 2 else {}
+    again, _ = _run(exported, EXPORTED, length // sub, 1, **param)
+    assert again.keys() == first.keys()
+    for key in first:
+        assert again[key] == pytest.approx(first[key], abs=1e-7), key
+    if spin:
+        assert abs(first["Sz"]) > 0.1
+
+
+@pytest.mark.parametrize("length, sub", [(4, 2), (6, 2), (8, 2)])
+def test_exported_interaction_is_the_folded_one(tmp_path, length, sub):
+    """Reduced to the cell, the written rows add up to the folded table, and
+    each row has its partner of the opposite direction."""
+    files = _model(tmp_path / "model")
+    _, exported = _run(tmp_path / "model", files, length, sub)
+    written = wan90.read_w90(str(exported / "zvo_CoulombInter.dat"))
+    n = length // sub
+
+    def dense(rows):
+        out = np.zeros((n, 2 * sub, 2 * sub), dtype=complex)
+        for (r, (a, b)), v in rows:
+            out[r[0] % n, a, b] += v
+        return out
+
+    folded = []
+    for ((r, (a, b)), v), x in itertools.product(_closed(INTER).items(), range(sub)):
+        cell, site = divmod(x + r[0], sub)
+        folded.append((((cell, 0, 0), (a + 2 * x, b + 2 * site)), v))
+    np.testing.assert_allclose(dense(written.items()), dense(folded), atol=1e-12)
+    for (r, (a, b)), v in written.items():
+        assert written[(tuple(-x for x in r), (b, a))] == np.conj(v)
+
+
+@pytest.mark.parametrize("length, warned", [(4, True), (6, False), (8, False)])
+def test_range_key_is_announced(tmp_path, caplog, length, warned):
+    files = _model(tmp_path / "model")
+    with caplog.at_level(logging.WARNING, logger="qlms"):
+        _run(tmp_path / "model", files, length, 2)
+    assert ("trustme_interaction_range" in caplog.text) == warned
