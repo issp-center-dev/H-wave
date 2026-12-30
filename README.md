@@ -152,7 +152,7 @@ T. Aoyama, K. Yoshimi, K. Ido, Y. Motoyama, T. Kawamura, T. Misawa, T. Kato, and
 ## License
 
 The distribution of the program package and the source codes for H-wave follow
-GNU General Public License version 3
+GNU General Public License version 3 or later
 ([GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html)).
 
 Copyright (c) <2022-> The University of Tokyo. All rights reserved.

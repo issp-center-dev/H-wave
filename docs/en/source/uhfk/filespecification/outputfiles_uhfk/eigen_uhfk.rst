@@ -26,16 +26,23 @@ The following code is an example for reading the data from the output file.
 ``eigenvalue`` contains the eigenvalues :math:`\lambda_l(\vec{k})` for each wave number.
 The wave number is taken in unit of sublattice when the sublattice is considered.
 The data format is a numpy ndarray with the layout as ``eigenvalue[k][l]``, where
-``k`` refers to the linearlized index of the wave number vector :math:`\vec{k}` (see below),
+``k`` refers to the linearized index of the wave number vector :math:`\vec{k}` (see below),
 and ``l`` refers to the index of eigenvalue.
 When ``Sz`` is fixed, ``l`` is given by ``l = l' + Norb * s`` where ``l'`` is the
 index of the eigenvalue in a cell, and ``s`` refers to the spin index
-(0 for up-spin, and 1 for down-spin).
+(0 for up-spin, and 1 for down-spin). ``Norb`` is the number of orbitals in a cell
+(in the enlarged cell when the sublattice is considered).
+When the Hamiltonian splits into independent blocks (sets of orbitals and spins that are
+not connected by the one-body and interaction terms), whether or not ``Sz`` is fixed, the eigenvalues are listed block by block:
+they are in ascending order within a block, but not over the whole list.
+Sort them before selecting, for example, the highest occupied level.
 
 ``eigenvector`` contains the corresponding eigenvectors.
 The data format is a numpy ndarray with the layout as ``eigenvector[k][j][l]``, where
 ``k`` and ``l`` refer to the indices of the corresponding wave number and eigenvalue,
-and ``j`` refers to the index of the orbital and spin in a cell.
+and ``j`` refers to the index of the orbital and spin in a cell:
+``j = a + Norb * s`` for the orbital ``a`` and the spin ``s``, or ``j = 2 * a + s`` when
+``enable_spin_orbital = true``.
 
 ``wavevector_unit`` and ``wavevector_index`` refer to the information of the wave number vectors.
 ``wavevector_unit`` contains the unit wave number vectors given by
@@ -48,5 +55,5 @@ The wave number vector that corresponds to the index ``k`` is obtained by
 
     k_vec = np.dot(wavevector_index[k], wavevector_unit)
 
-
-.. raw:: latex
+The key ``momentum_convention`` holds the string ``"e_plus_ikR"``, the sign of the Fourier
+transform (see :ref:`the green file <Subsec:green_uhfk>`).
