@@ -1785,10 +1785,13 @@ class UHFk(solver_base):
 
     def _export_interaction(self, type, file_name):
         intr = self.param_ham[type]
+        cutoff = 1.0e-12
         if self.has_sublattice and type not in ["Transfer", "Extern"]:
             # the reader of the two-body terms looks for the partner of an
             # entry at -R, not at -R modulo the cell
-            intr = fold.symmetric_vectors(intr, self.shape)
+            intr = fold.symmetric_vectors(
+                intr, self.shape, self_bonds=(type.lower() == "coulombinter"))
+            cutoff = -1.0  # a dropped entry could leave its partner alone
         spin_columns = type == "Transfer" and self.spin_resolved_transfer
 
         min_r = [0,0,0]
@@ -1824,7 +1827,7 @@ class UHFk(solver_base):
             # memory but the wannier90-like format is 1-based (read_w90 subtracts
             # one), so emit orbvec + 1 to keep the file round-trippable.
             for (irvec,orbvec), v in intr.items():
-                if (abs(v) > 1.0e-12):
+                if (abs(v) > cutoff):
                     if spin_columns:
                         (a, s), (b, t) = (spin_orbital.spinblock_split(i, self.norb)
                                           for i in orbvec)

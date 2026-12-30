@@ -185,17 +185,24 @@ def reshape_interaction(ham, subshape, shape, norb_so_orig, norb_phys_orig,
     return ham_new
 
 
-def symmetric_vectors(table, shape):
+def symmetric_vectors(table, shape, self_bonds=False):
     """Replace the vectors ``[0, n)`` of a folded table by those nearest zero.
 
     :func:`reshape_interaction` leaves the partner of an entry at
     ``(-R) % n``; here it is at the literal ``-R``, as the input files of the
     two-body terms require. A component ``n/2`` is its own partner modulo
     ``n``, so its value is shared equally between ``n/2`` and ``-n/2``;
-    folding the result again gives ``table``.
+    folding the result again gives ``table``. With ``self_bonds`` an entry
+    ``R = 0`` of an orbital with itself, a bond that closes on itself around
+    the cell, is shared between ``n`` and ``-n`` along the first axis: at
+    ``R = 0`` the reader refuses it for ``CoulombInter``.
     """
     out = {}
     for (irvec, orbvec), v in table.items():
+        if self_bonds and not any(irvec) and orbvec[0] == orbvec[1]:
+            for r in (shape[0], -shape[0]):
+                out[((r, 0, 0), orbvec)] = v / 2
+            continue
         images = [(r, -r) if r > 0 and 2 * r == n else (r - n if 2 * r > n else r,)
                   for r, n in zip(irvec, shape)]
         images = list(itertools.product(*images))

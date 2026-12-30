@@ -133,3 +133,44 @@ def test_range_key_is_announced(tmp_path, caplog, length, warned):
     with caplog.at_level(logging.WARNING, logger="qlms"):
         _run(tmp_path / "model", files, length, 2)
     assert ("trustme_interaction_range" in caplog.text) == warned
+
+
+def _reload(tmp_path, tables, length, sub):
+    """Energies of the model with the two-body ``tables`` and of its exported
+    files."""
+    path = tmp_path / "model"
+    files = _model(path)
+    for name, table in tables.items():
+        _write(path / (name + ".dat"), _rows(_closed(table)))
+        files[name] = name + ".dat"
+    first, exported = _run(path, files, length, sub, trustme_interaction_range=True)
+    again, _ = _run(exported, {k: "zvo_{}.dat".format(k) for k in files},
+                    length // sub, 1, trustme_interaction_range=True)
+    return first, again
+
+
+@pytest.mark.parametrize("length, sub", [(4, 2), (6, 2), (8, 2), (3, 3)])
+@pytest.mark.parametrize("tables", [
+    {"PairHop": {((1, 0, 0), (0, 1)): 0.2 + 0.1j}},
+    {"Hund": {((0, 0, 0), (0, 1)): 0.3, ((1, 0, 0), (0, 0)): 0.1},
+     "Exchange": {((1, 0, 0), (0, 1)): 0.15}},
+    # below 1e-12 after it is shared between the two sides of the cell
+    {"CoulombInter": {((1, 0, 0), (0, 0)): 1.5e-12, ((0, 0, 0), (0, 1)): 0.8}},
+    # partners that nearly cancel on the same folded pair
+    {"PairHop": {((1, 0, 0), (0, 1)): 0.2, ((-1, 0, 0), (0, 1)): -0.2 + 1.2e-12}},
+], ids=["complex", "on-site", "small", "cancelling"])
+def test_other_interactions(tmp_path, tables, length, sub):
+    first, again = _reload(tmp_path, tables, length, sub)
+    for key in first:
+        assert again[key] == pytest.approx(first[key], abs=1e-7), key
+
+
+@pytest.mark.parametrize("length, sub, distance", [(2, 2, 2), (4, 4, 4), (4, 2, 4)])
+def test_bond_that_closes_on_itself(tmp_path, length, sub, distance):
+    """A bond around the whole cell connects an orbital with itself, which the
+    reader of CoulombInter refuses at R = 0."""
+    table = {((distance, 0, 0), (0, 0)): 0.7, ((0, 0, 0), (0, 1)): 0.4}
+    first, again = _reload(tmp_path, {"CoulombInter": table}, length, sub)
+    assert abs(first["Energy_CoulombInter"]) > 0.1
+    for key in first:
+        assert again[key] == pytest.approx(first[key], abs=1e-7), key
