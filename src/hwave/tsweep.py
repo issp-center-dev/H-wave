@@ -193,30 +193,38 @@ def _check_so_flex_handover(base):
         owner[written] = key
 
 
-def _check_flex_green_handover(base):
-    """Refuse a sweep whose dynamic pairing step would not find the Green
-    function of its own rung: ``hwave_sc`` reads it from the output of the FLEX
-    step, which writes it only when ``[file.output] green`` is set."""
+def _check_flex_green_handover(base, rung_outs):
+    """Refuse a sweep whose dynamic pairing step would not find its Green
+    function: ``hwave_sc`` reads it from the output of the FLEX step, which
+    writes it only when ``[file.output] green`` is set. A file that is already
+    there, put in place by the user, is accepted as well."""
     from requests.structures import CaseInsensitiveDict
+    from hwave.solver.base import _same_file_key
     eli = CaseInsensitiveDict(base.get("eliashberg", {}))
     if eliashberg_frequency(base) != "dynamic" or eli.get("chi0q_mode") != "flex":
         return
     read = str(eli.get("flex_green", "green.npz"))
     # FLEX looks the key up exactly as it is written here
     name = base.get("file", {}).get("output", {}).get("green")
+    written = None
+    if name is not None:
+        written = name if str(name).endswith(".npz") else "%s.npz" % name
+    # both names are relative to the output of the rung
+    if all(os.path.exists(os.path.join(rout, read))
+           or (written is not None
+               and _same_file_key(os.path.join(rout, read))
+               == _same_file_key(os.path.join(rout, written)))
+           for rout in rung_outs):
+        return
     head = ("a temperature sweep with run_eliashberg = true, frequency = "
             "\"dynamic\" and chi0q_mode = \"flex\" reads the Green function "
             "of the FLEX step of each rung; ")
-    if os.path.isabs(read) and (name is not None or os.path.exists(read)):
-        return                      # not a file of the rung
     if name is None:
         raise ValueError(
             head + "set [file.output] green (in lower case), e.g. green = \"green\".")
-    written = name if str(name).endswith(".npz") else "%s.npz" % name
-    if os.path.normpath(read) != os.path.normpath(written):
-        raise ValueError(
-            head + "it is read as [eliashberg] flex_green = %r, but the FLEX step "
-            "writes %r ([file.output] green); make the two names agree." % (read, written))
+    raise ValueError(
+        head + "it is read as [eliashberg] flex_green = %r, but the FLEX step "
+        "writes %r ([file.output] green); make the two names agree." % (read, written))
 
 
 def preflight(base, cont):
@@ -284,8 +292,6 @@ def preflight(base, cont):
                 "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
                 "filling; a sweep with run_eliashberg = true does not support Ncond.")
         _check_so_flex_handover(base)
-    elif cont.get("run_eliashberg", True):
-        _check_flex_green_handover(base)
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
@@ -1034,9 +1040,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     if run_eli:
-        _check_so_output_names(input_dict, [
-            os.path.join(rung_dir(out_dir, idx, T), "output")
-            for idx, T in enumerate(ladder)])
+        rung_outs = [os.path.join(rung_dir(out_dir, idx, T), "output")
+                     for idx, T in enumerate(ladder)]
+        _check_so_output_names(input_dict, rung_outs)
+        _check_flex_green_handover(input_dict, rung_outs)
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     resume = resume or bool(cont.get("resume", False))
     # eigenvalue.dat name (per-rung override honored via output_eigenvalue); the

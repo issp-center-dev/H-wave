@@ -2016,7 +2016,8 @@ Three flags control the run:
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
 The exit status is ``1`` when at least one rung has the status ``error`` in the
-summary, also with ``--keep-going``, and ``0`` otherwise. A rung whose FLEX step did not converge
+summary, also with ``--keep-going``, or when the input is refused before the
+first rung, and ``0`` otherwise. A rung whose FLEX step did not converge
 (status ``not_converged``) is not an error.
 
 The three are distinct: **warm start** (``warm_start``/``seed_gap``) chains

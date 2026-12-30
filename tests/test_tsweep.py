@@ -168,35 +168,62 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
     ts.preflight(base, {"run_eliashberg": True})
 
 
-def test_preflight_requires_the_green_file_of_the_dynamic_solver(tmp_path):
+def _check_green_of_sweep(base, tmp_path, run_eliashberg=True):
+    ts.run(dict(base, continuation={
+        "temperatures": [0.02, 0.01], "run_eliashberg": run_eliashberg}),
+        base_dir=str(tmp_path), dry_run=True)
+
+
+def _dynamic_flex_base():
+    base = _valid_base()
+    base["eliashberg"].update(frequency="dynamic", chi0q_mode="flex")
+    return base
+
+
+def test_sweep_requires_the_green_file_of_the_dynamic_solver(tmp_path):
     """hwave_sc builds the pair bubble from the Green function of the FLEX step
     and stopped only after that step when the file was not written (#493)."""
-    base = _valid_base()
-    base["eliashberg"]["chi0q_mode"] = "flex"
+    base = _dynamic_flex_base()
     with pytest.raises(ValueError, match=r"\[file.output\] green"):
-        ts.preflight(base, {"run_eliashberg": True})
-    ts.preflight(base, {"run_eliashberg": False})     # FLEX only
+        _check_green_of_sweep(base, tmp_path)
+    _check_green_of_sweep(base, tmp_path, run_eliashberg=False)     # FLEX only
     base["file"]["output"]["green"] = "green"
-    ts.preflight(base, {"run_eliashberg": True})
+    _check_green_of_sweep(base, tmp_path)
     # written under a name that hwave_sc does not read
     base["file"]["output"]["green"] = "g_dressed"
     with pytest.raises(ValueError, match="flex_green"):
-        ts.preflight(base, {"run_eliashberg": True})
+        _check_green_of_sweep(base, tmp_path)
     base["eliashberg"]["flex_green"] = "g_dressed.npz"
-    ts.preflight(base, {"run_eliashberg": True})
-    # a file outside the directory of the rung is not written by the sweep
-    del base["file"]["output"]["green"]
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_sweep_accepts_a_green_file_that_exists(tmp_path):
+    base = _dynamic_flex_base()
     base["eliashberg"]["flex_green"] = str(tmp_path / "green.npz")
-    with pytest.raises(ValueError, match=r"\[file.output\] green"):
-        ts.preflight(base, {"run_eliashberg": True})
+    # an absolute name is not written by the sweep, whatever green is
+    for green in (None, "green"):
+        if green is not None:
+            base["file"]["output"]["green"] = green
+        with pytest.raises(ValueError, match="green"):
+            _check_green_of_sweep(base, tmp_path)
     (tmp_path / "green.npz").touch()
-    ts.preflight(base, {"run_eliashberg": True})
+    _check_green_of_sweep(base, tmp_path)
+    # one file per rung, next to its output directory
+    del base["file"]["output"]["green"]
+    base["eliashberg"]["flex_green"] = os.path.join("..", "staged.npz")
+    for idx, T in enumerate((0.02, 0.01)):
+        with pytest.raises(ValueError, match="green"):
+            _check_green_of_sweep(base, tmp_path)
+        rdir = ts.rung_dir(str(tmp_path / "tsweep"), idx, T)
+        os.makedirs(os.path.join(rdir, "output"))
+        open(os.path.join(rdir, "staged.npz"), "w").close()
+    _check_green_of_sweep(base, tmp_path)
 
 
-def test_preflight_leaves_the_green_file_of_the_static_solver_optional():
-    base = _valid_base()
-    base["eliashberg"].update(frequency="static", chi0q_mode="flex")
-    ts.preflight(base, {"run_eliashberg": True})
+def test_sweep_leaves_the_green_file_of_the_static_solver_optional(tmp_path):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["frequency"] = "static"
+    _check_green_of_sweep(base, tmp_path)
 
 
 @pytest.mark.parametrize("frequency", ["static", "dynamic"])
