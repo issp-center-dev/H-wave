@@ -81,7 +81,7 @@
 
 - ``Ncond must be an integer at T = 0:`` ...
 
-  **説明 :** ``T = 0``\ では整数個の状態を占有します。\ ``T``\ を0より大きくするか、\ ``filling``\ を使う場合は\ ``Ncond_round_mode``\ を\ ``"as-is"``\ 以外にしてください。\ ``trustme_interaction_range = true``\ のときも停止します。
+  **説明 :** ``T = 0``\ では整数個の状態を占有します。\ ``T``\ を0より大きくする（\ ``2Sz``\ を固定しない場合）か、\ ``filling``\ を使う場合は\ ``Ncond_round_mode``\ に\ ``"round"``\ などの丸めを指定してください。\ ``trustme_interaction_range = true``\ のときも停止します。
 
   **モード :** UHFr, UHFk
 

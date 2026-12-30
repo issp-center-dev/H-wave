@@ -442,8 +442,8 @@ class solver_base():
             sys.exit(1)
         if self.param_mod["T"] == 0 and not self._is_integral(ncond):
             logger.error("Ncond must be an integer at T = 0: Ncond={}. Set T > 0, "
-                         "or, with filling, another Ncond_round_mode than "
-                         "\"as-is\"".format(ncond))
+                         "or, with filling, a rounding Ncond_round_mode such as "
+                         "\"round\"".format(ncond))
             sys.exit(1)
         # written so that a NaN fails
         if not (0 <= ncond <= nstate):

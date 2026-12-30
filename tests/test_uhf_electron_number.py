@@ -110,6 +110,9 @@ def test_unknown_initial_mode_is_refused(tmp_path, caplog):
     """#490: a misspelled value used to start from zeros."""
     params = _params("UHFk", tmp_path)
     params["file"]["input"]["initial_mode"] = "randam"
+    params["log"] = dict(params.get("log", {}), print_check="check.dat")
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "check.dat").write_text("log of an earlier run")
     with caplog.at_level(logging.ERROR), pytest.raises(SystemExit) as exc:
         hwave.qlms.run(input_dict=params)
     assert exc.value.code == 1
@@ -117,6 +120,7 @@ def test_unknown_initial_mode_is_refused(tmp_path, caplog):
     for name in ("zero", "one", "unity", "random", "conventional_random"):
         assert name in caplog.text
     assert not (tmp_path / "output" / "energy.dat").exists()
+    assert (tmp_path / "output" / "check.dat").read_text() == "log of an earlier run"
 
 
 @pytest.mark.parametrize("name", [

@@ -85,8 +85,8 @@ List of error messages
 
 - ``Ncond must be an integer at T = 0:`` ...
 
-  **description :** at ``T = 0`` a whole number of states is filled. Set ``T`` greater than zero or, with
-  ``filling``, another ``Ncond_round_mode`` than ``"as-is"``. The program stops with
+  **description :** at ``T = 0`` a whole number of states is filled. Set ``T`` greater than zero (``2Sz`` must
+  then be free) or, with ``filling``, a rounding ``Ncond_round_mode`` such as ``"round"``. The program stops with
   ``trustme_interaction_range = true``, too.
 
   **mode :** UHFr, UHFk

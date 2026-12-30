@@ -793,14 +793,16 @@ class UHFk(solver_base):
 
         if print_level > 0:
             logger.info("step, rest, energy, NCond, Sz")
-        if print_check is not None:
-            fch = open(os.path.join(path_to_output, print_check), "w")
 
         self._make_ham_trans() # T_ab(k)
         self._make_ham_inter() # J_ab(r)
         self._detect_blocks()  # Detect block-diagonal structure
 
         self.Green = self._initial_green(green_info)
+
+        # opened only now: a refused initial state leaves an earlier log as it is
+        if print_check is not None:
+            fch = open(os.path.join(path_to_output, print_check), "w")
 
         # the convergence record (scf_status.dat), defined before the loop
         # so that a run of zero steps has one too
