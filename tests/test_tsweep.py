@@ -98,7 +98,8 @@ def test_documented_example_passes_preflight():
     base = {
         "mode": {"param": {"T": 0.02, "CellShape": [32, 32, 1],
                            "Nmat": 512, "filling": 0.75}},
-        "file": {"input": {}, "output": {"path_to_output": "output"}},
+        "file": {"input": {}, "output": {"path_to_output": "output",
+                                         "green": "green"}},
         "eliashberg": {"frequency": "dynamic", "chi0q_mode": "flex",
                        "pairing_type": "singlet",
                        "solver_mode": "eigenvalue"},
@@ -165,6 +166,64 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
     # the static solver does not read the key
     base["eliashberg"].update({key: 1.5, "frequency": "static"})
     ts.preflight(base, {"run_eliashberg": True})
+
+
+def _check_green_of_sweep(base, tmp_path, run_eliashberg=True):
+    ts.run(dict(base, continuation={
+        "temperatures": [0.02, 0.01], "run_eliashberg": run_eliashberg}),
+        base_dir=str(tmp_path), dry_run=True)
+
+
+def _dynamic_flex_base():
+    base = _valid_base()
+    base["eliashberg"].update(frequency="dynamic", chi0q_mode="flex")
+    return base
+
+
+def test_sweep_requires_the_green_file_of_the_dynamic_solver(tmp_path):
+    """hwave_sc builds the pair bubble from the Green function of the FLEX step
+    and stopped only after that step when the file was not written (#493)."""
+    base = _dynamic_flex_base()
+    with pytest.raises(ValueError, match=r"\[file.output\] green"):
+        _check_green_of_sweep(base, tmp_path)
+    _check_green_of_sweep(base, tmp_path, run_eliashberg=False)     # FLEX only
+    base["file"]["output"]["green"] = "green"
+    _check_green_of_sweep(base, tmp_path)
+    # written under a name that hwave_sc does not read
+    base["file"]["output"]["green"] = "g_dressed"
+    with pytest.raises(ValueError, match="flex_green"):
+        _check_green_of_sweep(base, tmp_path)
+    base["eliashberg"]["flex_green"] = "g_dressed.npz"
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_sweep_accepts_a_green_file_that_exists(tmp_path):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["flex_green"] = str(tmp_path / "green.npz")
+    # an absolute name is not written by the sweep, whatever green is
+    for green in (None, "green"):
+        if green is not None:
+            base["file"]["output"]["green"] = green
+        with pytest.raises(ValueError, match="green"):
+            _check_green_of_sweep(base, tmp_path)
+    (tmp_path / "green.npz").touch()
+    _check_green_of_sweep(base, tmp_path)
+    # one file per rung, next to its output directory
+    del base["file"]["output"]["green"]
+    base["eliashberg"]["flex_green"] = os.path.join("..", "staged.npz")
+    for idx, T in enumerate((0.02, 0.01)):
+        with pytest.raises(ValueError, match="green"):
+            _check_green_of_sweep(base, tmp_path)
+        rdir = ts.rung_dir(str(tmp_path / "tsweep"), idx, T)
+        os.makedirs(os.path.join(rdir, "output"))
+        open(os.path.join(rdir, "staged.npz"), "w").close()
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_sweep_leaves_the_green_file_of_the_static_solver_optional(tmp_path):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["frequency"] = "static"
+    _check_green_of_sweep(base, tmp_path)
 
 
 @pytest.mark.parametrize("frequency", ["static", "dynamic"])
@@ -475,6 +534,48 @@ def test_main_dry_run(monkeypatch, tmp_path, capsys):
     ts.main()
     # dry-run writes a summary of planned rungs, invokes no solver
     assert (tmp_path / "sweep" / "lambda_vs_T.dat").exists()
+
+
+def _run_main(monkeypatch, tmp_path, *options, frequency="static", output=""):
+    """Exit status of the command ``hwave_tsweep`` over three temperatures."""
+    toml_path = tmp_path / "in.toml"
+    toml_path.write_text(
+        '[mode.param]\nCellShape=[2,2,1]\nNmat=16\nfilling=0.5\n'
+        '[file.input]\n[file.output]\n%s\n'
+        '[eliashberg]\nfrequency="%s"\nchi0q_mode="flex"\n'
+        '[continuation]\ntemperatures=[0.01,0.008,0.006]\noutput_dir="sweep"\n'
+        % (output, frequency))
+    monkeypatch.setattr("sys.argv", ["hwave_tsweep", str(toml_path), *options])
+    try:
+        ts.main()
+    except SystemExit as exc:
+        return exc.code or 0
+    return 0
+
+
+@pytest.mark.parametrize("options, nrows", [((), 2), (("--keep-going",), 3)])
+def test_main_exit_status_of_a_failed_rung(monkeypatch, tmp_path, caplog, options, nrows):
+    """A sweep with a failed rung ended with exit status 0 (#493)."""
+    _install_fake_solvers(monkeypatch, tmp_path, fail_at=0.008)
+    assert _run_main(monkeypatch, tmp_path, *options) == 1
+    rows = ts.read_summary_rows(str(tmp_path / "sweep" / "lambda_vs_T.dat"))
+    assert len(rows) == nrows          # the summary is still written
+    assert "T=0.008" in caplog.records[-1].getMessage()
+
+
+@pytest.mark.parametrize("options", [(), ("--dry-run",)])
+def test_main_exit_status_of_a_successful_sweep(monkeypatch, tmp_path, options):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    assert _run_main(monkeypatch, tmp_path, *options) == 0
+
+
+def test_main_dry_run_reports_the_missing_green_file(monkeypatch, tmp_path):
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match=r"\[file.output\] green"):
+        _run_main(monkeypatch, tmp_path, "--dry-run", frequency="dynamic")
+    assert calls["flex"] == []
+    assert _run_main(monkeypatch, tmp_path, "--dry-run", frequency="dynamic",
+                     output='green="green"') == 0
 
 
 # --- resume / restart (issue #64) -------------------------------------------
