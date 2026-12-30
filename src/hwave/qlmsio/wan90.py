@@ -70,8 +70,10 @@ def read_geom(name_in):
     Raises
     ------
     SystemExit
-        If the file is not found or a line is malformed. Blank lines after
-        the number of orbitals are ignored.
+        If the file is not found
+    ValueError
+        If a line is malformed; the message names the file and the line.
+        Blank lines after the number of orbitals are ignored.
     """
     try:
         with open(name_in, 'r') as f:
@@ -83,15 +85,14 @@ def read_geom(name_in):
 
     def _malformed(idx, expected):
         found = repr(l_strip[idx]) if idx < len(l_strip) else "the end of the file"
-        logger.error("read_geom: {}, line {}: expected {}, found {}".format(
+        return ValueError("read_geom: {}, line {}: expected {}, found {}".format(
             name_in, idx + 1, expected, found))
-        exit(1)
 
     def _vector(idx, expected):
         try:
             x, y, z = [float(v) for v in l_strip[idx].split()[:3]]
         except (IndexError, ValueError):
-            _malformed(idx, expected)
+            raise _malformed(idx, expected) from None
         return x, y, z
 
     rvec = np.zeros((3, 3), dtype=float)
@@ -103,7 +104,7 @@ def read_geom(name_in):
     except (IndexError, ValueError):
         norb = 0
     if norb < 1:
-        _malformed(3, "the number of orbitals")
+        raise _malformed(3, "the number of orbitals")
 
     center = np.zeros((norb, 3), dtype=float)
     count = 0
@@ -111,7 +112,7 @@ def read_geom(name_in):
         if not l_strip[idx]:
             continue
         if count == norb:
-            _malformed(idx, "no more than {} orbital position(s)".format(norb))
+            raise _malformed(idx, "no more than {} orbital position(s)".format(norb))
         center[count] = _vector(idx, "three numbers (an orbital position)")
         count += 1
 

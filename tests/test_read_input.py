@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Robustness tests for the real-space input reader (read_input.py)."""
 
+import bz2
 import contextlib
+import gzip
+import lzma
 import os
 import tempfile
 import unittest
@@ -57,6 +60,17 @@ class TestReadGreen(unittest.TestCase):
                 self.assertEqual(len(log.output), 1)
                 self.assertIn(path, log.output[0])
                 self.assertIn("found=3", log.output[0])
+
+    def test_compressed_file(self):
+        for suffix, module in ((".gz", gzip), (".bz2", bz2), (".xz", lzma)):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "greenone.dat" + suffix)
+                with module.open(path, "wt") as f:
+                    f.write("c\nngreen 3\nc\nc\nc\n0 0 0 0\n0 1 0 1\n")
+                with self.assertLogs("qlms.read_input", level="WARNING") as log:
+                    data = _stub({"onebodyg": path})._read_green("onebodyg")
+                self.assertEqual(data.shape, (2, 4))
+                self.assertIn("expected=3, found=2", log.output[0])
 
     def test_right_number_of_entries_is_silent(self):
         with self.assertNoLogs("qlms.read_input", level="WARNING") \

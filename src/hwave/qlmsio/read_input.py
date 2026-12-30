@@ -1,5 +1,9 @@
+import bz2
+import gzip
 import logging
+import lzma
 import numpy as np
+import os
 import re
 from requests.structures import CaseInsensitiveDict
 
@@ -87,8 +91,12 @@ class QLMSInput():
     def _check_green_count(self, file_name, found):
         """Warn when line 2 does not declare the number of entries that follow.
         The entries are used as listed."""
-        with open(file_name, "r") as f:
-            words = (f.readlines()[1:2] or [""])[0].split()
+        # np.loadtxt reads compressed files too
+        opener = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}.get(
+            os.path.splitext(file_name)[1], open)
+        with opener(file_name, "rt", errors="replace") as f:
+            f.readline()
+            words = f.readline().split()
         try:
             count = int(words[1])
         except (IndexError, ValueError):

@@ -44,6 +44,13 @@ def test_read_geom_ignores_blank_lines(tmp_path, lines):
     np.testing.assert_array_equal(geom["center"], [[0, 0, 0], [0.5, 0, 0]])
 
 
+def test_read_geom_pads_missing_positions_with_zeros(tmp_path):
+    path = tmp_path / "geom.dat"
+    path.write_text("\n".join(_GEOM[:5]) + "\n")
+    geom = wan90.read_geom(str(path))
+    np.testing.assert_array_equal(geom["center"], np.zeros((2, 3)))
+
+
 @pytest.mark.parametrize("lines, where", [
     ([], "line 1"),
     (_GEOM[:3], "line 4"),
@@ -55,13 +62,12 @@ def test_read_geom_ignores_blank_lines(tmp_path, lines):
     (_GEOM[:5] + ["0.5 0 x"], "line 6"),
     (_GEOM + ["", "0 0 0"], "line 8"),
 ])
-def test_read_geom_names_the_malformed_line(tmp_path, caplog, lines, where):
+def test_read_geom_names_the_malformed_line(tmp_path, lines, where):
     path = tmp_path / "geom.dat"
     path.write_text("\n".join(lines) + "\n" if lines else "")
-    with pytest.raises(SystemExit) as exc:
+    with pytest.raises(ValueError) as exc:
         wan90.read_geom(str(path))
-    assert exc.value.code == 1
-    message = caplog.records[-1].getMessage()
+    message = str(exc.value)
     assert str(path) in message and where + ":" in message
 
 
