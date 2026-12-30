@@ -71,6 +71,7 @@ Parameters
 
    **Description :**
    An integer giving the total number of components of the one-body Green's functions.
+   A warning is given when it differs from the number of lines that follow; the lines are used as listed.
 
 -  ``[i]``, ``[j]``
 

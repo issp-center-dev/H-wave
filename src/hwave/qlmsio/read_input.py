@@ -81,7 +81,22 @@ class QLMSInput():
                 exit(1)
         else:
             return None
+        self._check_green_count(file_name, len(data))
         return data
+
+    def _check_green_count(self, file_name, found):
+        """Warn when line 2 does not declare the number of entries that follow.
+        The entries are used as listed."""
+        with open(file_name, "r") as f:
+            words = (f.readlines()[1:2] or [""])[0].split()
+        try:
+            count = int(words[1])
+        except (IndexError, ValueError):
+            count = None
+        if count != found:
+            logger.warning(
+                "incorrect number of lines in {}: expected={}, found={}; "
+                "the entries found are used".format(file_name, count, found))
 
     def _load_text(self, file_name, value_type):
         if value_type == "real":

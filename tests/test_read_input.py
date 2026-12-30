@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Robustness tests for the real-space input reader (read_input.py)."""
 
+import contextlib
 import os
 import tempfile
 import unittest
@@ -37,6 +38,31 @@ class TestReadGreen(unittest.TestCase):
             os.remove(path)
         self.assertEqual(data.ndim, 2)
         self.assertEqual(data.shape, (1, 4))
+
+    def _read(self, declared, rows):
+        path = _write(["comment", declared, "h2", "h3", "h4"] + rows)
+        try:
+            return path, _stub({"onebodyg": path})._read_green("onebodyg")
+        finally:
+            os.remove(path)
+
+    def test_wrong_number_of_entries_is_reported(self):
+        # the entries were read without a message (#494)
+        rows = ["0 0 0 0", "0 1 0 1  # comment", "", "1 0 1 0"]
+        for declared in ("ngreen 4", "ngreen 2", "ngreen", "ngreen three", ""):
+            with self.subTest(declared=declared):
+                with self.assertLogs("qlms.read_input", level="WARNING") as log:
+                    path, data = self._read(declared, rows)
+                self.assertEqual(data.shape, (3, 4))      # still read as listed
+                self.assertEqual(len(log.output), 1)
+                self.assertIn(path, log.output[0])
+                self.assertIn("found=3", log.output[0])
+
+    def test_right_number_of_entries_is_silent(self):
+        with self.assertNoLogs("qlms.read_input", level="WARNING") \
+                if hasattr(self, "assertNoLogs") else contextlib.nullcontext():
+            _, data = self._read("ngreen 2", ["0 0 0 0", "0 1 0 1"])
+        self.assertEqual(data.shape, (2, 4))
 
 
 class TestLoadTextRobustness(unittest.TestCase):
