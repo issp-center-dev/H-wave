@@ -282,7 +282,27 @@ def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, share
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     from hwave.solver.eliashberg.output import check_sc_output_names
     from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+    from hwave.solver.base import ParamDict
+    from hwave.solver.flex import FLEX
     spin_orbital = _resolve_spin_orbital_flag(base)
+    # Use the solver's parser and artifact names for the optional bond files.
+    # They also belong to the sweep: a locally distinct file can overwrite
+    # another temperature's output or the summary/manifest outside its rung.
+    param = ParamDict(base.get("mode", {}).get("param", {}) or {})
+    bond_labels = set()
+    if param.get("longitudinal_bond_channels", False):
+        parsed = FLEX._parse_phase_b_keys(base["mode"])
+        if param.get("IterationMax", 100) > 0:
+            if parsed["longitudinal_bond_output_full"]:
+                bond_labels.add("[file.output] longitudinal_bond")
+                if not spin_orbital and parsed["longitudinal_bond_output_layout"] == "sidecar":
+                    bond_labels.update("[file.output] longitudinal_bond ({})".format(member)
+                                       for member in ("chi_s_w", "chi_c_w"))
+            pairing = parsed["longitudinal_bond_pairing"]
+            if pairing != "none":
+                bond_labels.update("[file.output] {}_bond_{}".format(kind, channel)
+                                   for channel in pairing
+                                   for kind in ("eliashberg", "eigenvalue", "gap"))
     flex_out = dict(base.get("file", {}).get("output", {}))
     flex_out["scf_status"] = scf_status_file_name(flex_out)
     if warm_start and not flex_out.get("sigma"):
@@ -306,6 +326,8 @@ def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, share
         if run_eliashberg:
             check_sc_output_names(rung_out, *names.values(), gap_npz)
         written = {}
+        files.extend((label, path) for label, path in FLEX._output_artifacts(
+            dict(flex_out, path_to_output=rung_out)) if label in bond_labels)
         for key in ("chiq", "chiq_s", "chiq_c", "chi0q", "green", "sigma", "energy",
                     "scf_status"):
             name = flex_out.get(key)

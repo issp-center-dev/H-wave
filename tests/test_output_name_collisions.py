@@ -358,6 +358,77 @@ class TestSweep(_Base):
         with _quiet():
             tsweep.run(config, base_dir=str(self.tmp), dry_run=True)
 
+    def _bond_input(self, output=(), pairing="none", layout="npz"):
+        config = self._input(output)
+        config["mode"]["param"].update(
+            flex_hartree_fock=True, longitudinal_bond_channels=True,
+            longitudinal_bond_output_full=True,
+            longitudinal_bond_output_layout=layout,
+            longitudinal_bond_pairing=pairing)
+        config["continuation"].update(run_eliashberg=False, seed_gap=False)
+        config["eliashberg"].pop("pairing_type", None)
+        return config
+
+    def test_bond_files_cannot_replace_shared_files_or_other_temperatures(self):
+        cases = [("longitudinal_bond", "none", "npz")]
+        cases += [(kind + "_bond_" + channel, channel, "npz")
+                  for channel in ("singlet", "triplet")
+                  for kind in ("eliashberg", "eigenvalue", "gap")]
+        for key, pairing, layout in cases:
+            for shared in (False, True):
+                with self.subTest(key=key, shared=shared):
+                    name = str(self.tmp / "sweep" / "shared.npz")
+                    config = self._bond_input({key: name}, pairing, layout)
+                    if shared:
+                        config["continuation"].update(
+                            temperatures=[4.0], summary_file="shared.npz")
+                    self._refused(config, _SAME)
+
+    def test_bond_sidecars_and_default_pairing_files(self):
+        config = self._bond_input(layout="sidecar")
+        config["continuation"].update(
+            temperatures=[4.0],
+            summary_file="000_T4/output/longitudinal_bond_chi_s_w.npy")
+        self._refused(config, _SAME)
+        config = self._bond_input(pairing="both")
+        config["continuation"].update(
+            temperatures=[4.0],
+            summary_file="000_T4/output/eigenvalue_bond_triplet.dat")
+        self._refused(config, _SAME)
+        # A text pairing file can overwrite the manifest itself.
+        config = self._bond_input(
+            {"gap_bond_singlet": "../../tsweep_manifest.json"}, "singlet")
+        self._refused(config, _SAME)
+
+    def test_bond_collision_preserves_an_existing_sweep(self):
+        sweep = self.tmp / "sweep"
+        sweep.mkdir()
+        shared = sweep / "shared.npz"
+        shared.write_bytes(b"previous bond output")
+        before = (shared.read_bytes(), shared.stat().st_mtime_ns)
+        config = self._bond_input({"longitudinal_bond": str(shared)})
+        config["continuation"]["summary_file"] = "shared.npz"
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run), _quiet(), \
+                    mock.patch.object(qlms, "run") as run, \
+                    self.assertRaisesRegex(ValueError, _SAME):
+                tsweep.run(config, base_dir=str(self.tmp), dry_run=dry_run)
+            run.assert_not_called()
+            self.assertEqual((shared.read_bytes(), shared.stat().st_mtime_ns), before)
+            self.assertEqual(list(sweep.iterdir()), [shared])
+
+    def test_distinct_and_inactive_bond_outputs_are_accepted(self):
+        for layout in ("npz", "sidecar"):
+            config = self._bond_input(pairing="both", layout=layout)
+            with self.subTest(layout=layout), _quiet():
+                tsweep.run(config, base_dir=str(self.tmp), dry_run=True)
+        # The archive and its sidecars do not exist when output_full is false.
+        config = self._bond_input({"longitudinal_bond": "../../shared.npz"})
+        config["mode"]["param"]["longitudinal_bond_output_full"] = False
+        config["continuation"]["summary_file"] = "shared.npz"
+        with _quiet():
+            tsweep.run(config, base_dir=str(self.tmp), dry_run=True)
+
     def test_other_names_are_accepted(self):
         for eli, output in (({}, {}), ({"frequency": "dynamic"}, {}),
                             ({}, {"green": "gap_dynamic"}),

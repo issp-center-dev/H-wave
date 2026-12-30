@@ -7320,7 +7320,8 @@ class FLEX(RPA):
                         "eigenvalue_bond_singlet", "eigenvalue_bond_triplet",
                         "gap_bond_singlet", "gap_bond_triplet")
 
-    def _output_artifacts(self, info_outputfile):
+    @staticmethod
+    def _output_artifacts(info_outputfile):
         """``[(label, path)]`` of every file a FLEX run can write, made from
         ``info_outputfile`` and the default names only (no solver state, so
         it serves objects built with ``__new__`` and every configuration):
