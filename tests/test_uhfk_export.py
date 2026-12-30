@@ -17,6 +17,8 @@ class TestExportInteractionRoundTrip(unittest.TestCase):
         # read_w90 (which subtracts 1) recovers the original 0-based indices.
         solver = UHFk.__new__(UHFk)
         solver.norb = 2
+        solver.has_sublattice = False
+        solver.spin_resolved_transfer = False
         original = {
             ((0, 0, 0), (0, 1)): 2.0 + 0.0j,
             ((1, 0, 0), (1, 1)): -1.0 + 0.0j,
