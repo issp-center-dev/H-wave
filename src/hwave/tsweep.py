@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import os
+import sys
 
 import numpy as np
 
@@ -192,6 +193,32 @@ def _check_so_flex_handover(base):
         owner[written] = key
 
 
+def _check_flex_green_handover(base):
+    """Refuse a sweep whose dynamic pairing step would not find the Green
+    function of its own rung: ``hwave_sc`` reads it from the output of the FLEX
+    step, which writes it only when ``[file.output] green`` is set."""
+    from requests.structures import CaseInsensitiveDict
+    eli = CaseInsensitiveDict(base.get("eliashberg", {}))
+    if eliashberg_frequency(base) != "dynamic" or eli.get("chi0q_mode") != "flex":
+        return
+    read = str(eli.get("flex_green", "green.npz"))
+    if os.path.isabs(read):
+        return                      # not a file of the rung
+    # FLEX looks the key up exactly as it is written here
+    name = base.get("file", {}).get("output", {}).get("green")
+    head = ("a temperature sweep with run_eliashberg = true, frequency = "
+            "\"dynamic\" and chi0q_mode = \"flex\" reads the Green function "
+            "of the FLEX step of each rung; ")
+    if not name:
+        raise ValueError(
+            head + "set [file.output] green (in lower case), e.g. green = \"green\".")
+    written = name if str(name).endswith(".npz") else "%s.npz" % name
+    if os.path.normpath(read) != os.path.normpath(written):
+        raise ValueError(
+            head + "it is read as [eliashberg] flex_green = %r, but the FLEX step "
+            "writes %r ([file.output] green); make the two names agree." % (read, written))
+
+
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import (
@@ -257,6 +284,8 @@ def preflight(base, cont):
                 "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
                 "filling; a sweep with run_eliashberg = true does not support Ncond.")
         _check_so_flex_handover(base)
+    elif cont.get("run_eliashberg", True):
+        _check_flex_green_handover(base)
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
@@ -1211,8 +1240,13 @@ def main():
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with open(args.input, "rb") as f:
         input_dict = tomli.load(f)
-    run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
-        keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
+    rows = run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
+               keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
+    failed = [row["T"] for row in rows if row["status"] == "error"]
+    if failed:
+        logger.error("%d temperature(s) of the sweep failed: %s", len(failed),
+                     ", ".join("T=%g" % T for T in failed))
+        sys.exit(1)
 
 
 if __name__ == "__main__":
