@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>7.3. Linearized Eliashberg equation &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>8.3. Linearized Eliashberg equation &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="7.4. RPA and FLEX: support and equivalence" href="rpa_flex_equivalence.html" />
-    <link rel="prev" title="7.2. Random Phase Approximation" href="rpa.html" />
+    <link rel="next" title="8.4. RPA and FLEX: support and equivalence" href="rpa_flex_equivalence.html" />
+    <link rel="prev" title="8.2. Random Phase Approximation" href="rpa.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -35,9 +35,9 @@
           <div class="body" role="main">
             
   <section id="linearized-eliashberg-equation">
-<span id="algorithm-eliashberg"></span><h1><span class="section-number">7.3. </span>Linearized Eliashberg equation<a class="headerlink" href="#linearized-eliashberg-equation" title="Link to this heading">¶</a></h1>
+<span id="algorithm-eliashberg"></span><h1><span class="section-number">8.3. </span>Linearized Eliashberg equation<a class="headerlink" href="#linearized-eliashberg-equation" title="Link to this heading">¶</a></h1>
 <section id="overview">
-<h2><span class="section-number">7.3.1. </span>Overview<a class="headerlink" href="#overview" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.3.1. </span>Overview<a class="headerlink" href="#overview" title="Link to this heading">¶</a></h2>
 <p>The linearized Eliashberg equation solver (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>) analyzes
 superconducting instabilities by solving the eigenvalue problem
 of the linearized gap equation within the RPA framework.
@@ -59,20 +59,20 @@ both run.</p>
 </div>
 </section>
 <section id="green-s-function">
-<h2><span class="section-number">7.3.2. </span>Green’s function<a class="headerlink" href="#green-s-function" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.3.2. </span>Green’s function<a class="headerlink" href="#green-s-function" title="Link to this heading">¶</a></h2>
 <p>The non-interacting one-body Hamiltonian in k-space is obtained
 by Fourier transformation of the hopping integrals:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-0">
-<span class="eqno">(7.42)<a class="headerlink" href="#equation-algorithm-eliashberg-0" title="Link to this equation">¶</a></span>\[\varepsilon_{\alpha\beta}(\mathbf{k})
+<span class="eqno">(8.43)<a class="headerlink" href="#equation-algorithm-eliashberg-0" title="Link to this equation">¶</a></span>\[\varepsilon_{\alpha\beta}(\mathbf{k})
 = \sum_{\mathbf{R}} t^{\alpha\beta}_{\mathbf{R}}\,
   e^{i\mathbf{k}\cdot\mathbf{R}}\]</div>
 <p>Diagonalizing the Hamiltonian at each k-point:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-1">
-<span class="eqno">(7.43)<a class="headerlink" href="#equation-algorithm-eliashberg-1" title="Link to this equation">¶</a></span>\[\sum_\beta \varepsilon_{\alpha\beta}(\mathbf{k})\, u_{\beta m}(\mathbf{k})
+<span class="eqno">(8.44)<a class="headerlink" href="#equation-algorithm-eliashberg-1" title="Link to this equation">¶</a></span>\[\sum_\beta \varepsilon_{\alpha\beta}(\mathbf{k})\, u_{\beta m}(\mathbf{k})
 = \xi_m(\mathbf{k})\, u_{\alpha m}(\mathbf{k})\]</div>
 <p>the non-interacting Green’s function is given by</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-2">
-<span class="eqno">(7.44)<a class="headerlink" href="#equation-algorithm-eliashberg-2" title="Link to this equation">¶</a></span>\[G_{\alpha\beta}(\mathbf{k}, i\omega_n)
+<span class="eqno">(8.45)<a class="headerlink" href="#equation-algorithm-eliashberg-2" title="Link to this equation">¶</a></span>\[G_{\alpha\beta}(\mathbf{k}, i\omega_n)
 = \sum_{m} \frac{u_{\alpha m}(\mathbf{k})\, u^*_{\beta m}(\mathbf{k})}
                  {i\omega_n - (\xi_m(\mathbf{k}) - \mu)}\]</div>
 <p>where <span class="math notranslate nohighlight">\(\omega_n = \pi(2n+1)/\beta\)</span> are the fermionic Matsubara frequencies,
@@ -80,7 +80,7 @@ by Fourier transformation of the hopping integrals:</p>
 and <span class="math notranslate nohighlight">\(\beta = 1/T\)</span> is the inverse temperature.</p>
 </section>
 <section id="pairing-vertex">
-<h2><span class="section-number">7.3.3. </span>Pairing vertex<a class="headerlink" href="#pairing-vertex" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.3.3. </span>Pairing vertex<a class="headerlink" href="#pairing-vertex" title="Link to this heading">¶</a></h2>
 <section id="simple-mode">
 <h3>Simple mode<a class="headerlink" href="#simple-mode" title="Link to this heading">¶</a></h3>
 <p>When only <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> (<span class="math notranslate nohighlight">\(U\)</span>) and <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> (<span class="math notranslate nohighlight">\(V\)</span>)
@@ -95,21 +95,21 @@ inert imaginary part folded to the real coefficient. (Since version 2.0 a one-si
 only closed files reach this point; earlier versions of the simple mode
 read a one-sided file with the raw one-sided phase.):</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-3">
-<span class="eqno">(7.45)<a class="headerlink" href="#equation-algorithm-eliashberg-3" title="Link to this equation">¶</a></span>\[W_s = -U, \qquad W_c = U + 2V\]</div>
+<span class="eqno">(8.46)<a class="headerlink" href="#equation-algorithm-eliashberg-3" title="Link to this equation">¶</a></span>\[W_s = -U, \qquad W_c = U + 2V\]</div>
 <p>The RPA susceptibilities are</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-4">
-<span class="eqno">(7.46)<a class="headerlink" href="#equation-algorithm-eliashberg-4" title="Link to this equation">¶</a></span>\[\hat{X}^s(\mathbf{q}) = \left[\hat{I} - \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
+<span class="eqno">(8.47)<a class="headerlink" href="#equation-algorithm-eliashberg-4" title="Link to this equation">¶</a></span>\[\hat{X}^s(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-5">
-<span class="eqno">(7.47)<a class="headerlink" href="#equation-algorithm-eliashberg-5" title="Link to this equation">¶</a></span>\[\hat{X}^c(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_c\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
+<span class="eqno">(8.48)<a class="headerlink" href="#equation-algorithm-eliashberg-5" title="Link to this equation">¶</a></span>\[\hat{X}^c(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_c\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
 <p>The singlet pairing vertex is</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-6">
-<span class="eqno">(7.48)<a class="headerlink" href="#equation-algorithm-eliashberg-6" title="Link to this equation">¶</a></span>\[V^S_{\alpha\beta}(\mathbf{q})
+<span class="eqno">(8.49)<a class="headerlink" href="#equation-algorithm-eliashberg-6" title="Link to this equation">¶</a></span>\[V^S_{\alpha\beta}(\mathbf{q})
 = \frac{1}{2}(W_c - W_s)_{\alpha\beta}
   + \frac{3}{2} (W_s\, X^s\, W_s)_{\alpha\beta}
   - \frac{1}{2} (W_c\, X^c\, W_c)_{\alpha\beta}\]</div>
 <p>and the triplet pairing vertex is</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-7">
-<span class="eqno">(7.49)<a class="headerlink" href="#equation-algorithm-eliashberg-7" title="Link to this equation">¶</a></span>\[V^T_{\alpha\beta}(\mathbf{q})
+<span class="eqno">(8.50)<a class="headerlink" href="#equation-algorithm-eliashberg-7" title="Link to this equation">¶</a></span>\[V^T_{\alpha\beta}(\mathbf{q})
 = \frac{1}{2}(W_c + W_s)_{\alpha\beta}
   - \frac{1}{2} (W_s\, X^s\, W_s)_{\alpha\beta}
   - \frac{1}{2} (W_c\, X^c\, W_c)_{\alpha\beta}\]</div>
@@ -165,6 +165,10 @@ The matrix elements are:</p>
 </tr>
 </tbody>
 </table>
+<p>An inter-cell <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> between the same orbitals adds
+<span class="math notranslate nohighlight">\(2V_{l_1 l_1}(\mathbf{q})\)</span> to the <span class="math notranslate nohighlight">\(C\)</span> value of the Intra-orbital row, where
+<span class="math notranslate nohighlight">\(V_{l_1 l_1}(\mathbf{q})\)</span> is its Fourier transform. Without the bond channels an
+inter-cell <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> between different orbitals enters the Density row only.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The Cross-row entries for <span class="math notranslate nohighlight">\(J\)</span>, <span class="math notranslate nohighlight">\(J'\)</span> and <span class="math notranslate nohighlight">\(I\)</span>, and the
@@ -209,47 +213,57 @@ file was computed with that row on the opposite bond.</p>
 </div>
 <p>The RPA susceptibilities are</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-8">
-<span class="eqno">(7.50)<a class="headerlink" href="#equation-algorithm-eliashberg-8" title="Link to this equation">¶</a></span>\[\hat{X}^s(\mathbf{q}) = \left[\hat{I} - \hat{X}^{(0)}(\mathbf{q})\, \hat{S}\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
+<span class="eqno">(8.51)<a class="headerlink" href="#equation-algorithm-eliashberg-8" title="Link to this equation">¶</a></span>\[\hat{X}^s(\mathbf{q}) = \left[\hat{I} - \hat{X}^{(0)}(\mathbf{q})\, \hat{S}\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-9">
-<span class="eqno">(7.51)<a class="headerlink" href="#equation-algorithm-eliashberg-9" title="Link to this equation">¶</a></span>\[\hat{X}^c(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{C}\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
+<span class="eqno">(8.52)<a class="headerlink" href="#equation-algorithm-eliashberg-9" title="Link to this equation">¶</a></span>\[\hat{X}^c(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{C}\right]^{-1} \hat{X}^{(0)}(\mathbf{q})\]</div>
 <p>The singlet pairing vertex is</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-10">
-<span class="eqno">(7.52)<a class="headerlink" href="#equation-algorithm-eliashberg-10" title="Link to this equation">¶</a></span>\[\hat{V}^S(\mathbf{q})
+<span class="eqno">(8.53)<a class="headerlink" href="#equation-algorithm-eliashberg-10" title="Link to this equation">¶</a></span>\[\hat{V}^S(\mathbf{q})
 = \frac{3}{2}\, \hat{S}\, \hat{X}^s(\mathbf{q})\, \hat{S}
   - \frac{1}{2}\, \hat{C}\, \hat{X}^c(\mathbf{q})\, \hat{C}
   + \frac{1}{2}(\hat{S} + \hat{C})\]</div>
 <p>and the triplet pairing vertex is</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-11">
-<span class="eqno">(7.53)<a class="headerlink" href="#equation-algorithm-eliashberg-11" title="Link to this equation">¶</a></span>\[\hat{V}^T(\mathbf{q})
+<span class="eqno">(8.54)<a class="headerlink" href="#equation-algorithm-eliashberg-11" title="Link to this equation">¶</a></span>\[\hat{V}^T(\mathbf{q})
 = -\frac{1}{2}\, \hat{S}\, \hat{X}^s(\mathbf{q})\, \hat{S}
   - \frac{1}{2}\, \hat{C}\, \hat{X}^c(\mathbf{q})\, \hat{C}
-  + \frac{1}{2}(\hat{C} - \hat{S})\]</div>
+  + \frac{1}{2}(\hat{C} - \hat{S})'\]</div>
+<p>where the prime means that the elements with <span class="math notranslate nohighlight">\(l_1 = l_3 \neq l_2 = l_4\)</span>
+(the Cross row of the table) are set to zero. In the first-order pairing term
+such an element is the exchange image of the Density element of the same
+interaction, so on a gap of triplet parity keeping both would count that
+interaction twice (issue #262).</p>
 </section>
 </section>
 <section id="id2">
-<h2><span class="section-number">7.3.4. </span>Linearized Eliashberg equation<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.3.4. </span>Linearized Eliashberg equation<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <p>The linearized Eliashberg equation is formulated as an eigenvalue problem:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-12">
-<span class="eqno">(7.54)<a class="headerlink" href="#equation-algorithm-eliashberg-12" title="Link to this equation">¶</a></span>\[\lambda\, \Sigma_{\alpha\beta}(\mathbf{k})
-= -\frac{T}{N_L} \sum_{\mathbf{k}', n', \alpha', \beta'}
-  V_{\alpha\alpha';\beta\beta'}(\mathbf{k} - \mathbf{k}')
-  \, G_{\alpha\alpha'}(\mathbf{k}', i\omega_{n'})
-  \, G_{\beta\beta'}(-\mathbf{k}', -i\omega_{n'})
+<span class="eqno">(8.55)<a class="headerlink" href="#equation-algorithm-eliashberg-12" title="Link to this equation">¶</a></span>\[\lambda\, \Sigma_{\alpha\beta}(\mathbf{k})
+= -\frac{T}{N_L} \sum_{\mathbf{k}', n'} \sum_{\gamma\delta\alpha'\beta'}
+  V_{\alpha\gamma,\delta\beta}(\mathbf{k} - \mathbf{k}')
+  \, G_{\gamma\alpha'}(\mathbf{k}', i\omega_{n'})
+  \, G_{\delta\beta'}(-\mathbf{k}', -i\omega_{n'})
   \, \Sigma_{\alpha'\beta'}(\mathbf{k}')\]</div>
 <p>where <span class="math notranslate nohighlight">\(\Sigma_{\alpha\beta}(\mathbf{k})\)</span> is the anomalous self-energy
 (gap function), and the right-hand side defines the Eliashberg kernel
-<span class="math notranslate nohighlight">\(K[\Sigma]\)</span>.</p>
+<span class="math notranslate nohighlight">\(K[\Sigma]\)</span>. The index pairs of the vertex are those of the general mode,
+<span class="math notranslate nohighlight">\((l_1, l_2) = (\alpha, \gamma)\)</span> and <span class="math notranslate nohighlight">\((l_3, l_4) = (\delta, \beta)\)</span>.
+In the simple mode the vertex has two indices,
+<span class="math notranslate nohighlight">\(V_{\alpha\gamma,\delta\beta} = \delta_{\alpha\gamma}\,\delta_{\delta\beta}\, V_{\alpha\beta}\)</span>.</p>
 <p>The superconducting instability occurs when <span class="math notranslate nohighlight">\(\lambda = 1\)</span>.
 Only positive eigenvalues are physically relevant for the SC transition.</p>
 <section id="two-particle-green-s-function">
 <h3>Two-particle Green’s function<a class="headerlink" href="#two-particle-green-s-function" title="Link to this heading">¶</a></h3>
-<p>The Matsubara frequency summation is carried out over the finite grid of
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies to obtain the two-particle Green’s function:</p>
+<p>The two-particle Green’s function is defined by the sum over all Matsubara
+frequencies:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-13">
-<span class="eqno">(7.55)<a class="headerlink" href="#equation-algorithm-eliashberg-13" title="Link to this equation">¶</a></span>\[G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{q})
-= \frac{T}{N_L} \sum_{\mathbf{k}, n}
+<span class="eqno">(8.56)<a class="headerlink" href="#equation-algorithm-eliashberg-13" title="Link to this equation">¶</a></span>\[G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{k})
+= T \sum_{n}
   G_{\alpha\gamma}(\mathbf{k}, i\omega_n)\,
-  G_{\beta\delta}(-\mathbf{k}+\mathbf{q}, -i\omega_n)\]</div>
+  G_{\beta\delta}(-\mathbf{k}, -i\omega_n)\]</div>
+<p>In the calculation the sum is taken over the finite grid of <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies,
+and the contribution of the omitted frequencies is added as described in the note below.</p>
 <p>This reduces the Eliashberg kernel to a convolution in k-space,
 which is efficiently computed using the Fast Fourier Transform (FFT).</p>
 <div class="admonition note">
@@ -292,7 +306,7 @@ a convolution of the pairing vertex <span class="math notranslate nohighlight">\
 of <span class="math notranslate nohighlight">\(G^{(2)}\)</span> and the gap function.
 This convolution is computed efficiently as:</p>
 <ol class="arabic simple">
-<li><p>Inverse FFT of <span class="math notranslate nohighlight">\(V(\mathbf{q})\)</span> and <span class="math notranslate nohighlight">\(G^{(2)}(\mathbf{q}) \cdot \Sigma(\mathbf{q})\)</span> to real space.</p></li>
+<li><p>Inverse FFT of <span class="math notranslate nohighlight">\(V(\mathbf{q})\)</span> and <span class="math notranslate nohighlight">\(G^{(2)}(\mathbf{k}) \cdot \Sigma(\mathbf{k})\)</span> to real space.</p></li>
 <li><p>Pointwise multiplication in real space.</p></li>
 <li><p>FFT back to k-space.</p></li>
 </ol>
@@ -300,24 +314,37 @@ This convolution is computed efficiently as:</p>
 </section>
 </section>
 <section id="numerical-methods">
-<h2><span class="section-number">7.3.5. </span>Numerical methods<a class="headerlink" href="#numerical-methods" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.3.5. </span>Numerical methods<a class="headerlink" href="#numerical-methods" title="Link to this heading">¶</a></h2>
 <section id="self-consistent-power-iteration">
 <h3>Self-consistent power iteration<a class="headerlink" href="#self-consistent-power-iteration" title="Link to this heading">¶</a></h3>
-<p>The self-consistent power iteration converges to the eigenmode
-with the largest positive eigenvalue:</p>
+<p>The self-consistent power iteration applies the kernel, with a spectral shift
+<span class="math notranslate nohighlight">\(\sigma \geq 0\)</span>, repeatedly to the initial gap function:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-14">
-<span class="eqno">(7.56)<a class="headerlink" href="#equation-algorithm-eliashberg-14" title="Link to this equation">¶</a></span>\[\Sigma^{(i+1)} = K[\Sigma^{(i)}], \qquad
-\lambda^{(i)} = \|\Sigma^{(i+1)}\|, \qquad
-\Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \lambda^{(i)}\]</div>
-<p>Linear mixing is applied to stabilize convergence:</p>
+<span class="eqno">(8.57)<a class="headerlink" href="#equation-algorithm-eliashberg-14" title="Link to this equation">¶</a></span>\[\Sigma^{(i+1)} = (K + \sigma I)[\Sigma^{(i)}], \qquad
+\Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \|\Sigma^{(i+1)}\|\]</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>, the default of the power iteration, the shift is an
+estimate of the spectral radius of the kernel multiplied by a safety margin. It is chosen
+to make the eigenvalue of the largest real part the dominant one, so the iteration converges
+to the mode of the largest real part among those contained in the initial gap function.
+Because the shift is an estimate, this is not guaranteed for every kernel. Without a shift
+(<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>) the eigenvalue of the largest magnitude dominates; if
+it is negative, the iteration does not converge.</p>
+<p>Without a shift, linear mixing is applied to stabilize convergence:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-15">
-<span class="eqno">(7.57)<a class="headerlink" href="#equation-algorithm-eliashberg-15" title="Link to this equation">¶</a></span>\[\Sigma^{(i+1)} \leftarrow (1-\alpha)\, \Sigma^{(i+1)}_{\rm norm}
+<span class="eqno">(8.58)<a class="headerlink" href="#equation-algorithm-eliashberg-15" title="Link to this equation">¶</a></span>\[\Sigma^{(i+1)} \leftarrow (1-\alpha)\, \Sigma^{(i+1)}_{\rm norm}
 + \alpha\, \Sigma^{(i)}\]</div>
 <p>where <span class="math notranslate nohighlight">\(\alpha\)</span> is the mixing parameter.
-The iteration converges when
-<span class="math notranslate nohighlight">\(\|\Sigma^{(i+1)} - \Sigma^{(i)}\| &lt; \epsilon\)</span>.</p>
+The iteration stops when
+<span class="math notranslate nohighlight">\(\|\Sigma^{(i+1)} - \Sigma^{(i)}\| / (1 - r) &lt; \epsilon\)</span>, where <span class="math notranslate nohighlight">\(r &lt; 1\)</span> is the
+contraction rate of the difference between successive steps (the largest of the recent ones), so that the left-hand side
+estimates the remaining distance to the solution. The reported eigenvalue is
+the Rayleigh quotient of the final gap function with the kernel without the shift,</p>
+<div class="math notranslate nohighlight" id="equation-algorithm-eliashberg-16">
+<span class="eqno">(8.59)<a class="headerlink" href="#equation-algorithm-eliashberg-16" title="Link to this equation">¶</a></span>\[\lambda = \frac{\langle \Sigma | K | \Sigma \rangle}{\langle \Sigma | \Sigma \rangle}\]</div>
+<p>It is reported only when the residual of the eigenvalue equation is
+small as well, and is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> otherwise; see <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>.</p>
 <p>The initial gap function can be set to various symmetries
-(s-wave, <span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>, <span class="math notranslate nohighlight">\(\cos k_x + \cos k_y\)</span>, random, etc.)
+(s-wave, <span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>, extended s-wave <span class="math notranslate nohighlight">\(\cos k_x \cos k_y\)</span>, random, etc.)
 to target specific pairing channels.</p>
 </section>
 <section id="arnoldi-eigenvalue-analysis">
@@ -332,7 +359,7 @@ without requiring explicit construction of the kernel matrix.</p>
 <p>The subspace iteration method propagates multiple vectors simultaneously:</p>
 <ol class="arabic simple">
 <li><p>Apply the kernel to all vectors: <span class="math notranslate nohighlight">\(W = K \cdot V\)</span></p></li>
-<li><p>Compute the Rayleigh quotient: <span class="math notranslate nohighlight">\(H = V^T K V\)</span></p></li>
+<li><p>Compute the Rayleigh quotient: <span class="math notranslate nohighlight">\(H = V^\dagger K V\)</span></p></li>
 <li><p>Eigendecompose the small matrix <span class="math notranslate nohighlight">\(H\)</span></p></li>
 <li><p>Update the subspace with Ritz vectors</p></li>
 <li><p>Re-orthogonalize via QR decomposition</p></li>
@@ -383,36 +410,37 @@ Phys. Rev. B <strong>79</strong>, 224511 (2009).</p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">7. Algorithms</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="uhf.html">7.1. Unrestricted Hartree-Fock method</a></li>
-<li class="toctree-l2"><a class="reference internal" href="rpa.html">7.2. Random Phase Approximation</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">7.3. Linearized Eliashberg equation</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#overview">7.3.1. Overview</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#green-s-function">7.3.2. Green’s function</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#pairing-vertex">7.3.3. Pairing vertex</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id2">7.3.4. Linearized Eliashberg equation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#numerical-methods">7.3.5. Numerical methods</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">8. Algorithms</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="uhf.html">8.1. Unrestricted Hartree-Fock method</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rpa.html">8.2. Random Phase Approximation</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">8.3. Linearized Eliashberg equation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#overview">8.3.1. Overview</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#green-s-function">8.3.2. Green’s function</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#pairing-vertex">8.3.3. Pairing vertex</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id2">8.3.4. Linearized Eliashberg equation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#numerical-methods">8.3.5. Numerical methods</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="rpa_flex_equivalence.html">7.4. RPA and FLEX: support and equivalence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rpa_flex_equivalence.html">8.4. RPA and FLEX: support and equivalence</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
-  <li><a href="al-index.html"><span class="section-number">7. </span>Algorithms</a><ul>
-      <li>Previous: <a href="rpa.html" title="previous chapter"><span class="section-number">7.2. </span>Random Phase Approximation</a></li>
-      <li>Next: <a href="rpa_flex_equivalence.html" title="next chapter"><span class="section-number">7.4. </span>RPA and FLEX: support and equivalence</a></li>
+  <li><a href="al-index.html"><span class="section-number">8. </span>Algorithms</a><ul>
+      <li>Previous: <a href="rpa.html" title="previous chapter"><span class="section-number">8.2. </span>Random Phase Approximation</a></li>
+      <li>Next: <a href="rpa_flex_equivalence.html" title="next chapter"><span class="section-number">8.4. </span>RPA and FLEX: support and equivalence</a></li>
   </ul></li>
   </ul></li>
 </ul>

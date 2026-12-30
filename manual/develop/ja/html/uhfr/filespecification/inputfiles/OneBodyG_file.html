@@ -16,7 +16,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../../../genindex.html" />
     <link rel="search" title="検索" href="../../../search.html" />
-    <link rel="next" title="3.2.3. UHFrの出力ファイル" href="../outputfiles/index_outputfiles.html" />
+    <link rel="next" title="4.2.3. UHFrの出力ファイル" href="../outputfiles/index_outputfiles.html" />
     <link rel="prev" title="Initial指定ファイル" href="Initial_file.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
@@ -88,7 +88,8 @@ NCisAjs         24
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[count]</span></code></p>
 <p><strong>形式 :</strong> int型 (空白不可)</p>
-<p><strong>説明 :</strong> 一体グリーン関数成分の総数を指定します。</p>
+<p><strong>説明 :</strong> 一体グリーン関数成分の総数を指定します。
+続く成分の行数（空行とコメント行は数えません）と異なる場合は警告を出し、書かれている成分をそのまま使います。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[i]</span></code>, <code class="docutils literal notranslate"><span class="pre">[j]</span></code></p>
 <p><strong>形式 :</strong> int型 (空白不可)</p>
@@ -138,34 +139,35 @@ NCisAjs         24
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfr-index.html">3. 実空間UHF(UHFr)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">3.1. チュートリアル</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">3.2. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">3.2.1. 環境設定ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">3.2.2. UHFr用入力ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">3.2.3. UHFrの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfr-index.html">4. 実空間UHF(UHFr)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. チュートリアル</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">4.2.2. UHFr用入力ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">4.2.3. UHFrの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfr-index.html"><span class="section-number">3. </span>実空間UHF(UHFr)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">3.2. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_inputfiles.html"><span class="section-number">3.2.2. </span>UHFr用入力ファイル</a><ul>
+  <li><a href="../../uhfr-index.html"><span class="section-number">4. </span>実空間UHF(UHFr)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_inputfiles.html"><span class="section-number">4.2.2. </span>UHFr用入力ファイル</a><ul>
       <li>Previous: <a href="Initial_file.html" title="前の章へ">Initial指定ファイル</a></li>
-      <li>Next: <a href="../outputfiles/index_outputfiles.html" title="次の章へ"><span class="section-number">3.2.3. </span>UHFrの出力ファイル</a></li>
+      <li>Next: <a href="../outputfiles/index_outputfiles.html" title="次の章へ"><span class="section-number">4.2.3. </span>UHFrの出力ファイル</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

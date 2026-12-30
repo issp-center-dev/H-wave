@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>5.3.2. Input files for RPA &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>6.3.2. Input files for RPA &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../../_static/alabaster.css?v=9814fe92" />
@@ -16,7 +16,7 @@
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
     <link rel="next" title="Geometry input file" href="geometry.html" />
-    <link rel="prev" title="5.3.1. Parameter files" href="../config/index_config.html" />
+    <link rel="prev" title="6.3.1. Parameter files" href="../config/index_config.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
   
@@ -35,7 +35,7 @@
           <div class="body" role="main">
             
   <section id="input-files-for-rpa">
-<span id="ch-howtowannier90-rpa"></span><h1><span class="section-number">5.3.2. </span>Input files for RPA<a class="headerlink" href="#input-files-for-rpa" title="Link to this heading">¶</a></h1>
+<span id="ch-howtowannier90-rpa"></span><h1><span class="section-number">6.3.2. </span>Input files for RPA<a class="headerlink" href="#input-files-for-rpa" title="Link to this heading">¶</a></h1>
 <p>In this section, the input files for the random phase approximation (RPA) are described.
 They are classified into two categories, and written in Wannier90 format.</p>
 <ol class="arabic">
@@ -46,7 +46,7 @@ They are classified into two categories, and written in Wannier90 format.</p>
 </dl>
 </li>
 <li><p>Interaction definitions</p>
-<p>These files defines the Hamiltonian for UHF in the form of electron systems.
+<p>These files define the Hamiltonian for RPA in the form of electron systems.
 They provide the coefficients of the interaction terms associated with the
 specified keywords.</p>
 <p>The following keywords adopted in <span class="math notranslate nohighlight">\({\mathcal H}\Phi\)</span> and mVMC in the Expert Mode
@@ -63,6 +63,8 @@ are accepted.</p>
 </dd>
 <dt><strong>CoulombInter</strong></dt><dd><p>corresponds to the interaction denoted by
 <span class="math notranslate nohighlight">\(n_{i} n_{j}\)</span>, where <span class="math notranslate nohighlight">\(n_i = n_{i\uparrow} + n_{i\downarrow}\)</span>.</p>
+</dd>
+<dt><strong>Coulomb</strong></dt><dd><p>combines <strong>CoulombIntra</strong> and <strong>CoulombInter</strong> in one file.</p>
 </dd>
 <dt><strong>Hund</strong></dt><dd><p>corresponds to the interaction denoted by
 <span class="math notranslate nohighlight">\(n_{i\uparrow} n_{j\uparrow} + n_{i\downarrow} n_{j\downarrow}\)</span>.</p>
@@ -82,7 +84,7 @@ are accepted.</p>
 </dl>
 </li>
 </ol>
-<p>The data formats are described in the following sectoins.</p>
+<p>The data formats are described in the following sections.</p>
 <div class="toctree-wrapper compound">
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="geometry.html">Geometry input file</a></li>
@@ -116,33 +118,34 @@ are accepted.</p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. Tutorial</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. Tutorial: Eliashberg equation solver</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. File specifications</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. Parameter files</a></li>
-<li class="toctree-l3 current"><a class="current reference internal" href="#">5.3.2. Input files for RPA</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">5.3.3. Output files of RPA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">6.3. File specifications</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">6.3.1. Parameter files</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">6.3.2. Input files for RPA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">6.3.3. Output files of RPA</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>File specifications</a><ul>
-      <li>Previous: <a href="../config/index_config.html" title="previous chapter"><span class="section-number">5.3.1. </span>Parameter files</a></li>
+  <li><a href="../../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">6.3. </span>File specifications</a><ul>
+      <li>Previous: <a href="../config/index_config.html" title="previous chapter"><span class="section-number">6.3.1. </span>Parameter files</a></li>
       <li>Next: <a href="geometry.html" title="next chapter">Geometry input file</a></li>
   </ul></li>
   </ul></li>

@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>5.3.1. Parameter files &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>6.3.1. Parameter files &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
-    <link rel="next" title="5.3.2. Input files for RPA" href="../inputfiles/index_inputfiles.html" />
-    <link rel="prev" title="5.3. File specifications" href="../fi-index.html" />
+    <link rel="next" title="6.3.2. Input files for RPA" href="../inputfiles/index_inputfiles.html" />
+    <link rel="prev" title="6.3. File specifications" href="../fi-index.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
   
@@ -35,14 +35,18 @@
           <div class="body" role="main">
             
   <section id="parameter-files">
-<span id="ch-config-rpa"></span><h1><span class="section-number">5.3.1. </span>Parameter files<a class="headerlink" href="#parameter-files" title="Link to this heading">¶</a></h1>
+<span id="ch-config-rpa"></span><h1><span class="section-number">6.3.1. </span>Parameter files<a class="headerlink" href="#parameter-files" title="Link to this heading">¶</a></h1>
 <p>The parameter file specifies calculation conditions and parameters for H-wave
-in TOML format. It is composed of the following three sections.</p>
+in TOML format. It is composed of the following sections.</p>
 <ol class="arabic simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code> section for specifying calculation conditions,</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">log</span></code> section for setting standard outputs,</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">log</span></code> section for setting standard outputs (used by UHFr and UHFk only),</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">file</span></code> section for setting file paths: It contains <code class="docutils literal notranslate"><span class="pre">input</span></code> and <code class="docutils literal notranslate"><span class="pre">output</span></code> subsections.</p></li>
 </ol>
+<p>The Eliashberg solver <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and the temperature sweep <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>
+read the same file and use two further sections, <code class="docutils literal notranslate"><span class="pre">eliashberg</span></code> and
+<code class="docutils literal notranslate"><span class="pre">continuation</span></code>. FLEX also reads <code class="docutils literal notranslate"><span class="pre">eliashberg</span></code> when it solves the pairing
+problem itself (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>).</p>
 <p>An example of the file is shown below:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[log]
   print_level = 1
@@ -52,17 +56,17 @@ in TOML format. It is composed of the following three sections.</p>
 
 [mode.param]
   T = 0.5
-  # mu = 0.0
+  mu = 0.0
   CellShape = [32,32,1]
   SubShape = [1,1,1]
   Nmat = 1024
   # Ncond = 1024
-  filling = 0.5
+  # filling = 0.5  # alternative: disable mu; this case is past the RPA instability
   matsubara_frequency = "all"
 
 [file]
 [file.input]
-  path_to_input = "input"
+  path_to_input = "."
   # initial = "initial.dat"
   # chi0q_init = "chi0q.npz"
 
@@ -121,9 +125,11 @@ the <strong>spin-orbital count</strong> (= 2 × the number of physical orbitals 
 <code class="docutils literal notranslate"><span class="pre">num_wann</span></code>), the same convention as UHFk.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><strong>Migration (RPA):</strong> the geometry <code class="docutils literal notranslate"><span class="pre">norb</span></code> for spin-orbital input is now the
-spin-orbital count; double any pre-existing RPA spin-orbital <code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>
-<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>.</p>
+<p><strong>Migration (RPA):</strong> RPA spin-orbital input written for version 1.0.x needs two
+changes. Double <code class="docutils literal notranslate"><span class="pre">Norbit</span></code> in <code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>, which is now the spin-orbital
+count, <strong>and</strong> renumber the orbital indices of the Transfer file from the
+spin-block to the interleaved order. The second change is not checked by the
+program; see <a class="reference internal" href="../inputfiles/interaction.html#rpa-so-index-migration"><span class="std std-ref">the migration of RPA spin-orbital input</span></a>.</p>
 </div>
 <p><strong>FLEX (experimental).</strong> In <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code> the spin-orbital mode runs on
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> only and requires <code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
@@ -251,10 +257,10 @@ default (see
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">T</span></code></p>
 <p><strong>Type :</strong>
-Float (default value is 0)</p>
+Float (required)</p>
 <p><strong>Description :</strong>
 This parameter specifies the temperature.
-It must be greater than or equal to zero.</p>
+It must be greater than zero; RPA and FLEX cannot run at zero temperature.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mu</span></code></p>
 <p><strong>Type :</strong>
@@ -262,39 +268,39 @@ Float or None (default value is None)</p>
 <p><strong>Description :</strong>
 This parameter specifies the chemical potential <span class="math notranslate nohighlight">\(\mu\)</span>.
 If it is not specified, the value of <span class="math notranslate nohighlight">\(\mu\)</span> will be calculated so that
-the expectation value of the number of electrons equals to <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>.
-If both <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">filling</span></code> are specified, the program terminates with error.</p>
+the expectation value of the number of electrons equals the one given by <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">filling</span></code>.
+Exactly one of <code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> (or <code class="docutils literal notranslate"><span class="pre">Nelec</span></code>) and <code class="docutils literal notranslate"><span class="pre">filling</span></code> must be specified;
+otherwise the program terminates with error.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span></code></p>
 <p><strong>Type :</strong>
-Integer</p>
+Float</p>
 <p><strong>Description :</strong>
-This parameter specifies the number of conduction electrons.
-It must be greater than or equal to one.</p>
+This parameter specifies the number of conduction electrons in the whole cell <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, both spins together.
+It must lie strictly between zero and the number of states, which is
+<span class="math notranslate nohighlight">\(2 N_x N_y N_z N_\text{orbital}\)</span> with the number of orbitals in the unit cell <span class="math notranslate nohighlight">\(N_\text{orbital}\)</span>
+(<span class="math notranslate nohighlight">\(N_x N_y N_z N_\text{orbital}\)</span> when the Geometry file counts spin orbitals, <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>).
+It need not be an integer.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Nelec</span></code></p>
+<p><strong>Type :</strong>
+Float</p>
+<p><strong>Description :</strong>
+Another name of <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>. If both are specified, <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> is used.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">filling</span></code></p>
 <p><strong>Type :</strong>
 Float</p>
 <p><strong>Description :</strong>
 This parameter specifies the filling ratio of electrons with respect to the number of states.
-Both <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">filling</span></code> are specified, the program will be terminated with error.</p>
+It must lie strictly between 0 and 1; 0.5 is half filling.
+It cannot be combined with <code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">Nelec</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">filling</span></code> in a file shared with <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> or <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not read <code class="docutils literal notranslate"><span class="pre">Nelec</span></code>,
+and neither program supports <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> in every mode.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span></code></p>
-<p><strong>Type :</strong>
-String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;strict&quot;</span></code>)</p>
 <p><strong>Description :</strong>
-This parameter specifies how the number of electrons calculated from the <code class="docutils literal notranslate"><span class="pre">filling</span></code> parameter is rounded to an integer value when the temperature is zero. The parameter must take one of the following values.</p>
-<blockquote>
-<div><ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">as-is</span></code>:  the value is not rounded to an integer. (returns a floating-point number)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">round-up</span></code>:  the value is rounded up.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">round-down</span></code>:  the value is rounded down.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">round-off</span></code>:  the value is rounded to the closest integer. (0.5 is rounded up.)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">round</span></code>:  the value is rounded by <code class="docutils literal notranslate"><span class="pre">round</span></code> function. (0.5 is rounded down.)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">strict</span></code>:  if the value is not an integer value, the program terminates with error.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">exact</span></code>:  if the value is not an integer value, a warning message will be shown and the value is rounded to an integer as <code class="docutils literal notranslate"><span class="pre">round</span></code>.</p></li>
-</ul>
-</div></blockquote>
+This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk (see <a class="reference internal" href="../../../uhfk/filespecification/config/index_config.html#ch-config"><span class="std std-ref">Parameter files</span></a>).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p>
 <p><strong>Type :</strong>
@@ -373,8 +379,8 @@ the non-spin-orbital ladder).</p>
 List of non-negative integers (default: not set)</p>
 <p><strong>Description :</strong>
 Assigns each orbital of the original cell to a site (atom or molecule).
-Orbitals with the same label are on the same site. <strong>In spin-orbital mode
-(``mode.enable_spin_orbital = true``) the key is ignored</strong>: its value is
+Orbitals with the same label are on the same site. <strong>In spin-orbital mode the
+key is ignored</strong> (<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>): its value is
 not read (an invalid value is ignored too), one WARNING is logged, and
 every <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code> row is treated exactly, exchange crossing included (see
 the <a class="reference internal" href="../../../algorithm/rpa.html#so-migration-note"><span class="std std-ref">migration note</span></a>). The rest of this entry
@@ -998,9 +1004,9 @@ expression, whose second-order (double-counting subtraction) term
 (\hat{U}^s + \hat{U}^c)\)</span> is not exact at second order for
 multi-orbital and off-site interactions, and whose ring was contracted
 in a non-conserving pair orientation (see
-<a class="reference internal" href="../../../algorithm/rpa.html#flex-second-order-kernel"><span class="std std-ref">Second order of the general FLEX path</span></a>). It was the kernel of H-wave 2.0.0 and
-earlier, so the results of those releases can no longer be reproduced
-by a setting; use an earlier release for that. A <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> seed
+<a class="reference internal" href="../../../algorithm/rpa.html#flex-second-order-kernel"><span class="std std-ref">Second order of the general FLEX path</span></a>). It was the kernel of development versions
+before 2.0.0, so the results of those versions can no longer be reproduced
+by a setting; use an earlier revision for that. A <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> seed
 recorded with <code class="docutils literal notranslate"><span class="pre">&quot;takimoto&quot;</span></code> is still accepted, with a warning: if it
 passes the usual seed checks it is only the initial value, and every
 iteration uses <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code> (a run that does not converge can still
@@ -1035,7 +1041,7 @@ the small compiled interaction factors. <code class="docutils literal notranslat
 (run from the repository root) times one assembly of
 <span class="math notranslate nohighlight">\(V_{\rm eff}\)</span> and one FLEX iteration on a 2-orbital and a
 3-orbital input.</p>
-<p><strong>Convergence:</strong> Compared with H-wave 2.0.0 and earlier (the retired
+<p><strong>Convergence:</strong> Compared with development versions before 2.0.0 (the retired
 <code class="docutils literal notranslate"><span class="pre">&quot;takimoto&quot;</span></code> kernel) the SCF trajectory can change. On the 2-orbital
 self-consistency fixture (on-site <span class="math notranslate nohighlight">\(U\)</span>, <span class="math notranslate nohighlight">\(U'\)</span>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code> plus
 off-site <span class="math notranslate nohighlight">\(V\)</span>, Anderson mixing) both kernels needed the same
@@ -1082,7 +1088,7 @@ The value must be one of the following:</p>
 steps reach it. If <em>step</em> is omitted, it is assumed to be 1. With a negative <em>step</em> the range runs
 downwards from the first entry, and the frequencies are stored in descending order.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">all</span></code> : all indices</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : the zero frequency only (index <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : the zero frequency only (index <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>). <code class="docutils literal notranslate"><span class="pre">zero</span></code> is accepted as another name.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">none</span></code> : no frequency is kept. The run finishes, and the stored <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code> hold no frequency.
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> cannot load such a <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>.</p></li>
 </ul>
@@ -1112,10 +1118,8 @@ This parameter specifies the coefficient <span class="math notranslate nohighlig
 <p>In spin-orbital mode (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>: RPA, the Hartree-Fock FLEX and the Eliashberg solver <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>) the Extern file keeps the physical orbital indices <span class="math notranslate nohighlight">\(1, \ldots, N_\text{orbital}\)</span> and the same sign rule applies: spin up is shifted by +<code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>·<span class="math notranslate nohighlight">\(H_{\alpha\beta}\)</span> and spin down by −<code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>·<span class="math notranslate nohighlight">\(H_{\alpha\beta}\)</span>. The field can be given either here (Extern + <code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>) or as on-site entries in the Transfer file, not both: the two add. See <a class="reference internal" href="../inputfiles/interaction.html"><span class="doc">Interaction definition files</span></a>. In spin-orbital mode a value that is not a finite real number (for example <code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">nan</span></code>) is refused by every solver.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">RndSeed</span></code></p>
-<p><strong>Type :</strong>
-Integer (default value is 1234)</p>
 <p><strong>Description :</strong>
-This parameter specifies the seed of the random number generator.</p>
+This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ene_cutoff</span></code></p>
 <p><strong>Type :</strong>
@@ -1229,6 +1233,76 @@ FLEX), H-wave pins the BLAS to one thread, since a multithreaded BLAS
 makes these calls several times slower; there is no need to set
 <code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS=1</span></code> for the whole run.</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">Mix</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code></p>
+<p><strong>Type :</strong>
+Integer (default value is 100), Float (default value is 0.2), and Integer or
+Float (default value is 6); FLEX mode only</p>
+<p><strong>Description :</strong>
+The maximum number of iterations, the mixing ratio of the new self-energy, and
+the convergence criterion of the FLEX SCF loop. The threshold is
+<span class="math notranslate nohighlight">\(10^{-\texttt{EPS}}\)</span>, where the fractional part of <code class="docutils literal notranslate"><span class="pre">EPS</span></code> is dropped; a
+float smaller than 1 is used as the threshold itself (<code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">1.0e-6</span></code> is the
+same as <code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">6</span></code>). See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a>
+and <a class="reference internal" href="../outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code></p>
+<p><strong>Type :</strong>
+String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;uniform&quot;</span></code>), Float (default value is 1e-8), and
+Float (estimated by default); FLEX mode only</p>
+<p><strong>Description :</strong>
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code> selects the Matsubara axis of the SCF loop: the uniform
+grid of <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies (<code class="docutils literal notranslate"><span class="pre">&quot;uniform&quot;</span></code>) or the sparse intermediate
+representation (<code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>, which needs the <code class="docutils literal notranslate"><span class="pre">sparse-ir</span></code> package). <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>
+(strictly between 0 and 1) and <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> (positive, in the energy units of the
+Hamiltonian) are the accuracy and the bandwidth of the latter, and are used
+only with <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code></p>
+<p><strong>Type :</strong>
+String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code>); FLEX mode only</p>
+<p><strong>Description :</strong>
+What to do when the self-energy of <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> cannot be represented well
+on the IR basis: <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code> uses it with a warning, <code class="docutils literal notranslate"><span class="pre">&quot;abort&quot;</span></code> stops, and
+<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code> starts from zero. It has an effect only with
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, but any other value is refused on both grids. See
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">write_densified</span></code></p>
+<p><strong>Type :</strong>
+Boolean (default value is true; FLEX mode with <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> only)</p>
+<p><strong>Description :</strong>
+<code class="docutils literal notranslate"><span class="pre">true</span></code> writes the output files on the uniform grid of <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+frequencies; <code class="docutils literal notranslate"><span class="pre">false</span></code> writes them on the sparse nodes. <code class="docutils literal notranslate"><span class="pre">false</span></code> with
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code> is refused. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span></code></p>
+<p><strong>Type :</strong>
+Boolean (default value is false); RPA mode with <code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code> only</p>
+<p><strong>Description :</strong>
+<code class="docutils literal notranslate"><span class="pre">true</span></code> adds bond channels for the off-site interactions to the transverse
+(ladder) channel. With another <code class="docutils literal notranslate"><span class="pre">calc_type</span></code> the key is ignored with a
+warning. See <a class="reference internal" href="../../../algorithm/rpa.html#algorithm-rpa-sec"><span class="std std-ref">Random Phase Approximation</span></a> for the supported interactions. The
+one-body part must have separate blocks for the two spins without mixing
+them, for example from an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> file (<code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code> may be <code class="docutils literal notranslate"><span class="pre">0</span></code>);
+a spin-independent one stops with an error.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transverse_bond_max_shells</span></code></p>
+<p><strong>Type :</strong>
+Integer (not set by default)</p>
+<p><strong>Description :</strong>
+With <code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, the number of off-site shells kept,
+ordered by bond length. By default every shell of the declared interactions is
+kept. A shell with a non-zero coefficient cannot be dropped, and at least one
+such shell must remain; otherwise the run stops with an error.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transverse_bond_memory_cap_gb</span></code></p>
+<p><strong>Type :</strong>
+Float (default value is 8.0)</p>
+<p><strong>Description :</strong>
+With <code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, the upper limit of the estimated
+memory of the bond channels in GiB. A calculation that would exceed it is
+refused.</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mixing_scheme</span></code></p>
 <p><strong>Type :</strong>
 String (default value is “linear”; FLEX mode only)</p>
@@ -1323,17 +1397,214 @@ earlier versions) can be audited with <code class="docutils literal notranslate"
 <section id="eliashberg-section">
 <span id="eliashberg-bond-dynamic-config"></span><h3><code class="docutils literal notranslate"><span class="pre">eliashberg</span></code> section<a class="headerlink" href="#eliashberg-section" title="Link to this heading">¶</a></h3>
 <p>This section is read by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (the linearized Eliashberg equation
-solver) and, for the two keys marked “in-process” below, by <code class="docutils literal notranslate"><span class="pre">hwave</span></code>
-itself when <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code> (above) requests it.
+solver) and by <code class="docutils literal notranslate"><span class="pre">hwave</span></code> itself when <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>
+(above) requests the pairing calculation at the end of a FLEX run
+(“in-process” below).
 All its keys are read in any case. A table that writes one of the keys known to
 H-wave twice in different case is refused, except by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> in spin-orbital mode, which
-uses the last one.
-Only the keys specific to the bond-resolved DYNAMIC pairing path are
-documented here; the full <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table (<code class="docutils literal notranslate"><span class="pre">frequency</span></code>,
-<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>, <code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>, …) is documented in
-<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-frequency"><span class="std std-ref">the dynamic-frequency section of the Eliashberg solver tutorial</span></a>. The two keys of the spin-orbital path (static and
-dynamic), <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, are listed first. Both are read
+uses the last one.</p>
+<p>The following table lists the general keys. Each of them is described in detail
+in <a class="reference internal" href="../../tutorial/sc-index.html"><span class="doc">the tutorial of the Eliashberg solver</span></a>, in
+the section linked in the table where there is one.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
+<col style="width: 52.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Type (default)</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">frequency</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code> solves with the interaction at zero frequency,
+<code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> with the frequency-dependent interaction
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-frequency"><span class="std std-ref">Dynamic (frequency-dependent) Eliashberg equation</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>)</p></td>
+<td><p>Origin of the susceptibilities: <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>.
+The dynamic solver needs <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> (in spin-orbital mode <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>
+also works), so the key must be set there.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>)</p></td>
+<td><p>How the orbital structure is treated: <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code> (all orbital pairs),
+<code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code> (orbital-diagonal, an approximation) or <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pairing_type</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;singlet&quot;</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;singlet&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;triplet&quot;</span></code>. Refused in spin-orbital mode
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">init_gap</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;cos&quot;</span></code> (singlet), <code class="docutils literal notranslate"><span class="pre">&quot;p_x&quot;</span></code> (triplet), <code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code> (dynamic solver in spin-orbital mode))</p></td>
+<td><p>Form of the starting gap function: <code class="docutils literal notranslate"><span class="pre">cos</span></code>, <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">s_ext</span></code>,
+<code class="docutils literal notranslate"><span class="pre">s_ext_2d</span></code>, <code class="docutils literal notranslate"><span class="pre">d_x2y2</span></code>, <code class="docutils literal notranslate"><span class="pre">d_y2z2</span></code>, <code class="docutils literal notranslate"><span class="pre">d_xy</span></code>, <code class="docutils literal notranslate"><span class="pre">d_xz</span></code>, <code class="docutils literal notranslate"><span class="pre">d_yz</span></code>,
+<code class="docutils literal notranslate"><span class="pre">d_z2</span></code>, <code class="docutils literal notranslate"><span class="pre">p_x</span></code>, <code class="docutils literal notranslate"><span class="pre">p_y</span></code>, <code class="docutils literal notranslate"><span class="pre">p_z</span></code>, <code class="docutils literal notranslate"><span class="pre">f_x</span></code>, <code class="docutils literal notranslate"><span class="pre">f_y</span></code> or <code class="docutils literal notranslate"><span class="pre">random</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> (power iteration) or <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>. Spin-orbital
+mode supports <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code></p></td>
+<td><p>Integer (10)</p></td>
+<td><p>Number of eigenvalues to compute.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code></p></td>
+<td><p>Integer (1000)</p></td>
+<td><p>Maximum number of iterations.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code></p></td>
+<td><p>Float (1e-5)</p></td>
+<td><p>Convergence criterion of the power iteration
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alpha</span></code></p></td>
+<td><p>Float (0.5)</p></td>
+<td><p>Mixing parameter of the power iteration: the weight of the previous
+vector. Used only with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code></p></td>
+<td><p>Float or string (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> for the power iteration, none otherwise)</p></td>
+<td><p>Shift of the spectrum that brings the largest real part to the front: a
+positive number, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code></p></td>
+<td><p>Float (chosen by the solver)</p></td>
+<td><p>Target value of the shift-invert methods.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code></p></td>
+<td><p>String (not set)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> of an earlier run used as the starting vector;
+dynamic solver only (<a class="reference internal" href="../../tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">output_gap</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;gap.dat&quot;</span></code>)</p></td>
+<td><p>Name of the text file of the gap function, for the static and the dynamic
+solver.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue.dat&quot;</span></code>)</p></td>
+<td><p>Name of the eigenvalue file, for the static and the dynamic solver
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-eigenvalue-dat"><span class="std std-ref">eigenvalue.dat</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_chi_s</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chi_c</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;chiq_s.npz&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;chiq_c.npz&quot;</span></code>)</p></td>
+<td><p>Spin and charge susceptibilities of the FLEX run, read with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span>
+<span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>. Refused in spin-orbital mode, which uses <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code> and
+<code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flex_green</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;green.npz&quot;</span></code>)</p></td>
+<td><p>Dressed Green function of the FLEX run, read with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;flex&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;sigma.npz&quot;</span></code>)</p></td>
+<td><p>Self-energy of the FLEX run, read with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> in
+spin-orbital mode only
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">g2_tail</span></code></p></td>
+<td><p>Boolean (true)</p></td>
+<td><p>Static solver: add the high-frequency tail to the frequency sum of the
+pair propagator.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code></p></td>
+<td><p>Float (1e-10)</p></td>
+<td><p>Tolerance, in energy units, of the check that the mean-field band does
+not depend on spin (<a class="reference internal" href="../../tutorial/sc-index.html#sc-mean-field-band-note"><span class="std std-ref">note on mean-field bands</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">accept_up_block_only</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>Accept a susceptibility file that holds only the spin-up block
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-supported-inter"><span class="std std-ref">Supported interactions</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zero_chi_s</span></code>, <code class="docutils literal notranslate"><span class="pre">zero_chi_c</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>Set the spin or charge fluctuations to zero to see the contribution of
+the other channel; dynamic on-site solver only
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-channel-decomposition"><span class="std std-ref">Channel decomposition (diagnostic)</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code></p></td>
+<td><p>String, float, float (<code class="docutils literal notranslate"><span class="pre">&quot;uniform&quot;</span></code>, 1e-8, estimated)</p></td>
+<td><p>Frequency grid of the dynamic solver, uniform or <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>, and the
+accuracy and the bandwidth of the IR basis (<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-ir-en"><span class="std std-ref">IR-basis (sparse-ir) compression of the Matsubara axis</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>With <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, treat the frequency-independent part of
+the susceptibilities separately (<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-ir-en"><span class="std std-ref">IR-basis (sparse-ir) compression of the Matsubara axis</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_required</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>Run the kernel on a GPU; <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> stops the run instead
+of falling back to the CPU (<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-gpu-en"><span class="std std-ref">GPU execution (CuPy)</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code></p></td>
+<td><p>Integer (1)</p></td>
+<td><p>Number of threads of the spatial FFTs of the dynamic solver, with the
+same rules as <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">fft_workers</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code></p></td>
+<td><p>Float (80% of the available memory)</p></td>
+<td><p>Memory limit in GiB of the dynamic solver without bond channels; 0
+removes the limit (<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code></p></td>
+<td><p>Integer (no limit)</p></td>
+<td><p>With <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, the number of off-site shells kept (0
+keeps the on-site channel only) (<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>). A shell
+with a non-zero coefficient cannot be dropped. Refused
+by the dynamic solver without spin-orbital mode.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_green</span></code></p></td>
+<td><p>String (not set)</p></td>
+<td><p>Path of the dressed Green function used by the bond calculation; without
+it the static calculation uses the mean-field one
+(<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>, <a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). Refused by the
+dynamic solver without spin-orbital mode, which reads the FLEX output.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond_diagnostics</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>Write additional diagnostics of the static bond calculation; refused in
+spin-orbital mode (<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_precondition_atol</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_precondition_rtol</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_precondition_dense_limit</span></code></p></td>
+<td><p>Float, float, integer (1e-8, 1e-8, 1024)</p></td>
+<td><p>Tolerances of the consistency check made before the static bond
+calculation, and the matrix size up to which the norm is computed
+exactly; refused in spin-orbital mode (<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code></p></td>
+<td><p>Float (1.0)</p></td>
+<td><p>Weight of the high-frequency tail correction in the static bond
+calculation (<a class="reference internal" href="../../tutorial/sc-index.html#sc-bond-channels-static"><span class="std std-ref">Bond-resolved static pairing (bond_channels)</span></a>, <a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>).
+Without spin-orbital mode the correction is not applied to a Green function
+given by <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>. The dynamic solver in spin-orbital mode uses it
+with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">so_bond_layout</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>)</p></td>
+<td><p>Matrix layout of the spin-orbital bond calculation, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code> (<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>).</p></td>
+</tr>
+</tbody>
+</table>
+<p>The keys below are described here: first the two keys of the spin-orbital path
+(static and dynamic), <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, then those of the
+bond-resolved pairing calculation. <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code> are read
 with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> by the static path (<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>) and
 by the dynamic path (<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>) alike. The estimated peak
 memory of the dynamic path is checked against <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>
@@ -1484,19 +1755,20 @@ the constant retained (<code class="docutils literal notranslate"><span class="p
 Float (default: unset – resolves to <code class="docutils literal notranslate"><span class="pre">1e-8</span></code> on the uniform grid and
 <code class="docutils literal notranslate"><span class="pre">2e-2</span></code> with <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>; both entries)</p>
 <p><strong>Description :</strong>
-Refusal threshold of the parity-commutation probe the bond kernel runs
-before every solve (the direct-term-only kernel is the physical one only
+Refusal threshold of the test, made before every solve, that the bond kernel
+commutes with parity (the direct-term-only kernel is the physical one only
 on a definite-parity subspace, so a leakage above this threshold is
 refused rather than silently solved). The IR representation of a
 uniform-FFT archive carries a parity asymmetry of its own, decaying as
 <code class="docutils literal notranslate"><span class="pre">Nmat^-2</span></code> (measured 7.6e-3 / 1.3e-3 at Nmat 64 / 128 on a single-band
-test fixture), which is why the IR default is looser than the uniform
+test model), which is why the IR default is looser than the uniform
 one. A leakage above <code class="docutils literal notranslate"><span class="pre">0.1</span> <span class="pre">*</span> <span class="pre">parity_leakage_tol</span></code> warns; the measured
 value is recorded in the outputs as <code class="docutils literal notranslate"><span class="pre">bond_parity_leakage</span></code>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code></p>
 <p><strong>Type :</strong>
-Float (default: 80% of the measured free host memory; both entries)</p>
+Float (default: 80% of the measured free host memory; 8 in the static
+calculation without spin-orbital mode; both entries)</p>
 <p><strong>Description :</strong>
 Host memory cap of the dynamic bond-resolved pairing step, in binary
 GiB (the existing static-bond key of the same name, reused here as the
@@ -1539,17 +1811,76 @@ present – a shared input file for <code class="docutils literal notranslate"><
 workflow, not a mistake). The <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> keys of the resulting files
 are documented under <code class="docutils literal notranslate"><span class="pre">file.output</span></code> below.</p>
 </section>
+<section id="continuation-section">
+<h3><code class="docutils literal notranslate"><span class="pre">continuation</span></code> section<a class="headerlink" href="#continuation-section" title="Link to this heading">¶</a></h3>
+<p>This section is read by <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>, which repeats FLEX and
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> over a series of temperatures (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>). Its
+keys are case-sensitive and must be written in the case shown here.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
+<col style="width: 52.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Type (default)</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">temperatures</span></code></p></td>
+<td><p>List of floats (not set)</p></td>
+<td><p>The temperatures, visited in the order written. It takes precedence over
+<code class="docutils literal notranslate"><span class="pre">T_start</span></code>, <code class="docutils literal notranslate"><span class="pre">T_stop</span></code> and <code class="docutils literal notranslate"><span class="pre">num</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">T_start</span></code>, <code class="docutils literal notranslate"><span class="pre">T_stop</span></code>, <code class="docutils literal notranslate"><span class="pre">num</span></code></p></td>
+<td><p>Float, float, integer (required without <code class="docutils literal notranslate"><span class="pre">temperatures</span></code>)</p></td>
+<td><p>First and last temperature and the number of temperatures.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spacing</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;linear&quot;</span></code>)</p></td>
+<td><p>Spacing between <code class="docutils literal notranslate"><span class="pre">T_start</span></code> and <code class="docutils literal notranslate"><span class="pre">T_stop</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;linear&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;log&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code></p></td>
+<td><p>Boolean (true)</p></td>
+<td><p>Start each FLEX run from the self-energy of the preceding temperature.
+Must be <code class="docutils literal notranslate"><span class="pre">false</span></code> in spin-orbital mode.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">seed_gap</span></code></p></td>
+<td><p>Boolean (true)</p></td>
+<td><p>Pass the gap function of the preceding temperature to each dynamic
+Eliashberg solve as <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (<a class="reference internal" href="../../tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>). The
+power iteration (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>) and a full diagonalization
+do not use it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code></p></td>
+<td><p>Boolean (true)</p></td>
+<td><p>Run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> after each FLEX run. It needs an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+section.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">output_dir</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;tsweep&quot;</span></code>)</p></td>
+<td><p>Directory of the results; a relative path starts from the directory of
+the input file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">summary_file</span></code></p></td>
+<td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;lambda_vs_T.dat&quot;</span></code>)</p></td>
+<td><p>Name of the summary table in <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">resume</span></code></p></td>
+<td><p>Boolean (false)</p></td>
+<td><p>Skip the temperatures already finished; the same as the option
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="log-section">
 <h3><code class="docutils literal notranslate"><span class="pre">log</span></code> section<a class="headerlink" href="#log-section" title="Link to this heading">¶</a></h3>
-<ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">print_level</span></code></p>
-<p><strong>Type :</strong>
-Integer (default value is 1)</p>
-<p><strong>Description :</strong>
-This parameter specifies the verbosity of the standard output.
-If it is set to 1, a detailed information will be shown.</p>
-</li>
-</ul>
+<p>The keys of this section (<code class="docutils literal notranslate"><span class="pre">print_level</span></code>, <code class="docutils literal notranslate"><span class="pre">print_step</span></code>, <code class="docutils literal notranslate"><span class="pre">print_check</span></code>) are
+used by UHFr and UHFk only. They have no effect in RPA, FLEX, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>, and the section can be omitted.</p>
 </section>
 <section id="file-section">
 <h3><code class="docutils literal notranslate"><span class="pre">file</span></code> section<a class="headerlink" href="#file-section" title="Link to this heading">¶</a></h3>
@@ -1564,6 +1895,14 @@ They specify the settings of the input and output files, respectively, on the ty
 String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> (blank string))</p>
 <p><strong>Description :</strong>
 This parameter specifies the directory in which the input files are located.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">path_to_flex_output</span></code></p>
+<p><strong>Type :</strong>
+String (default value is <code class="docutils literal notranslate"><span class="pre">path_to_output</span></code> of the <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section; <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> only)</p>
+<p><strong>Description :</strong>
+This parameter specifies the directory of the FLEX output files that
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> sets it for
+each temperature.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code></p>
 <p><strong>Type :</strong>
@@ -1703,11 +2042,11 @@ String</p>
 <p><strong>Description :</strong>
 This parameter specifies the filename for the geometry information.</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Transfer</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>, <code class="docutils literal notranslate"><span class="pre">Ising</span></code>, <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>, <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>, <code class="docutils literal notranslate"><span class="pre">PairHop</span></code>, <code class="docutils literal notranslate"><span class="pre">Extern</span></code></p>
+<li><p><code class="docutils literal notranslate"><span class="pre">Transfer</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>, <code class="docutils literal notranslate"><span class="pre">Ising</span></code>, <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>, <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>, <code class="docutils literal notranslate"><span class="pre">PairHop</span></code>, <code class="docutils literal notranslate"><span class="pre">Extern</span></code></p>
 <p><strong>Type :</strong>
 String</p>
 <p><strong>Description :</strong>
-These parameters specify the filenames for the definitions of the corresponding interaction terms. If none of two-body interaction term (CoulombIntra, CoulombInter, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and exits.</p>
+These parameters specify the filenames for the definitions of the corresponding interaction terms. <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code> gives <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> and <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> in one file: its rows at <span class="math notranslate nohighlight">\(R = 0\)</span> on the same orbital are read as <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>, all others as <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>. It cannot be combined with these two keys. In RPA mode, if none of the two-body interaction terms (CoulombIntra, CoulombInter, Coulomb, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and exits.</p>
 </li>
 </ul>
 </section>
@@ -1753,6 +2092,33 @@ in the full orbital layout. The rebuild is exact and costs one full
 <a class="reference internal" href="../outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>. Runs on all pairs always write the full
 layout. The key is matched case-insensitively and the value must be a
 boolean. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code></p>
+<p><strong>Type :</strong>
+String (default values are <code class="docutils literal notranslate"><span class="pre">&quot;chiq_s&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;chiq_c&quot;</span></code>; FLEX mode only)</p>
+<p><strong>Description :</strong>
+Names of the files of the spin and charge susceptibilities. FLEX writes both
+files also when the keys are not set. A FLEX run with
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>, or with a 9-column <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file whose values
+depend on the spin, has no separate spin and charge channels and does not write
+them; nor does a run without iterations (<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>). See <a class="reference internal" href="../outputfiles/chiq_rpa.html#subsec-chiq-rpa"><span class="std std-ref">chiq and chi0q</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code></p>
+<p><strong>Type :</strong>
+String (FLEX mode only)</p>
+<p><strong>Description :</strong>
+Names of the files of the self-energy and of the dressed Green function. If a
+key is not set, that file is not written. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads the <code class="docutils literal notranslate"><span class="pre">green</span></code>
+file with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> reads a <code class="docutils literal notranslate"><span class="pre">sigma</span></code>
+file. In spin-orbital mode <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> also reads the <code class="docutils literal notranslate"><span class="pre">sigma</span></code> file. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p>
+<p><strong>Type :</strong>
+String (FLEX mode only)</p>
+<p><strong>Description :</strong>
+Name of the text file with the number of electrons, the spin and the chemical
+potential. FLEX writes no total energy to it. If it is not set, no output
+will be generated.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p>
 <p><strong>Type :</strong>
@@ -1837,34 +2203,35 @@ exactly.</p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. Tutorial</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. Tutorial: Eliashberg equation solver</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. File specifications</a><ul class="current">
-<li class="toctree-l3 current"><a class="current reference internal" href="#">5.3.1. Parameter files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">5.3.2. Input files for RPA</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">5.3.3. Output files of RPA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">6.3. File specifications</a><ul class="current">
+<li class="toctree-l3 current"><a class="current reference internal" href="#">6.3.1. Parameter files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">6.3.2. Input files for RPA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">6.3.3. Output files of RPA</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>File specifications</a><ul>
-      <li>Previous: <a href="../fi-index.html" title="previous chapter"><span class="section-number">5.3. </span>File specifications</a></li>
-      <li>Next: <a href="../inputfiles/index_inputfiles.html" title="next chapter"><span class="section-number">5.3.2. </span>Input files for RPA</a></li>
+  <li><a href="../../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">6.3. </span>File specifications</a><ul>
+      <li>Previous: <a href="../fi-index.html" title="previous chapter"><span class="section-number">6.3. </span>File specifications</a></li>
+      <li>Next: <a href="../inputfiles/index_inputfiles.html" title="next chapter"><span class="section-number">6.3.2. </span>Input files for RPA</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

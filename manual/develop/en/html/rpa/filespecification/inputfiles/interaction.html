@@ -15,7 +15,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
-    <link rel="next" title="5.3.3. Output files of RPA" href="../outputfiles/index_outputfiles.html" />
+    <link rel="next" title="6.3.3. Output files of RPA" href="../outputfiles/index_outputfiles.html" />
     <link rel="prev" title="Geometry input file" href="geometry.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
@@ -41,7 +41,7 @@
 of the one-body and two-body Hamiltonian denoted by the following expressions.
 They are given in Wannier90(-like) format.
 It is noted that the generalized two-body interaction term (InterAll) is not supported
-in the random phase approximation,</p>
+in the random phase approximation.</p>
 <blockquote>
 <div><dl class="simple">
 <dt><strong>Transfer</strong>:</dt><dd><p><span class="math notranslate nohighlight">\(\sum_{ij\alpha\beta\sigma} T_{\alpha\beta}(r_{ij})\,c_{i\alpha\sigma}^{\dagger}c_{j\beta\sigma}^{\phantom{\dagger}}\)</span></p>
@@ -51,6 +51,8 @@ in the random phase approximation,</p>
 <dt><strong>CoulombIntra</strong>:</dt><dd><p><span class="math notranslate nohighlight">\(\sum_{i\alpha} U_\alpha\,n_ {i\alpha\uparrow} n_{i\alpha\downarrow}, \quad n_{i\alpha\sigma}=c_{i\alpha\sigma}^{\dagger}c_{i\alpha\sigma}^{\phantom{\dagger}}\)</span></p>
 </dd>
 <dt><strong>CoulombInter</strong>:</dt><dd><p><span class="math notranslate nohighlight">\(\frac{1}{2}\sum_{ij\alpha\beta} V_{\alpha\beta}(r_{ij})\,n_{i\alpha} n_{j\beta}, \quad n_{i\alpha}=n_{i\alpha\uparrow}+n_{i\alpha\downarrow}\)</span></p>
+</dd>
+<dt><strong>Coulomb</strong>:</dt><dd><p>A combined form of CoulombIntra and CoulombInter (intended for RESPACK <code class="docutils literal notranslate"><span class="pre">zvo_ur.dat</span></code>). The on-site same-orbital components (<span class="math notranslate nohighlight">\(r=0\)</span> and <span class="math notranslate nohighlight">\(\alpha=\beta\)</span>) are read as CoulombIntra and the rest as CoulombInter; this is equivalent to specifying CoulombIntra and CoulombInter separately.</p>
 </dd>
 <dt><strong>Hund</strong>:</dt><dd><p><span class="math notranslate nohighlight">\(-\frac{1}{2}\sum_{ij\alpha\beta} J_{\alpha\beta}^{\rm Hund}(r_{ij}) \left( n_{i\alpha\uparrow} n_{j\beta\uparrow} + n_{i\alpha\downarrow} n_{j\beta\downarrow} \right)\)</span></p>
 </dd>
@@ -177,7 +179,8 @@ scratch rather than from earlier seeds.</p>
 <section id="file-format">
 <h2>File format<a class="headerlink" href="#file-format" title="Link to this heading">¶</a></h2>
 <ul>
-<li><p>Line 1: Header</p></li>
+<li><p>Line 1: Header. Any text is accepted, but in the Transfer file the token <code class="docutils literal notranslate"><span class="pre">w90spin/1</span></code> selects the
+spin-resolved 9-column format described below.</p></li>
 <li><p>Line 2: <code class="docutils literal notranslate"><span class="pre">[Norbit]</span></code></p></li>
 <li><p>Line 3: <code class="docutils literal notranslate"><span class="pre">[Npts]</span></code></p></li>
 <li><p>Lines 4 - <span class="math notranslate nohighlight">\(\lceil N_\text{pts} / 15 \rceil + 3\)</span>:</p>
@@ -212,8 +215,12 @@ that accommodates entire translation vectors.</p>
 <p><strong>Type :</strong>
 Integer</p>
 <p><strong>Description :</strong>
-These parameters specify the multiplicity of cells (ordinary 1),
-with 15 points in a line.</p>
+These parameters specify the multiplicity (degeneracy) of the cells, usually 1,
+with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
+Wannier90 convention: the <em>i</em>-th value belongs to the <em>i</em>-th different translation
+vector in the order of appearance in the file.
+If any value differs from 1, the file must list all the declared translation vectors.
+Values other than 1 are not allowed in a <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file in the 9-column format.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[rx]</span></code>, <code class="docutils literal notranslate"><span class="pre">[ry]</span></code>, <code class="docutils literal notranslate"><span class="pre">[rz]</span></code></p>
 <p><strong>Type :</strong>
@@ -258,11 +265,30 @@ every mode. With <code class="docutils literal notranslate"><span class="pre">mo
 entries of Transfer are reported with one warning per file, with their
 number (<strong>release note:</strong> earlier releases skipped them without a
 message).</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><strong>Migration (RPA):</strong> the geometry <code class="docutils literal notranslate"><span class="pre">norb</span></code> for spin-orbital input is now the
-spin-orbital count (= 2 × physical orbitals); double any pre-existing RPA
-spin-orbital <code class="docutils literal notranslate"><span class="pre">geom.dat</span></code> <code class="docutils literal notranslate"><span class="pre">Norbit</span></code>.</p>
+<div class="admonition warning" id="rpa-so-index-migration">
+<p class="admonition-title">Warning</p>
+<p><strong>Migration of RPA spin-orbital input from 1.0.x.</strong> Two things changed, and
+both files must be updated:</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>: <code class="docutils literal notranslate"><span class="pre">Norbit</span></code> is now the spin-orbital count
+(= 2 × physical orbitals). Double it, and give one Wannier-center line
+for each spin orbital.</p></li>
+<li><p>Transfer file: the order of the orbital indices changed. Version 1.0.x
+used the spin-block order (<span class="math notranslate nohighlight">\(1, \ldots, N_\text{orbital}\)</span> for spin
+up and <span class="math notranslate nohighlight">\(N_\text{orbital}+1, \ldots, 2N_\text{orbital}\)</span> for spin
+down). Renumber both orbital indices of every row: an old index
+<span class="math notranslate nohighlight">\(i\)</span> stands for <span class="math notranslate nohighlight">\(\alpha = (i-1) \bmod N_\text{orbital}\)</span> and
+<span class="math notranslate nohighlight">\(s = \lfloor (i-1)/N_\text{orbital} \rfloor\)</span>, and the new index is
+<span class="math notranslate nohighlight">\(2\alpha + s + 1\)</span>. For two orbitals, the old indices 1, 2, 3, 4
+become 1, 3, 2, 4. With one orbital nothing changes.</p></li>
+</ol>
+<p>A file with two or more orbitals in which only <code class="docutils literal notranslate"><span class="pre">Norbit</span></code> was doubled is read
+<strong>without a warning</strong> and describes a different model. The other interaction
+files keep the physical orbital indices, and the order of the axes of
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code> is the same as in 1.0.x (spin-block). The values of
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code> can still differ from 1.0.x, because the vertex now includes the
+on-site exchange (see <code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code> in
+<a class="reference internal" href="../config/index_config.html"><span class="doc">Parameter files</span></a>).</p>
 </div>
 </li>
 <li><p><strong>Non-finite coefficients.</strong> A Transfer or Extern coefficient that is not finite (<code class="docutils literal notranslate"><span class="pre">nan</span></code> or <code class="docutils literal notranslate"><span class="pre">inf</span></code>) is refused when the file is read, in every solver (RPA, FLEX, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>); the error names the file, <span class="math notranslate nohighlight">\(R\)</span> and the 1-based orbitals, and the value. The same Transfer check is made by UHFk and UHFr, and by the <code class="docutils literal notranslate"><span class="pre">--bare-transfer</span></code> file of <code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>.</p></li>
@@ -387,35 +413,36 @@ entries <span class="math notranslate nohighlight">\(+h\)</span> on index <span 
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. Tutorial</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. Tutorial: Eliashberg equation solver</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. File specifications</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. Parameter files</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">5.3.2. Input files for RPA</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">5.3.3. Output files of RPA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">6.3. File specifications</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">6.3.1. Parameter files</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">6.3.2. Input files for RPA</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">6.3.3. Output files of RPA</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>File specifications</a><ul>
-  <li><a href="index_inputfiles.html"><span class="section-number">5.3.2. </span>Input files for RPA</a><ul>
+  <li><a href="../../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">6.3. </span>File specifications</a><ul>
+  <li><a href="index_inputfiles.html"><span class="section-number">6.3.2. </span>Input files for RPA</a><ul>
       <li>Previous: <a href="geometry.html" title="previous chapter">Geometry input file</a></li>
-      <li>Next: <a href="../outputfiles/index_outputfiles.html" title="next chapter"><span class="section-number">5.3.3. </span>Output files of RPA</a></li>
+      <li>Next: <a href="../outputfiles/index_outputfiles.html" title="next chapter"><span class="section-number">6.3.3. </span>Output files of RPA</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

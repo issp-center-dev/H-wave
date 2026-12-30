@@ -16,7 +16,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../../../genindex.html" />
     <link rel="search" title="検索" href="../../../search.html" />
-    <link rel="next" title="6. ゆらぎ交換近似 (FLEX)" href="../../../flex/flex-index.html" />
+    <link rel="next" title="7. ゆらぎ交換近似 (FLEX)" href="../../../flex/flex-index.html" />
     <link rel="prev" title="chiq, chi0q" href="chiq_rpa.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
@@ -127,7 +127,7 @@ sigma_max_im_eigenvalue = -0.05508510078822832
 <h2>残差と収束の判定規則<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
 <p><strong>通常の計算</strong> (<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>も<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>も使わない場合): <code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">relative_frobenius:flex_sigma</span></code>。残差は</p>
 <div class="math notranslate nohighlight" id="equation-rpa-filespecification-outputfiles-scf-status-flex-0">
-<span class="eqno">(5.17)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
+<span class="eqno">(6.17)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
          {\lVert \Sigma_{\rm new} \rVert_F}\]</div>
 <p>で、自己エネルギーの配列全体について計算します (<span class="math notranslate nohighlight">\(\lVert \Sigma_{\rm new} \rVert_F &lt; 10^{-30}\)</span>のときは分母で割らず、差のノルムそのものを用います)。
 ステップの後に<span class="math notranslate nohighlight">\(R &lt; \mathrm{eps}\)</span>となれば収束です。1ステップで十分です。</p>
@@ -242,35 +242,36 @@ UHFの計算とFLEXの計算が同じ<code class="docutils literal notranslate">
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. 乱雑位相近似 (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. 環境設定ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">5.3.2. RPA用入力ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">5.3.3. RPAの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">6. 乱雑位相近似 (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">6.1. チュートリアル</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">6.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">6.3. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">6.3.1. 環境設定ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">6.3.2. RPA用入力ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">6.3.3. RPAの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>乱雑位相近似 (RPA)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_outputfiles.html"><span class="section-number">5.3.3. </span>RPAの出力ファイル</a><ul>
+  <li><a href="../../rpa-index.html"><span class="section-number">6. </span>乱雑位相近似 (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">6.3. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_outputfiles.html"><span class="section-number">6.3.3. </span>RPAの出力ファイル</a><ul>
       <li>Previous: <a href="chiq_rpa.html" title="前の章へ">chiq, chi0q</a></li>
-      <li>Next: <a href="../../../flex/flex-index.html" title="次の章へ"><span class="section-number">6. </span>ゆらぎ交換近似 (FLEX)</a></li>
+      <li>Next: <a href="../../../flex/flex-index.html" title="次の章へ"><span class="section-number">7. </span>ゆらぎ交換近似 (FLEX)</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

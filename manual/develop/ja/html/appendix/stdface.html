@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>10.1. StdFaceを用いた相互作用ファイルの作成 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <title>11.1. StdFaceを用いた相互作用ファイルの作成 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script src="../_static/translations.js?v=4755f45a"></script>
     <link rel="index" title="索引" href="../genindex.html" />
     <link rel="search" title="検索" href="../search.html" />
-    <link rel="next" title="10.2. エラーメッセージ一覧" href="message/msg-index.html" />
-    <link rel="prev" title="10. Appendix" href="app-index.html" />
+    <link rel="next" title="11.2. エラーメッセージ一覧" href="message/msg-index.html" />
+    <link rel="prev" title="11. Appendix" href="app-index.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -35,9 +35,9 @@
           <div class="body" role="main">
             
   <section id="stdface">
-<span id="ch-stdface"></span><h1><span class="section-number">10.1. </span>StdFaceを用いた相互作用ファイルの作成<a class="headerlink" href="#stdface" title="Link to this heading">¶</a></h1>
+<span id="ch-stdface"></span><h1><span class="section-number">11.1. </span>StdFaceを用いた相互作用ファイルの作成<a class="headerlink" href="#stdface" title="Link to this heading">¶</a></h1>
 <section id="id1">
-<h2><span class="section-number">10.1.1. </span>StdFaceライブラリのコンパイル<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">11.1.1. </span>StdFaceライブラリのコンパイル<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
 <p>H-waveで使用する相互作用定義ファイルは、StdFaceライブラリを使用することで簡単に作成することができます。
 以下ではStdFaceライブラリを使用した入力ファイルの作成を行う方法を記載します。</p>
 <p>H-waveに対応した StdFace ライブラリは以下から取得できます。</p>
@@ -54,15 +54,15 @@ $<span class="w"> </span>make
 <p>コンパイルに成功すると、<code class="docutils literal notranslate"><span class="pre">src</span></code>ディレクトリに実行ファイル<code class="docutils literal notranslate"><span class="pre">hwave_dry.out</span></code>ができます。</p>
 </section>
 <section id="id2">
-<h2><span class="section-number">10.1.2. </span>StdFaceライブラリの使用<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">11.1.2. </span>StdFaceライブラリの使用<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">hwave_dry.out</span></code>の入力ファイルはサンプルディレクトリ内の<code class="docutils literal notranslate"><span class="pre">stan.in</span></code>ファイルにそれぞれ置いてあります。
 ファイルの内容は以下のとおりです。</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>model = "Hubbard"
 lattice = "square"
 W = 4
 L = 4
-t = 1.0
-t' = 0.5
+t = -1.0
+t0' = -0.5
 U = 4.0
 V = 1.0
 Ncond = 16
@@ -74,21 +74,24 @@ exportall = 0
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">model</span></code>は対象となる模型を指定するキーワードです。現状では電子数を固定したHubbard模型<code class="docutils literal notranslate"><span class="pre">Hubbard</span></code>のみに対応しています。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">lattice</span></code>は結晶構造を指定するキーワードです。 ここでは正方格子<code class="docutils literal notranslate"><span class="pre">square</span></code>を選択しています。<code class="docutils literal notranslate"><span class="pre">W</span></code>, <code class="docutils literal notranslate"><span class="pre">L</span></code>は格子のサイズです。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">t</span></code>はホッピング、<code class="docutils literal notranslate"><span class="pre">V</span></code>は隣接サイトクーロン相互作用のパラメータです。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">t</span></code>は最近接サイト間、<code class="docutils literal notranslate"><span class="pre">t0'</span></code>は対角方向 (1,1) の次近接サイト間のホッピングのパラメータです。<code class="docutils literal notranslate"><span class="pre">t1'</span></code>はもう一方の対角方向 (1,-1) のもので、<code class="docutils literal notranslate"><span class="pre">t'</span></code>は両方をまとめて指定します。<code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>には、これらに負号を付けた値が出力されます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">U</span></code>、<code class="docutils literal notranslate"><span class="pre">V</span></code>はそれぞれオンサイト、最近接サイト間のクーロン相互作用のパラメータです。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calcmode</span></code>は出力形式を指定します。
 <code class="docutils literal notranslate"><span class="pre">&quot;uhfk&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;rpa&quot;</span></code>を指定した場合はWannier90(-like)形式の入力ファイルを生成します。
 <code class="docutils literal notranslate"><span class="pre">&quot;uhfr&quot;</span></code>を指定した場合はH-waveの実空間UHFプログラムUHFr向けの入力ファイルを出力します。
 デフォルトは<code class="docutils literal notranslate"><span class="pre">calcmode</span> <span class="pre">=</span> <span class="pre">&quot;uhfk&quot;</span></code>です。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">exportall</span> <span class="pre">=</span> <span class="pre">0</span></code>はWannier90(-like)形式の出力をコンパクトにするオプションです。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">exportall</span> <span class="pre">=</span> <span class="pre">0</span></code>はWannier90(-like)形式の出力から値がゼロの成分を省き、コンパクトにするオプションです。</p></li>
 </ul>
 <p>入力ファイルの詳細については、<a class="reference internal" href="../uhfr/filespecification/inputfiles/index_inputfiles.html#ch-howtoexpert"><span class="std std-ref">UHFr用入力ファイル</span></a> , <a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/index_inputfiles_uhfk.html#ch-howtowannier90"><span class="std std-ref">UHFk用入力ファイル</span></a> , <a class="reference internal" href="../rpa/filespecification/inputfiles/index_inputfiles.html#ch-howtowannier90-rpa"><span class="std std-ref">RPA用入力ファイル</span></a>のセクションを参照してください。</p>
-<p>上記のファイルを入力ファイルとして、<code class="docutils literal notranslate"><span class="pre">hwave_dry.out</span></code>を以下のコマンドで実行します。</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>path_to_Hwave/docs/tutorial/Hubbard/RPA
-$<span class="w"> </span>ln<span class="w"> </span>-s<span class="w"> </span>path_to_Stdface/build/src/hwave_dry.out<span class="w"> </span>.
-$<span class="w"> </span>./hwave_dry.out<span class="w"> </span>stan.in
+<p>上記のファイルを入力ファイルとして、<code class="docutils literal notranslate"><span class="pre">hwave_dry.out</span></code>を以下のコマンドで実行します。
+実行ディレクトリに同名のファイルがあると上書きされますので、新しいディレクトリで作業します。</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>mkdir<span class="w"> </span>stdface_work<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>stdface_work
+$<span class="w"> </span>cp<span class="w"> </span>path_to_Hwave/docs/tutorial/Hubbard/RPA/stan.in<span class="w"> </span>.
+$<span class="w"> </span>path_to_StdFace/build/src/hwave_dry.out<span class="w"> </span>stan.in
 </pre></div>
 </div>
-<p>実行終了後、実行ディレクトリに幾何情報ファイル<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>、相互作用定義ファイル<code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code>が生成されます。
+<p>実行終了後、実行ディレクトリに幾何情報ファイル<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>、相互作用定義ファイル<code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code>が生成されます。
+これらは、RPA のチュートリアルで使用するファイルと同じ内容です。
 StdFaceライブラリで指定できる格子や相互作用の種類については、 HΦもしくはmVMCのマニュアルにあるスタンダードモードの入力ファイル形式を参照してください。</p>
 </section>
 </section>
@@ -118,20 +121,21 @@ StdFaceライブラリで指定できる格子や相互作用の種類につい�
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="app-index.html">10. Appendix</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.1. StdFaceを用いた相互作用ファイルの作成</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#id1">10.1.1. StdFaceライブラリのコンパイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id2">10.1.2. StdFaceライブラリの使用</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="app-index.html">11. Appendix</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">11.1. StdFaceを用いた相互作用ファイルの作成</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id1">11.1.1. StdFaceライブラリのコンパイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id2">11.1.2. StdFaceライブラリの使用</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html">10.2. エラーメッセージ一覧</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html">11.2. エラーメッセージ一覧</a></li>
 </ul>
 </li>
 </ul>
@@ -140,9 +144,9 @@ StdFaceライブラリで指定できる格子や相互作用の種類につい�
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
-  <li><a href="app-index.html"><span class="section-number">10. </span>Appendix</a><ul>
-      <li>Previous: <a href="app-index.html" title="前の章へ"><span class="section-number">10. </span>Appendix</a></li>
-      <li>Next: <a href="message/msg-index.html" title="次の章へ"><span class="section-number">10.2. </span>エラーメッセージ一覧</a></li>
+  <li><a href="app-index.html"><span class="section-number">11. </span>Appendix</a><ul>
+      <li>Previous: <a href="app-index.html" title="前の章へ"><span class="section-number">11. </span>Appendix</a></li>
+      <li>Next: <a href="message/msg-index.html" title="次の章へ"><span class="section-number">11.2. </span>エラーメッセージ一覧</a></li>
   </ul></li>
   </ul></li>
 </ul>

@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>5.1. Tutorial &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>6.1. Tutorial &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="5.2. Tutorial: Eliashberg equation solver" href="sc-index.html" />
-    <link rel="prev" title="5. Random Phase Approximation (RPA)" href="../rpa-index.html" />
+    <link rel="next" title="6.2. Tutorial: Eliashberg equation solver" href="sc-index.html" />
+    <link rel="prev" title="6. Random Phase Approximation (RPA)" href="../rpa-index.html" />
    
   <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
   
@@ -35,7 +35,7 @@
           <div class="body" role="main">
             
   <section id="tutorial">
-<h1><span class="section-number">5.1. </span>Tutorial<a class="headerlink" href="#tutorial" title="Link to this heading">¶</a></h1>
+<h1><span class="section-number">6.1. </span>Tutorial<a class="headerlink" href="#tutorial" title="Link to this heading">¶</a></h1>
 <p>To use H-wave for the calculation of Random Phase Approximation (RPA),
 you need to prepare input files:</p>
 <ol class="arabic simple">
@@ -45,10 +45,11 @@ you need to prepare input files:</p>
 <p>before running the program.</p>
 <p>In the following, we provide a tutorial based on a sample in
 <code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/RPA</span></code> directory.
-The interaction definition files can be generated using StdFace library.
+The directory contains all the input files, so that the calculation can be run as it is.
+Interaction definition files can also be generated using StdFace library.
 See <a class="reference internal" href="../../appendix/stdface.html#ch-stdface"><span class="std std-ref">Generation of interaction files using StdFace library</span></a> section for the details.</p>
 <section id="create-a-parameter-file">
-<h2><span class="section-number">5.1.1. </span>Create a parameter file<a class="headerlink" href="#create-a-parameter-file" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.1.1. </span>Create a parameter file<a class="headerlink" href="#create-a-parameter-file" title="Link to this heading">¶</a></h2>
 <p>We prepare an input parameter file that contains basic parameters as well as settings on
 inputs and outputs.
 A sample file can be found in <code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/RPA</span></code> directory by a filename
@@ -61,17 +62,17 @@ A sample file can be found in <code class="docutils literal notranslate"><span c
 
 [mode.param]
   T = 0.5
-  # mu = 0.0
+  mu = 0.0
   CellShape = [32,32,1]
   SubShape = [1,1,1]
   Nmat = 1024
   # Ncond = 1024
-  filling = 0.5
+  # filling = 0.5  # alternative: disable mu; this case is past the RPA instability
   matsubara_frequency = "all"
 
 [file]
 [file.input]
-  path_to_input = "input"
+  path_to_input = "."
   # initial = "initial.dat"
   # chi0q_init = "chi0q.npz"
 
@@ -93,14 +94,30 @@ A sample file can be found in <code class="docutils literal notranslate"><span c
 <section id="log-section">
 <h3><code class="docutils literal notranslate"><span class="pre">[log]</span></code> section<a class="headerlink" href="#log-section" title="Link to this heading">¶</a></h3>
 <p>This section contains settings on log outputs.
-<code class="docutils literal notranslate"><span class="pre">print_level</span></code> sets the verbosity of the standard output,
-and <code class="docutils literal notranslate"><span class="pre">print_step</span></code> sets the interval of the outputs.</p>
+<code class="docutils literal notranslate"><span class="pre">print_level</span></code> sets the verbosity of the standard output.</p>
 </section>
 <section id="mode-section">
 <h3><code class="docutils literal notranslate"><span class="pre">[mode]</span></code> section<a class="headerlink" href="#mode-section" title="Link to this heading">¶</a></h3>
 <p>This section contains settings on calculation mode and basic parameters.
 We choose <code class="docutils literal notranslate"><span class="pre">mode</span></code> to be <code class="docutils literal notranslate"><span class="pre">&quot;RPA&quot;</span></code>.
-The calculation parameters are specified in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> subsection.</p>
+The calculation parameters are specified in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> subsection.
+The supplied input fixes the chemical potential with <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">0.0</span></code> and reproduces
+both the log and the figures below without editing the input. It is not the
+half-filled calculation: to fix the electron number instead, remove <code class="docutils literal notranslate"><span class="pre">mu</span></code> and
+specify <code class="docutils literal notranslate"><span class="pre">filling</span></code> (or <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>).</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>Optional example beyond the RPA instability.</strong> Copy <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> to
+<code class="docutils literal notranslate"><span class="pre">input_half_filling.toml</span></code>. In the copy, comment out <code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">0.0</span></code>, enable
+<code class="docutils literal notranslate"><span class="pre">filling</span> <span class="pre">=</span> <span class="pre">0.5</span></code>, and change <code class="docutils literal notranslate"><span class="pre">path_to_output</span></code> to <code class="docutils literal notranslate"><span class="pre">output_half_filling</span></code>.
+Run <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input_half_filling.toml</span></code> separately, leaving the default results intact.
+With this alternative the chemical potential is -0.397, and
+<span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span> reaches 0.266 at <span class="math notranslate nohighlight">\(\vec{q}=(\pi,\pi)\)</span>, which exceeds <span class="math notranslate nohighlight">\(1/U=0.25\)</span>.
+The calculation ends normally, but it is beyond the RPA instability: the
+susceptibilities change sign as a function of <span class="math notranslate nohighlight">\(\vec{q}\)</span> and must not
+be interpreted as the response of a stable normal state. The supplied
+<code class="docutils literal notranslate"><span class="pre">mu</span> <span class="pre">=</span> <span class="pre">0.0</span></code> example has a maximum <span class="math notranslate nohighlight">\(\chi_0\)</span> of 0.247932, below this threshold.</p>
+</div>
 </section>
 <section id="file-section">
 <h3><code class="docutils literal notranslate"><span class="pre">[file]</span></code> section<a class="headerlink" href="#file-section" title="Link to this heading">¶</a></h3>
@@ -112,15 +129,14 @@ the susceptibility.</p>
 <p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code> subsection contains a list of files
 associated with the geometry information and the interactions distinguished by the keywords.</p>
 <p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> subsection contains filenames
-for the physical observables such as the energy by <code class="docutils literal notranslate"><span class="pre">energy</span></code>,
-for the eigenvalues and eigenvectors of the Hamiltonian by <code class="docutils literal notranslate"><span class="pre">eigen</span></code>,
-and for the one-body Green’s functions by <code class="docutils literal notranslate"><span class="pre">green</span></code>.
+for the irreducible susceptibility <span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span> by <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>,
+and for the susceptibility <span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span> by <code class="docutils literal notranslate"><span class="pre">chiq</span></code>.
 If they are not specified, the corresponding data will not be outputted.</p>
 <p>See <a class="reference internal" href="../filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">Parameter files</span></a> section for the details.</p>
 </section>
 </section>
 <section id="create-interaction-definition-files">
-<h2><span class="section-number">5.1.2. </span>Create interaction definition files<a class="headerlink" href="#create-interaction-definition-files" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.1.2. </span>Create interaction definition files<a class="headerlink" href="#create-interaction-definition-files" title="Link to this heading">¶</a></h2>
 <p>You need to prepare data files on the geometry information of the lattice, and
 the coefficients of the interactions required to construct the Hamiltonian.
 The association between the types of information and the filenames is provided
@@ -173,10 +189,38 @@ lower and upper ends of the translation vectors along x, y, and z axes.</p>
 translation vector <span class="math notranslate nohighlight">\(r_x, r_y, r_z\)</span>,
 indices of orbitals <span class="math notranslate nohighlight">\(\alpha, \beta\)</span>,
 and the real and imaginary part of the coefficient.</p>
+<p>The interactions of this tutorial are the on-site repulsion <span class="math notranslate nohighlight">\(U=4\)</span>
+(<code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>) and the nearest-neighbor repulsion <span class="math notranslate nohighlight">\(V=1\)</span>
+(<code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code>) on the square lattice:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>CoulombIntra in wannier90-like format for uhfk
+1
+1
+ 1
+   0    0    0    1    1   4.000000000000   0.000000000000
+</pre></div>
+</div>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>CoulombInter in wannier90-like format for uhfk
+1
+9
+ 1 1 1 1 1 1 1 1 1
+  -1    0    0    1    1   1.000000000000   0.000000000000
+   0   -1    0    1    1   1.000000000000   0.000000000000
+   0    1    0    1    1   1.000000000000   0.000000000000
+   1    0    0    1    1   1.000000000000   0.000000000000
+</pre></div>
+</div>
+<p>These files, <code class="docutils literal notranslate"><span class="pre">geom.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code> are the ones StdFace generates from <code class="docutils literal notranslate"><span class="pre">stan.in</span></code>
+in the same directory (see <a class="reference internal" href="../../appendix/stdface.html#ch-stdface"><span class="std std-ref">Generation of interaction files using StdFace library</span></a>).
+<code class="docutils literal notranslate"><span class="pre">U</span> <span class="pre">=</span> <span class="pre">4.0</span></code> gives the element at the origin of <code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">V</span> <span class="pre">=</span> <span class="pre">1.0</span></code> gives the four elements at <span class="math notranslate nohighlight">\((\pm1,0,0)\)</span> and <span class="math notranslate nohighlight">\((0,\pm1,0)\)</span>
+of <code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code>.
+StdFace writes the hopping parameters with a minus sign:
+<code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">=</span> <span class="pre">-1.0</span></code> gives the coefficient <span class="math notranslate nohighlight">\(+1\)</span> for the nearest neighbors, and
+<code class="docutils literal notranslate"><span class="pre">t0'</span> <span class="pre">=</span> <span class="pre">-0.5</span></code> gives <span class="math notranslate nohighlight">\(+0.5\)</span> for <span class="math notranslate nohighlight">\(\pm(1,1,0)\)</span>, i.e. along one of the two diagonals.</p>
 </section>
 </section>
 <section id="run">
-<h2><span class="section-number">5.1.3. </span>Run<a class="headerlink" href="#run" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.1.3. </span>Run<a class="headerlink" href="#run" title="Link to this heading">¶</a></h2>
 <p>Once you prepare all the input files, you can perform the calculation
 by running H-wave with the input parameter file (<code class="docutils literal notranslate"><span class="pre">input.toml</span></code> in this tutorial)
 as an argument.</p>
@@ -184,49 +228,61 @@ as an argument.</p>
 </pre></div>
 </div>
 <p>The calculation starts with the logs as shown below:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>2023-03-07 18:55:44,682 INFO qlms: RPA mode
-2023-03-07 18:55:44,682 INFO qlms: Read interaction definitions from files
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read Gemoetry from input/geom.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction Transfer from input/transfer.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction CoulombIntra from input/coulombintra.dat
-2023-03-07 18:55:44,682 INFO qlms.read_input: QLMSkInput: read interaction CoulombInter from input/coulombinter.dat
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa: Lattice parameters:
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     CellShape       = (32, 32, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     cell volume     = 1024
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     cell dimension  = 3
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     SubShape        = (1, 1, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     subshape volume = 1
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     Shape           = (32, 32, 1)
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     shape volume    = 1024
-2023-03-07 18:55:44,682 INFO hwave.solver.rpa:     has_sublattice  = False
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa: RPA parameters:
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     norbit          = 1
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     nspin           = 2
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     nd              = 2
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     Nmat            = 1024
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     mu              = 0.0
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     T               = 0.5
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa:     E_cutoff        = 1.000000e+02
-2023-03-07 18:55:44,683 INFO qlms: Start UHF calculation
-2023-03-07 18:55:44,683 INFO hwave.solver.rpa: Start RPA calculations
-2023-03-07 18:55:47,726 INFO hwave.solver.rpa: End RPA calculations
-2023-03-07 18:55:47,726 INFO qlms: Save calculation results.
-2023-03-07 18:55:47,726 INFO hwave.solver.rpa: Save RPA results
-2023-03-07 18:55:47,925 INFO hwave.solver.rpa: save_results: save chiq in file output/chiq
-2023-03-07 18:55:48,294 INFO hwave.solver.rpa: save_results: save chi0q in file output/chi0q
-2023-03-07 18:55:48,294 INFO qlms: All procedures are finished.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>2026-12-30 08:04:27,301 INFO qlms: RPA mode
+2026-12-30 08:04:27,301 INFO qlms: Read interaction definitions from files
+2026-12-30 08:04:27,301 INFO qlms.read_input: QLMSkInput: read Gemoetry from ./geom.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction Transfer from ./transfer.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction CoulombIntra from ./coulombintra.dat
+2026-12-30 08:04:27,302 INFO qlms.read_input: QLMSkInput: read interaction CoulombInter from ./coulombinter.dat
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa: Lattice parameters:
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     CellShape       = (32, 32, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     cell volume     = 1024
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     cell dimension  = 3
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     SubShape        = (1, 1, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     subshape volume = 1
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     Shape           = (32, 32, 1)
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     shape volume    = 1024
+2026-12-30 08:04:27,303 INFO hwave.solver.rpa:     has_sublattice  = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: RPA parameters:
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     norbit          = 1
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     nspin           = 2
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     nd              = 2
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     Nmat            = 1024
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     coeff_tail      = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     mu              = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     T               = 0.5
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     E_cutoff        = 1.000000e+02
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     coeff_extern    = 0.0
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     freq_range      = all
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_chiq       = True
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     spin_orbital    = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_scheme     = auto (resolved at read_init/solve)
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     calc_type       = ring
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     transverse_bond_channels = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa:     longitudinal_bond_channels = False
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: RPA read initial configs
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: auto-resolved calc_scheme: calc_scheme='reduced' principal chi array ~0.067 GB (Nmat=1024, Nvol=1024, nd=2)
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: auto mode for calc_scheme: set to reduced (auto:exact:diagonal_transfer)
+2026-12-30 08:04:27,304 INFO qlms: Start UHF calculation
+2026-12-30 08:04:27,304 INFO hwave.solver.rpa: Start RPA calculations
+2026-12-30 08:04:27,582 INFO hwave.solver.rpa: End RPA calculations
+2026-12-30 08:04:27,583 INFO qlms: Save calculation results.
+2026-12-30 08:04:27,583 INFO hwave.solver.rpa: Save RPA results
+2026-12-30 08:04:27,599 INFO hwave.solver.rpa: save_results: save chiq in file output/chiq
+2026-12-30 08:04:27,602 INFO hwave.solver.rpa: save_results: save chi0q in file output/chi0q
+2026-12-30 08:04:27,602 INFO qlms: All procedures are finished.
 --------------------------------------------------------------------------------
 Statistics
   function                         :  total elapsed  : average elapsed : ncalls
 --------------------------------------------------------------------------------
-  hwave.solver.rpa.__init__        :      1.037 msec :      1.037 msec :      1
-  hwave.solver.rpa.read_init       :      0.001 msec :      0.001 msec :      1
-  hwave.solver.rpa._calc_epsilon_k :     22.587 msec :     22.587 msec :      1
-  hwave.solver.rpa._calc_green     :    130.035 msec :    130.035 msec :      1
-  hwave.solver.rpa._calc_chi0q     :   1886.201 msec :   1886.201 msec :      1
-  hwave.solver.rpa._solve_rpa      :   1003.617 msec :   1003.617 msec :      1
-  hwave.solver.rpa.solve           :   3042.926 msec :   3042.926 msec :      1
-  hwave.solver.rpa.save_results    :    567.897 msec :    567.897 msec :      1
+  hwave.solver.rpa.__init__        :      1.003 msec :      1.003 msec :      1
+  hwave.solver.rpa.read_init       :      0.053 msec :      0.053 msec :      1
+  hwave.solver.rpa._calc_epsilon_k :      0.042 msec :      0.042 msec :      1
+  hwave.solver.rpa._calc_green     :      7.761 msec :      7.761 msec :      1
+  hwave.solver.rpa._calc_chi0q     :     35.302 msec :     35.302 msec :      1
+  hwave.solver.rpa._solve_rpa      :    214.801 msec :    214.801 msec :      1
+  hwave.solver.rpa.solve           :    279.181 msec :    279.181 msec :      1
+  hwave.solver.rpa.save_results    :     18.844 msec :     18.844 msec :      1
 --------------------------------------------------------------------------------
 </pre></div>
 </div>
@@ -236,7 +292,8 @@ the output files <code class="docutils literal notranslate"><span class="pre">ch
 <p>See <a class="reference internal" href="../filespecification/outputfiles/index_outputfiles.html#sec-outputfile-rpa"><span class="std std-ref">Output files of RPA</span></a> section for the details of the output files.</p>
 <p>A tool is prepared in <code class="docutils literal notranslate"><span class="pre">sample/RPA/view.py</span></code> for visualizing the calculation results
 as a post-process.
-Let us copy the script file to the current directory, and run the script as follows:</p>
+Let us copy the script file to the current directory, and run the script as follows.
+The script requires <code class="docutils literal notranslate"><span class="pre">matplotlib</span></code> package.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3<span class="w"> </span>view.py
 </pre></div>
 </div>
@@ -252,14 +309,14 @@ It also produces the figures of these quantities in PNG format shown as below:</
 <tr class="row-odd"><td><figure class="align-default" id="id1">
 <img alt="../../_images/chic.png" src="../../_images/chic.png" />
 <figcaption>
-<p><span class="caption-number">Fig. 5.1 </span><span class="caption-text"><span class="math notranslate nohighlight">\(\chi_c(\vec{q})\)</span></span><a class="headerlink" href="#id1" title="Link to this image">¶</a></p>
+<p><span class="caption-number">Fig. 6.1 </span><span class="caption-text"><span class="math notranslate nohighlight">\(\chi_c(\vec{q})\)</span></span><a class="headerlink" href="#id1" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </td>
 <td><figure class="align-default" id="id2">
 <img alt="../../_images/chis.png" src="../../_images/chis.png" />
 <figcaption>
-<p><span class="caption-number">Fig. 5.2 </span><span class="caption-text"><span class="math notranslate nohighlight">\(\chi_s(\vec{q})\)</span></span><a class="headerlink" href="#id2" title="Link to this image">¶</a></p>
+<p><span class="caption-number">Fig. 6.2 </span><span class="caption-text"><span class="math notranslate nohighlight">\(\chi_s(\vec{q})\)</span></span><a class="headerlink" href="#id2" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </td>
@@ -294,33 +351,34 @@ It also produces the figures of these quantities in PNG format shown as below:</
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">5.1. Tutorial</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#create-a-parameter-file">5.1.1. Create a parameter file</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#create-interaction-definition-files">5.1.2. Create interaction definition files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#run">5.1.3. Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">6.1. Tutorial</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#create-a-parameter-file">6.1.1. Create a parameter file</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#create-interaction-definition-files">6.1.2. Create interaction definition files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#run">6.1.3. Run</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="sc-index.html">5.2. Tutorial: Eliashberg equation solver</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">5.3. File specifications</a></li>
+<li class="toctree-l2"><a class="reference internal" href="sc-index.html">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">6.3. File specifications</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
-      <li>Previous: <a href="../rpa-index.html" title="previous chapter"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a></li>
-      <li>Next: <a href="sc-index.html" title="next chapter"><span class="section-number">5.2. </span>Tutorial: Eliashberg equation solver</a></li>
+  <li><a href="../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
+      <li>Previous: <a href="../rpa-index.html" title="previous chapter"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a></li>
+      <li>Next: <a href="sc-index.html" title="next chapter"><span class="section-number">6.2. </span>Tutorial: Eliashberg equation solver</a></li>
   </ul></li>
   </ul></li>
 </ul>

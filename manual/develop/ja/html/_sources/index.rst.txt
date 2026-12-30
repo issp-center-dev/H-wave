@@ -13,6 +13,7 @@ Contents
 
    about/index
    howtouse/ho-index
+   migration/index
    uhfr/uhfr-index
    uhfk/uhfk-index
    rpa/rpa-index

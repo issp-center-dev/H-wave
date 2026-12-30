@@ -38,10 +38,16 @@
   <section id="initial">
 <span id="subsec-initial"></span><h1>Initial指定ファイル<a class="headerlink" href="#initial" title="Link to this heading">¶</a></h1>
 <p>グリーン関数<span class="math notranslate nohighlight">\(G_{ij\sigma_1\sigma_2}\equiv \langle c_{i\sigma_1}^\dagger c_{j\sigma_2}\rangle\)</span>の初期値を与えます。
-ファイル形式は出力ファイルの<code class="docutils literal notranslate"><span class="pre">green</span></code>ファイルと同じです。
+ファイル形式は、<code class="docutils literal notranslate"><span class="pre">file.output</span></code>セクションの<code class="docutils literal notranslate"><span class="pre">initial</span></code>で出力されるファイルと同じです。
+先頭にヘッダが 5 行あります。<code class="docutils literal notranslate"><span class="pre">green</span></code>の出力ファイルにはヘッダがないため、そのままでは使用できません。
 なお、値を指定しないグリーン関数の要素には0が入ります。
 以下にファイル例を記載します。</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>0 0 0 0  0.9517526553947047  0.0
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>===============================
+NCisAjs 1024
+===============================
+===============================
+===============================
+0 0 0 0  0.9517526553947047  0.0
 0 0 1 0 -0.03971951040016314 0.0
 0 0 2 0  0.09202884754223833 0.0
 0 0 3 0 -0.039719448981075135 0.0
@@ -56,17 +62,29 @@
 </div>
 <section id="id1">
 <h2>ファイル形式<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
+<p>以下のように行数に応じ異なる形式をとります。</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">[i]</span> <span class="pre">[s1]</span> <span class="pre">[j]</span> <span class="pre">[s2]</span>&#160; <span class="pre">[v.real]</span> <span class="pre">[v.imag]</span></code></p></li>
+<li><p>1行: ヘッダ(何が書かれても問題ありません)。</p></li>
+<li><p>2行: <code class="docutils literal notranslate"><span class="pre">[ncisajs]</span> <span class="pre">[count]</span></code></p></li>
+<li><p>3-5行: ヘッダ(何が書かれても問題ありません)。</p></li>
+<li><p>6行以降: <code class="docutils literal notranslate"><span class="pre">[i]</span> <span class="pre">[s1]</span> <span class="pre">[j]</span> <span class="pre">[s2]</span>&#160; <span class="pre">[v.real]</span> <span class="pre">[v.imag]</span></code></p></li>
 </ul>
 </section>
 <section id="id2">
 <h2>パラメータ<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">[ncisajs]</span></code></p>
+<p><strong>形式 :</strong> string型 (空白不可)</p>
+<p><strong>説明 :</strong> 要素の総数のキーワード名を指定します(任意)。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[count]</span></code></p>
+<p><strong>形式 :</strong> int型 (空白不可)</p>
+<p><strong>説明 :</strong> ファイルに書かれた要素の総数を指定します。</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[i]</span></code>, <code class="docutils literal notranslate"><span class="pre">[j]</span></code></p>
 <p><strong>形式 :</strong> int型</p>
 <p><strong>説明 :</strong>
-サイト番号を指定する整数。<code class="docutils literal notranslate"><span class="pre">[i]</span></code>が<span class="math notranslate nohighlight">\(i\)</span>サイト、<code class="docutils literal notranslate"><span class="pre">[j]</span></code>が<span class="math notranslate nohighlight">\(j\)</span>サイトを表します。</p>
+サイト番号を指定する整数。<code class="docutils literal notranslate"><span class="pre">[i]</span></code>が<span class="math notranslate nohighlight">\(i\)</span>サイト、<code class="docutils literal notranslate"><span class="pre">[j]</span></code>が<span class="math notranslate nohighlight">\(j\)</span>サイトを表します。0以上<code class="docutils literal notranslate"><span class="pre">Nsite</span></code>未満で指定します。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[s1]</span></code>, <code class="docutils literal notranslate"><span class="pre">[s2]</span></code></p>
 <p><strong>形式 :</strong> int型</p>
@@ -80,6 +98,19 @@
 <span class="math notranslate nohighlight">\(\langle c_{i\sigma_1}^{\dagger}c_{j\sigma_2}\rangle\)</span>の値を表します。
 <code class="docutils literal notranslate"><span class="pre">[v.real]</span></code>が実部、<code class="docutils literal notranslate"><span class="pre">[v.imag]</span></code>が虚部を表します。</p>
 </li>
+</ul>
+</section>
+<section id="id3">
+<h2>使用ルール<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<p>本ファイルを使用するにあたってのルールは以下の通りです。</p>
+<ul class="simple">
+<li><p>行数固定で読み込みを行う為、ヘッダの省略はできません。</p></li>
+<li><p>成分が重複して指定された場合にはエラー終了します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[count]</span></code>と要素の数が異なる場合はエラー終了します。</p></li>
+<li><p>サイト番号またはスピンに範囲外の整数を指定した場合はエラー終了します。</p></li>
+<li><p>グリーン関数がエルミート
+<span class="math notranslate nohighlight">\(\langle c_{i\sigma_1}^\dagger c_{j\sigma_2}\rangle = \langle c_{j\sigma_2}^\dagger c_{i\sigma_1}\rangle^*\)</span>でない場合はエラー終了します。
+両方の要素を指定してください。</p></li>
 </ul>
 </section>
 </section>
@@ -109,32 +140,33 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfr-index.html">3. 実空間UHF(UHFr)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">3.1. チュートリアル</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">3.2. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">3.2.1. 環境設定ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">3.2.2. UHFr用入力ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">3.2.3. UHFrの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfr-index.html">4. 実空間UHF(UHFr)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. チュートリアル</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles.html">4.2.2. UHFr用入力ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles/index_outputfiles.html">4.2.3. UHFrの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfr-index.html"><span class="section-number">3. </span>実空間UHF(UHFr)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">3.2. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_inputfiles.html"><span class="section-number">3.2.2. </span>UHFr用入力ファイル</a><ul>
+  <li><a href="../../uhfr-index.html"><span class="section-number">4. </span>実空間UHF(UHFr)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_inputfiles.html"><span class="section-number">4.2.2. </span>UHFr用入力ファイル</a><ul>
       <li>Previous: <a href="PairLift_file.html" title="前の章へ">PairLift指定ファイル</a></li>
       <li>Next: <a href="OneBodyG_file.html" title="次の章へ">OneBodyG指定ファイル</a></li>
   </ul></li>

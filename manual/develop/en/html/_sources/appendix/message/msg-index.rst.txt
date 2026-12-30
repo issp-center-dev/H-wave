@@ -176,9 +176,9 @@ List of error messages
 
   **mode :** RPA
 
-- ``Ncond must be greater than zero: Ncond=`` *Ncond*
+- ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **description :** the value of ``Ncond`` is not appropriate.
+  **description :** the value of ``Ncond`` is not appropriate. The search of the chemical potential needs a partially filled band.
 
   **mode :** RPA
 
@@ -200,7 +200,7 @@ List of error messages
 
   **mode :** RPA
 
-- ``T must be greater than or equal to zero: T=`` *T*
+- ``T must be greater than zero: T=`` *T*
 
   **description :** the value of ``T`` is not appropriate.
 
@@ -208,7 +208,7 @@ List of error messages
 
 - ``both mu and Ncond or filling are specified``
 
-  **description :** ``mu` and ``Ncond`` or ``filling`` should not specified simultaneously.
+  **description :** ``mu`` and ``Ncond`` or ``filling`` should not be specified simultaneously.
 
   **mode :** RPA
 
@@ -254,12 +254,6 @@ List of error messages
 
   **mode :** RPA
 
-- ``unexpected data size`` *error*
-
-  **description :** data size is not as expected.
-
-  **mode :** RPA
-
 - ``mode is not defined in [mode].``
 
   **description :** the ``mode`` parameter is missing in ``[mode]``.
@@ -274,19 +268,13 @@ List of error messages
 
 - ``initial green function in coord space requires geometry.dat``
 
-  **description :** ``geometry.dat`` must also be specified when the coordinate space Green's function.
+  **description :** ``geometry.dat`` must also be specified when the coordinate-space Green's function is read.
 
   **mode :** UHFk
 
 - ``CellShape is missing. abort``
 
   **description :** ``CellShape`` parameter is missing.
-
-  **mode :** UHFk
-
-- ``Ncond or Nelec is missing. abort``
-
-  **description :** ``Ncond`` or ``Nelec`` parameter is missing.
 
   **mode :** UHFk
 
@@ -362,9 +350,9 @@ List of error messages
 
   **mode :** solver base [warning]
 
-- ``"mode.param.`` *key* ``must be smaller than`` *value*
+- ``mode.param.`` *key* ``must be smaller than`` *value*
 
-  **description :** the value of parameter *key* is [mode.param] is inappropriate.
+  **description :** the value of parameter *key* in [mode.param] is inappropriate.
 
   **mode :** solver base [warning]
 

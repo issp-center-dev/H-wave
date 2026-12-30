@@ -16,7 +16,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../../../genindex.html" />
     <link rel="search" title="検索" href="../../../search.html" />
-    <link rel="next" title="4.2.3. UHFkの出力ファイル" href="../outputfiles_uhfk/index_outputfiles_uhfk.html" />
+    <link rel="next" title="5.2.3. UHFkの出力ファイル" href="../outputfiles_uhfk/index_outputfiles_uhfk.html" />
     <link rel="prev" title="幾何情報指定ファイル" href="geometry.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
@@ -162,7 +162,8 @@ FLEX の<code class="docutils literal notranslate"><span class="pre">sigma_init<
 <section id="id2">
 <h2>ファイル形式<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <ul class="simple">
-<li><p>1行: ヘッダ(何が書かれても問題ありません)。</p></li>
+<li><p>1行: ヘッダ。任意の文字列を書けます。ただし、Transfer ファイルではトークン<code class="docutils literal notranslate"><span class="pre">w90spin/1</span></code>が
+後述のスピン列つき拡張形式（9 列）を選ぶ指定になります。</p></li>
 <li><p>2行: <code class="docutils literal notranslate"><span class="pre">[Norbit]</span></code></p></li>
 <li><p>3行: <code class="docutils literal notranslate"><span class="pre">[Npts]</span></code></p></li>
 <li><p>4 - <span class="math notranslate nohighlight">\(\lceil N_\text{pts} / 15 \rceil + 3\)</span>行:
@@ -187,7 +188,10 @@ FLEX の<code class="docutils literal notranslate"><span class="pre">sigma_init<
 <li><p><code class="docutils literal notranslate"><span class="pre">[n1]</span></code>, <code class="docutils literal notranslate"><span class="pre">[n2]</span></code>, ...</p>
 <p><strong>形式 :</strong> int型</p>
 <p><strong>説明 :</strong>
-各セルの縮重度を指定します(通常は 1)。一行あたり15点を列挙します。</p>
+各セルの縮重度を指定します(通常は 1)。一行あたり15点を列挙します。
+Wannier90 の規約と同様に、各セルの係数はその縮重度で割られます。<em>i</em>番目の値は、
+ファイルに現れる順で<em>i</em>番目の異なる並進ベクトルに対応します。
+1 以外の値を含む場合は、宣言した個数の並進ベクトルをすべてファイルに書く必要があります。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[r_x]</span></code>, <code class="docutils literal notranslate"><span class="pre">[r_y]</span></code>, <code class="docutils literal notranslate"><span class="pre">[r_z]</span></code></p>
 <p><strong>形式 :</strong> int型</p>
@@ -217,7 +221,7 @@ FLEX の<code class="docutils literal notranslate"><span class="pre">sigma_init<
 <li><p><strong>複素係数。</strong> 複素数の係数を書けるのは Transfer と PairHop だけです。UHFk は、通常モードでもスピン軌道モードでも、CoulombInter・Hund・Ising・Exchange・PairLift と Coulomb の非対角の行に複素係数があるとエラーで終了し、相互作用の種類・該当要素（<span class="math notranslate nohighlight">\(R\)</span>と 1 始まりの軌道番号）・ファイル名をエラーメッセージで示します。<span class="math notranslate nohighlight">\(|\mathrm{Im}\,X| \le 10^{-10} + 10^{-8}|X|\)</span>の係数は実数とみなします（CoulombIntra と Coulomb の対角の行は、もともと実数でなければなりません。下のエルミート共役についての注を参照）。<strong>リリースノート:</strong>以前のリリースでは、このような係数をエラーや警告なしに受け付け、エルミートでない Hartree-Fock ポテンシャルを作っていました。</p></li>
 <li><p>並進ベクトルは全て<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>内に収まるとします。
 <code class="docutils literal notranslate"><span class="pre">r_x</span></code>, <code class="docutils literal notranslate"><span class="pre">r_y</span></code>, <code class="docutils literal notranslate"><span class="pre">r_z</span></code>の範囲が<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>のx,y,z軸のサイズを超える場合はエラーで終了します。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span></code>が<code class="docutils literal notranslate"><span class="pre">true</span></code>の場合、Transfer項の軌道のインデックスはスピン自由度を含む一般化軌道インデックスと読み替え、1〜<span class="math notranslate nohighlight">\(2 N_\text{orbital}\)</span>（ジオメトリファイルの<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>。このモードではスピン軌道の数）の値をとります。スピンを内側に並べたインターリーブ順で、奇数インデックス (1, 3, 5, …) が各軌道の spin up、偶数インデックス (2, 4, 6, …) が spin down に対応します（軌道<span class="math notranslate nohighlight">\(\alpha\)</span> (0 起点) とスピン<span class="math notranslate nohighlight">\(s\)</span> (0: up, 1: down) に対しファイル上のインデックス（1 起点）は<span class="math notranslate nohighlight">\(2\alpha + s + 1\)</span>）。<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span></code>が<code class="docutils literal notranslate"><span class="pre">false</span></code>の場合は、インデックスの範囲が 1〜<span class="math notranslate nohighlight">\(N_\text{orbital}\)</span>の行のみ考慮します。無視した行は、ソルバーの初期化時にその件数とともに 1 回だけ警告されます（<strong>リリースノート:</strong>以前のリリースでは計算開始時に件数なしで警告していました）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span></code>が<code class="docutils literal notranslate"><span class="pre">true</span></code>の場合、Transfer項の軌道のインデックスはスピン自由度を含む一般化軌道インデックスと読み替え、1〜<span class="math notranslate nohighlight">\(2 N_\text{orbital}\)</span>（ジオメトリファイルの<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>。このモードではスピン軌道の数）の値をとります。スピンを内側に並べたインターリーブ順で、奇数インデックス (1, 3, 5, …) が各軌道の spin up、偶数インデックス (2, 4, 6, …) が spin down に対応します（軌道<span class="math notranslate nohighlight">\(\alpha\)</span> (0 起点) とスピン<span class="math notranslate nohighlight">\(s\)</span> (0: up, 1: down) に対しファイル上のインデックス（1 起点）は<span class="math notranslate nohighlight">\(2\alpha + s + 1\)</span>）。1.0.x のマニュアルではスピンブロック順と説明していました。その順序で作成したファイルは番号付けし直す必要があります（規則は<a class="reference internal" href="../../../rpa/filespecification/inputfiles/interaction.html#rpa-so-index-migration"><span class="std std-ref">RPA のページ</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span></code>が<code class="docutils literal notranslate"><span class="pre">false</span></code>の場合は、インデックスの範囲が 1〜<span class="math notranslate nohighlight">\(N_\text{orbital}\)</span>の行のみ考慮します。無視した行は、ソルバーの初期化時にその件数とともに 1 回だけ警告されます（<strong>リリースノート:</strong>以前のリリースでは計算開始時に件数なしで警告していました）。</p></li>
 <li><p><strong>有限でない係数。</strong> Transfer の係数が有限でない値（<code class="docutils literal notranslate"><span class="pre">nan</span></code>または<code class="docutils literal notranslate"><span class="pre">inf</span></code>）の場合、ファイルの読み込み時にどのソルバーでも拒否されます。エラーメッセージにはファイル名・<span class="math notranslate nohighlight">\(R\)</span>・1 始まりの軌道番号・値が示されます。</p></li>
 <li><p>スピン軌道モードでは相互作用項（CoulombIntra, CoulombInter, Coulomb, Hund, Ising, Exchange, PairLift, PairHop）も利用でき、仮想スピン分解を介して取り扱われます。倍化された<code class="docutils literal notranslate"><span class="pre">2α+s+1</span></code>のインデックス規約は Transfer ファイルのみに適用されます。相互作用定義ファイルでは物理軌道のインデックス（1 〜<span class="math notranslate nohighlight">\(N_\text{orbital}\)</span>、すなわちジオメトリファイルの<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>の半分）を用います。</p></li>
 <li><p><strong>スピン列つき拡張形式（9 列）。</strong> Transfer ファイルに限り、スピン依存の一体項をスピンを独立な列で持つ形式で与えることもできます（StdFace が出力する形式です）。1 行目のコメント行にトークン<code class="docutils literal notranslate"><span class="pre">w90spin/1</span></code>を含め、本体の各行を<code class="docutils literal notranslate"><span class="pre">Rx</span> <span class="pre">Ry</span> <span class="pre">Rz</span> <span class="pre">a</span> <span class="pre">b</span> <span class="pre">s</span> <span class="pre">t</span> <span class="pre">Re</span> <span class="pre">Im</span></code>の 9 列にします。<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>は 1 始まりの<strong>物理</strong>軌道インデックス（1 〜<span class="math notranslate nohighlight">\(N_\text{orbital}\)</span>。ジオメトリファイルの<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>も相互作用定義ファイルも物理軌道のまま）、<code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>は 0 始まりのスピン（0: up, 1: down）、係数は<span class="math notranslate nohighlight">\(T_{as,bt}(R)\)</span>です。ファイルの 2 行目は<strong>物理</strong>軌道の数で、ジオメトリファイルの<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>と一致しなければなりません。各行はこの値でインデックス付けされるため、異なる値（たとえばスピン軌道モードの倍の軌道数）はエラーです。7 列の行はこの形式の<span class="math notranslate nohighlight">\(s = t\)</span>・スピン非依存の特殊形に相当します。形式の判別は 1 行目のマーカーで行い、列数は整合検査です: マーカーのない 9 列ファイル、マーカーのある 7 列ファイル、7 列と 9 列の混在、<code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>が 0, 1 以外、縮退度リストに 1 以外、相互作用定義ファイルや Extern での使用、<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>との併用はいずれもエラーです。固定<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>の可否は一体項の行列構造から判定されます: スピン非対角（<span class="math notranslate nohighlight">\(s \ne t\)</span>）成分がなければ（Zeeman 的なスピン非対称項があっても）<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>を指定でき、スピン反転項があれば<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>の指定はエラーです。この形式は UHFk・RPA・FLEX が受け付けます（hwave_sc は明示的にエラーで拒否します）。RPA / FLEX での扱いは RPA の相互作用ファイルの説明を参照してください。</p>
@@ -292,34 +296,35 @@ k 空間ファイルに適用されます。別系統の UHFr 実空間リーダ
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">4. 波数空間UHF(UHFk)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. チュートリアル</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. 環境設定ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles_uhfk.html">4.2.2. UHFk用入力ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../outputfiles_uhfk/index_outputfiles_uhfk.html">4.2.3. UHFkの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">5. 波数空間UHF(UHFk)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.2. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_inputfiles_uhfk.html">5.2.2. UHFk用入力ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../outputfiles_uhfk/index_outputfiles_uhfk.html">5.2.3. UHFkの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfk-index.html"><span class="section-number">4. </span>波数空間UHF(UHFk)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_inputfiles_uhfk.html"><span class="section-number">4.2.2. </span>UHFk用入力ファイル</a><ul>
+  <li><a href="../../uhfk-index.html"><span class="section-number">5. </span>波数空間UHF(UHFk)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.2. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_inputfiles_uhfk.html"><span class="section-number">5.2.2. </span>UHFk用入力ファイル</a><ul>
       <li>Previous: <a href="geometry.html" title="前の章へ">幾何情報指定ファイル</a></li>
-      <li>Next: <a href="../outputfiles_uhfk/index_outputfiles_uhfk.html" title="次の章へ"><span class="section-number">4.2.3. </span>UHFkの出力ファイル</a></li>
+      <li>Next: <a href="../outputfiles_uhfk/index_outputfiles_uhfk.html" title="次の章へ"><span class="section-number">5.2.3. </span>UHFkの出力ファイル</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

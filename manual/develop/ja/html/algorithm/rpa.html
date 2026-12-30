@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>7.2. 乱雑位相近似法 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <title>8.2. 乱雑位相近似法 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
@@ -16,8 +16,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../genindex.html" />
     <link rel="search" title="検索" href="../search.html" />
-    <link rel="next" title="7.3. 線形化Eliashberg方程式" href="eliashberg.html" />
-    <link rel="prev" title="7.1. 非制限Hartree-Fock法" href="uhf.html" />
+    <link rel="next" title="8.3. 線形化Eliashberg方程式" href="eliashberg.html" />
+    <link rel="prev" title="8.1. 非制限Hartree-Fock法" href="uhf.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -35,8 +35,8 @@
 
           <div class="body" role="main">
             
-  <section id="algorithm-sec">
-<span id="id1"></span><h1><span class="section-number">7.2. </span>乱雑位相近似法<a class="headerlink" href="#algorithm-sec" title="Link to this heading">¶</a></h1>
+  <section id="algorithm-rpa-sec">
+<span id="id1"></span><h1><span class="section-number">8.2. </span>乱雑位相近似法<a class="headerlink" href="#algorithm-rpa-sec" title="Link to this heading">¶</a></h1>
 <p>乱雑位相近似(RPA)では相互作用のない状態を出発点に、電子相関効果による一体の演算子の揺らぎの応答を検出します。
 UHF近似ではあらかじめ初期配置を予想しておく必要があるのに対して、RPA法では2次転移により生じる秩序相を推定することが可能です。
 H-waveでは松原振動数を利用したRPA法を実装しており、解析接続によって実験で観測される動的な物理量との比較も行うことが可能です。</p>
@@ -52,7 +52,7 @@ H-waveでは松原振動数を利用したRPA法を実装しており、解析�
 <p>以下、アルゴリズムについて掲載します。
 H-waveのRPAモードでは以下のHamiltonianを取り扱います。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-0">
-<span class="eqno">(7.11)<a class="headerlink" href="#equation-algorithm-rpa-0" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
+<span class="eqno">(8.11)<a class="headerlink" href="#equation-algorithm-rpa-0" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  {\cal H}&amp;={\cal H}_0+{\cal H}_{\rm int},\\
  {\cal H}_0&amp;=\sum_{i\alpha;j\beta}
   t_{ij}^{\alpha \beta}c_{i\alpha}^{\dagger}
@@ -69,7 +69,7 @@ H-waveのRPAモードでは以下のHamiltonianを取り扱います。</p>
 エルミート共役項を別途書き足す必要はありません。</p>
 <p>ここで、以下のフーリエ変換</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-1">
-<span class="eqno">(7.12)<a class="headerlink" href="#equation-algorithm-rpa-1" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.12)<a class="headerlink" href="#equation-algorithm-rpa-1" title="Link to this equation">¶</a></span>\[\begin{aligned}
 c_{i\alpha}
 =\frac{1}{\sqrt{N_L}}\sum_{\bf{k}}
 e^{i \bf{k}\cdot \bf{r}_{i}}c_{\bf{k},\alpha}^{\mathstrut},
@@ -98,7 +98,7 @@ e^{+i {\bf k}\cdot{\bf R}}\)</span> および <span class="math notranslate nohi
 （両規約が一致する場合）でない限り拒否します。</p>
 </div>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-2">
-<span class="eqno">(7.13)<a class="headerlink" href="#equation-algorithm-rpa-2" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
+<span class="eqno">(8.13)<a class="headerlink" href="#equation-algorithm-rpa-2" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  {\cal H}&amp;=\sum_{{\bf k}\alpha\beta}
  \varepsilon_{\alpha\beta}({\bf k})c_{{\bf k}\alpha}^{\dagger}
  c_{{\bf k}\beta}^{\mathstrut} \nonumber\\
@@ -112,7 +112,7 @@ e^{+i {\bf k}\cdot{\bf R}}\)</span> および <span class="math notranslate nohi
 <p>RPAでは<span class="math notranslate nohighlight">\({\cal H}_0\)</span>に対して、電子間相互作用を介した密度揺らぎの効果を考慮します。
 具体的には、<span class="math notranslate nohighlight">\({\cal H}_0\)</span>が対角化されるような軌道・スピンの混成基底を用いると、相互作用の項は厳密な基底変換により以下のように書けます。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-3">
-<span class="eqno">(7.14)<a class="headerlink" href="#equation-algorithm-rpa-3" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
+<span class="eqno">(8.14)<a class="headerlink" href="#equation-algorithm-rpa-3" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
 &amp;W^{\beta\beta',\alpha\alpha'}_{\bf{q}}c_{\bf{k}+\bf{q},\alpha}^{\dagger}c_{\bf{k},\alpha'}^{\mathstrut}
 c_{\bf{k}'-\bf{q},\beta'}^{\dagger} c_{\bf{k}',\beta}^{\mathstrut}\nonumber\\
 &amp;= W^{\beta\beta',\alpha\alpha'}_{\bf{q}}
@@ -125,38 +125,40 @@ u_{\beta  \gamma_2', \bf{k}'}d_{\bf{k}',\gamma_2'}^{\mathstrut}) .
 <p>各双一次形式は2つの独立なバンド添字を持ちます。</p>
 <p>ここで、</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-4">
-<span class="eqno">(7.15)<a class="headerlink" href="#equation-algorithm-rpa-4" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.15)<a class="headerlink" href="#equation-algorithm-rpa-4" title="Link to this equation">¶</a></span>\[\begin{aligned}
 c_{\bf{k},\alpha} = \sum_{\gamma} u_{\alpha \gamma, \bf{k}} d_{\bf{k}, \gamma}
 \end{aligned}\]</div>
 <p>であり、<span class="math notranslate nohighlight">\(d_{\bf{k}, \gamma}\)</span>は<span class="math notranslate nohighlight">\({\cal H}_0\)</span>を対角化する消滅演算子を表します( <span class="math notranslate nohighlight">\(\gamma\)</span>は固有値のindex)。
 このとき、一体の既約グリーン関数は以下のように与えられます。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-5">
-<span class="eqno">(7.16)<a class="headerlink" href="#equation-algorithm-rpa-5" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.16)<a class="headerlink" href="#equation-algorithm-rpa-5" title="Link to this equation">¶</a></span>\[\begin{aligned}
  G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n})=
   \frac{u^{\alpha\gamma}({\bf k})u^{*\beta\gamma}({\bf k})}{i\epsilon_{n}-\xi^{\gamma}({\bf k})+\mu}.
 \end{aligned}\]</div>
 <p>完全な一体 Green 関数はこれらのバンド寄与の和</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-6">
-<span class="eqno">(7.17)<a class="headerlink" href="#equation-algorithm-rpa-6" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.17)<a class="headerlink" href="#equation-algorithm-rpa-6" title="Link to this equation">¶</a></span>\[\begin{aligned}
  G^{(0)\alpha\beta}({\bf k}, i\epsilon_{n})
   = \sum_{\gamma=1}^{n_{\rm orb}} G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n}),
 \end{aligned}\]</div>
 <p>であり、既約感受率はこれから作られる粒子・正孔バブル</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-7">
-<span class="eqno">(7.18)<a class="headerlink" href="#equation-algorithm-rpa-7" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.18)<a class="headerlink" href="#equation-algorithm-rpa-7" title="Link to this equation">¶</a></span>\[\begin{aligned}
  X^{(0)\alpha\alpha', \beta\beta'}({\bf q},i\omega_m)=
   -\frac{T}{N_L}
   \sum_{{\bf k},n}
   G^{(0)\alpha\beta}({\bf k}+{\bf q}, i\omega_m+ i\epsilon_{n})
   G^{(0)\beta'\alpha'}({\bf k}, i\epsilon_{n}),
 \end{aligned}\]</div>
-<p>として与えられます。ここに含まれる2つのバンド和は独立で、バブルの粒子と正孔は
+<p>として与えられます。<span class="math notranslate nohighlight">\(n\)</span>の和はすべての松原振動数にわたります。計算で使う有限の格子については、
+パラメータ<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>の説明を参照してください。</p>
+<p>ここに含まれる2つのバンド和は独立で、バブルの粒子と正孔は
 異なるバンドに乗ることができます。</p>
 <p>H-wave は両方の和を保持します。バンド添字は現れた直後に和を取って消えるため、
 相互作用は一貫して軌道基底で扱われ、対角化は Green 関数の構成にのみ用いられます。</p>
 <p>この既約感受率を用いることで、RPAで得られる感受率が以下のように得られます。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-8">
-<span class="eqno">(7.19)<a class="headerlink" href="#equation-algorithm-rpa-8" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.19)<a class="headerlink" href="#equation-algorithm-rpa-8" title="Link to this equation">¶</a></span>\[\begin{aligned}
 X^{\alpha\alpha', \beta\beta'}(q)&amp;=
 X^{(0)\alpha\alpha', \beta\beta'}(q) - \sum_{\alpha_1,\alpha_1', \beta_1,\beta_1'}
 X^{(0)\alpha\alpha', \beta_1\beta_1'}(q)
@@ -166,7 +168,7 @@ X^{\alpha_1 \alpha_1' , \beta \beta'}(q),
 <p>ここで、<span class="math notranslate nohighlight">\(\alpha \alpha'\)</span>などをまとめて一つのindexにすると行列形式で表すことができ、
 最終的には以下のような形式で感受率を得ることができます。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-9">
-<span class="eqno">(7.20)<a class="headerlink" href="#equation-algorithm-rpa-9" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
+<span class="eqno">(8.20)<a class="headerlink" href="#equation-algorithm-rpa-9" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  \hat{X}(q)&amp;=\hat{X}^{(0)}(q)-\hat{X}^{(0)}(q)\hat{W}(q)\hat{X}(q)\nonumber\\
  &amp;=\left[\hat{I}+\hat{X}^{(0)}(q)\hat{W}(q)\right]^{-1}\hat{X}^{(0)}(q).
 \end{aligned}\end{split}\]</div>
@@ -176,7 +178,7 @@ X^{\alpha_1 \alpha_1' , \beta \beta'}(q),
 ではなく、運動量の対応から決まります。</p>
 <p>既約感受率の2つのペアスロットには以下の双一次形式が対応します。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-10">
-<span class="eqno">(7.21)<a class="headerlink" href="#equation-algorithm-rpa-10" title="Link to this equation">¶</a></span>\[X^{(0)\alpha\alpha',\beta\beta'}(q) \;\sim\;
+<span class="eqno">(8.21)<a class="headerlink" href="#equation-algorithm-rpa-10" title="Link to this equation">¶</a></span>\[X^{(0)\alpha\alpha',\beta\beta'}(q) \;\sim\;
 \Big\langle \big(c^{\dagger}_{\alpha'}c^{\mathstrut}_{\alpha}\big)(-q)\;;\;
 \big(c^{\dagger}_{\beta}c^{\mathstrut}_{\beta'}\big)(q)\Big\rangle\]</div>
 <p>これは上の Green 関数の積 <span class="math notranslate nohighlight">\(G^{\alpha\beta}(k+q)
@@ -196,7 +198,7 @@ G^{\beta'\alpha'}(k)\)</span> が表すもので、左のペアは<span class="m
 <span class="math notranslate nohighlight">\(W^{\alpha_1\alpha_1',\beta_1\beta_1'}_{\bf q}\)</span>が得られます。
 行列としては次のように書けます。</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-11">
-<span class="eqno">(7.22)<a class="headerlink" href="#equation-algorithm-rpa-11" title="Link to this equation">¶</a></span>\[\hat{W}(q)_{(\beta\beta'),(\alpha\alpha')}
+<span class="eqno">(8.22)<a class="headerlink" href="#equation-algorithm-rpa-11" title="Link to this equation">¶</a></span>\[\hat{W}(q)_{(\beta\beta'),(\alpha\alpha')}
 = W^{\alpha\alpha',\,\beta\beta'}_{\bf q}\]</div>
 <p>これは相互作用テンソルの2つのペアを入れ替えたもので、ペア内の並べ替えは
 行いません。ハミルトニアンの2つの双一次形式を入れ替える（あわせて
@@ -239,12 +241,12 @@ W^{\alpha'\alpha,\beta'\beta}_{-{\bf q}}\)</span>が得られるので、同じ�
 <p>上記の実装では、軌道とスピンを統一した一般化軌道として取り扱いました。計算の実行に必要な配列のうち、 感受率( <span class="math notranslate nohighlight">\(X^{(0)\alpha\alpha', \beta\beta'}({\bf q},i\omega_m), X^{\alpha\alpha', \beta\beta'}({\bf q},i\omega_m)\)</span> )が一番大きなサイズの多次元配列となり、そのサイズは<span class="math notranslate nohighlight">\(N_{\rm orb}^4 N_{\rm spin}^4 N_k N_{\omega}\)</span>で与えられ、サイズが大きくなるとメモリコスト、計算量が増大します。以下で説明するように、軌道とスピンを分離することで感受率の多次元配列のサイズを減らすことができます。
 H-waveのRPAモードで取り扱う二体相互作用では、軌道とスピンを分離することで、</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-12">
-<span class="eqno">(7.23)<a class="headerlink" href="#equation-algorithm-rpa-12" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.23)<a class="headerlink" href="#equation-algorithm-rpa-12" title="Link to this equation">¶</a></span>\[\begin{aligned}
 &amp; W^{\beta\sigma_1\sigma_1',\alpha\sigma\sigma'}_{\bf{q}}c_{\bf{k}+\bf{q},\alpha \sigma}^{\dagger}c_{\bf{k},\alpha \sigma'}^{\mathstrut}
 c_{\bf{k}'-\bf{q},\beta\sigma_1'}^{\dagger} c_{\bf{k}',\beta\sigma_1}^{\mathstrut}    \end{aligned}\]</div>
 <p>と書けます。軌道に対しては同一の軌道での散乱となるため、既約感受率は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-13">
-<span class="eqno">(7.24)<a class="headerlink" href="#equation-algorithm-rpa-13" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.24)<a class="headerlink" href="#equation-algorithm-rpa-13" title="Link to this equation">¶</a></span>\[\begin{aligned}
  X^{(0)\alpha, \beta}_{\sigma\sigma'\sigma_1\sigma_1'}({\bf q},i\omega_m)=
   -\frac{T}{N_L}
   \sum_{{\bf k},n}
@@ -253,7 +255,7 @@ c_{\bf{k}'-\bf{q},\beta\sigma_1'}^{\dagger} c_{\bf{k}',\beta\sigma_1}^{\mathstru
 \end{aligned}\]</div>
 <p>となり、<span class="math notranslate nohighlight">\(N_{\rm orb}^2 N_{\rm spin}^4 N_k N_{\omega}\)</span>にサイズを抑えることができます。このとき、RPAで得られる感受率は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-14">
-<span class="eqno">(7.25)<a class="headerlink" href="#equation-algorithm-rpa-14" title="Link to this equation">¶</a></span>\[\begin{aligned}
+<span class="eqno">(8.25)<a class="headerlink" href="#equation-algorithm-rpa-14" title="Link to this equation">¶</a></span>\[\begin{aligned}
 X^{\alpha, \beta}_{\sigma\sigma'\sigma_1\sigma_1'}(q)&amp;=
 X^{(0)\alpha, \beta}_{\sigma\sigma'\sigma_1\sigma_1'}(q)
 - \sum_{\alpha_2,\alpha_3}
@@ -270,14 +272,14 @@ X^{\alpha_3, \beta}_{\sigma_3\sigma_3',\sigma_1\sigma_1'}(q),
 2つのペアの役割が逆でした）。
 <span class="math notranslate nohighlight">\(\alpha\sigma\sigma'\)</span>を一つのindexとみなせば、行列形式にすることができ、一般化軌道の場合と同様に、</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-15">
-<span class="eqno">(7.26)<a class="headerlink" href="#equation-algorithm-rpa-15" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
+<span class="eqno">(8.26)<a class="headerlink" href="#equation-algorithm-rpa-15" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  \hat{X}(q)&amp;=\hat{X}^{(0)}(q)-\hat{X}^{(0)}(q)\hat{W}(q)\hat{X}(q)\nonumber\\
  &amp;=\left[\hat{I}+\hat{X}^{(0)}(q)\hat{W}(q)\right]^{-1}\hat{X}^{(0)}(q).
 \end{aligned}\end{split}\]</div>
 <p>と書けることがわかります。以上が一般的なRPAの定式化になります。</p>
 <p>なお、より高次な相関効果を考慮する手法としてvertex補正の考慮などがあります。詳細については、例えばこちらの文献 <a class="footnote-reference brackets" href="#id8" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a> を参考にしてください。</p>
 <section id="id3">
-<h2><span class="section-number">7.2.1. </span>セクター構造とブロック分解<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.2.1. </span>セクター構造とブロック分解<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
 <p>感受率が複数のブロックに分解できる場合、RPA 方程式は各ブロックで独立に解くことが
 でき、計算コストを大幅に削減できます。</p>
 <p><span class="math notranslate nohighlight">\({\cal H}_0\)</span>が保存量<span class="math notranslate nohighlight">\(Q\)</span>を持つ場合、Green 関数はそれについて
@@ -331,13 +333,13 @@ FLEX での扱いは、この入力ファイルの説明を参照してくださ
 上下スピンを別々に扱います。</p>
 </section>
 <section id="id4">
-<h2><span class="section-number">7.2.2. </span>横感受率（はしごダイアグラム）<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.2.2. </span>横感受率（はしごダイアグラム）<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
 <p>標準的な（リングダイアグラム）RPA感受率に加えて、
 H-waveは横感受率<span class="math notranslate nohighlight">\(\chi_{+-}(\mathbf{q})\)</span>を計算できます。
 これはスピン反転相関を記述します。<span class="math notranslate nohighlight">\(S^{\pm}\)</span>の記法は曖昧さを伴うため、
 双一次形式そのもので書くと、格納される配列は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-16">
-<span class="eqno">(7.27)<a class="headerlink" href="#equation-algorithm-rpa-16" title="Link to this equation">¶</a></span>\[\chi_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}) =
+<span class="eqno">(8.27)<a class="headerlink" href="#equation-algorithm-rpa-16" title="Link to this equation">¶</a></span>\[\chi_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}) =
 \Big\langle \big(c^{\dagger}_{\gamma\downarrow}
 c^{\mathstrut}_{\alpha\uparrow}\big)(-\mathbf{q}) \;;\;
 \big(c^{\dagger}_{\beta\uparrow}
@@ -392,7 +394,7 @@ c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle\]</div>
 帰着します（<span class="math notranslate nohighlight">\(\chi_{+-} = 2\chi_{zz}\)</span>）。ここで<span class="math notranslate nohighlight">\(\chi_{zz}\)</span>
 は縦方向の結果から</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-17">
-<span class="eqno">(7.28)<a class="headerlink" href="#equation-algorithm-rpa-17" title="Link to this equation">¶</a></span>\[\chi_{zz} = \frac{1}{4}\sum_{\sigma\sigma'}\sigma\sigma'\,
+<span class="eqno">(8.28)<a class="headerlink" href="#equation-algorithm-rpa-17" title="Link to this equation">¶</a></span>\[\chi_{zz} = \frac{1}{4}\sum_{\sigma\sigma'}\sigma\sigma'\,
 \chi^{\sigma\sigma'} ,\qquad \sigma,\sigma' = \pm 1\]</div>
 <p>として作ります（<span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}\)</span>は対がスピン対角な
 スロット）。スピン非対角スロットから読むのではありません（一体項が
@@ -437,14 +439,14 @@ c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle\]</div>
 </div>
 <p>横方向の裸感受率は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-18">
-<span class="eqno">(7.29)<a class="headerlink" href="#equation-algorithm-rpa-18" title="Link to this equation">¶</a></span>\[X^{(0)}_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}, i\omega_m)
+<span class="eqno">(8.29)<a class="headerlink" href="#equation-algorithm-rpa-18" title="Link to this equation">¶</a></span>\[X^{(0)}_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}, i\omega_m)
 = -\frac{T}{N_L} \sum_{\mathbf{k},n}
   G^{(0)}_{\alpha\beta,\uparrow}(\mathbf{k}+\mathbf{q}, i\omega_m + i\epsilon_{n})\,
   G^{(0)}_{\delta\gamma,\downarrow}(\mathbf{k}, i\epsilon_{n})\]</div>
 <p>横方向の頂点<span class="math notranslate nohighlight">\(W_{+-}\)</span>は、
 縦チャネルのハートリー（フォック交換）頂点の交差から得られます:</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-19">
-<span class="eqno">(7.30)<a class="headerlink" href="#equation-algorithm-rpa-19" title="Link to this equation">¶</a></span>\[W_{+-} = W^{\rm spin-flip} - \left[W^{\rm cross-spin}\right]^{\rm crossed}\]</div>
+<span class="eqno">(8.30)<a class="headerlink" href="#equation-algorithm-rpa-19" title="Link to this equation">¶</a></span>\[W_{+-} = W^{\rm spin-flip} - \left[W^{\rm cross-spin}\right]^{\rm crossed}\]</div>
 <p>このバーテックスの組み立てに入る相互作用テンソルは <strong>ハミルトニアン規約</strong> の
 ままです。ring の求解が適用する添字対の変換（前節の注記を参照）をここに適用しては
 いけません。上の crossing がテンソル自身を組み替えるためです。厳密な置換は
@@ -568,7 +570,7 @@ Ising ファイルを読みます。UHFk の因子 1/4 の不一致はバージ�
 スピン軌道の場合）では、横方向のRPA感受率は上記の自己完結した頂点
 <span class="math notranslate nohighlight">\(W_{+-}\)</span>から</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-20">
-<span class="eqno">(7.31)<a class="headerlink" href="#equation-algorithm-rpa-20" title="Link to this equation">¶</a></span>\[\hat{X}_{+-}(\mathbf{q})
+<span class="eqno">(8.31)<a class="headerlink" href="#equation-algorithm-rpa-20" title="Link to this equation">¶</a></span>\[\hat{X}_{+-}(\mathbf{q})
 = \left[\hat{I} + \hat{X}^{(0)}_{+-}(\mathbf{q})\, \hat{W}_{+-}\right]^{-1}
   \hat{X}^{(0)}_{+-}(\mathbf{q})\]</div>
 <p>として得られます。本当にスピンを混合するスピン軌道の場合は扱いが異なります。
@@ -601,7 +603,7 @@ Ising ファイルを読みます。UHFk の因子 1/4 の不一致はバージ�
 </section>
 </section>
 <section id="id6">
-<h2><span class="section-number">7.2.3. </span>スピン軌道モード<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.2.3. </span>スピン軌道モード<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
 <p>H-wave はスピン軌道モードをサポートしています。このモードでは入力ファイルの
 スピン・軌道インデックスがブロック分離ではなくインターリーブされた形で与えられます。
 ソルバーは読み込み時に内部のスピンブロック順へ並べ替えており、保存される感受率も
@@ -630,8 +632,11 @@ FLEX がスピン軌道モードに対応するのは<code class="docutils liter
 </ul>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
-<p><strong>移行上の注意（RPA）：</strong> スピン軌道入力の幾何<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>はスピン軌道数になりました。
-既存の RPA スピン軌道計算の<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>は2倍にしてください。</p>
+<p><strong>移行上の注意（RPA）：</strong> 1.0.x 用に作成した RPA スピン軌道計算の入力には、2 つの修正が
+必要です。<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">Norbit</span></code>はスピン軌道数になったため、2 倍にしてください。
+<strong>さらに</strong>、Transfer ファイルの軌道インデックスをスピンブロック順からインターリーブ順に
+番号付けし直してください。後者はプログラムでは検査されません。
+<a class="reference internal" href="../rpa/filespecification/inputfiles/interaction.html#rpa-so-index-migration"><span class="std std-ref">RPA スピン軌道入力の移行</span></a>を参照してください。</p>
 </div>
 <div class="admonition important" id="so-migration-note">
 <p class="admonition-title">重要</p>
@@ -683,7 +688,7 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>では、ゆらぎ
 自己エネルギーは有効相互作用</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-21">
-<span class="eqno">(7.32)<a class="headerlink" href="#equation-algorithm-rpa-21" title="Link to this equation">¶</a></span>\[V_{\rm eff}(\mathbf{q}, i\nu)
+<span class="eqno">(8.32)<a class="headerlink" href="#equation-algorithm-rpa-21" title="Link to this equation">¶</a></span>\[V_{\rm eff}(\mathbf{q}, i\nu)
 = \tfrac{3}{2}\hat{U}^s \left[\chi_s - \bar\chi\right] \hat{U}^s
 + \tfrac{1}{2}\hat{U}^c \left[\chi_c - \bar\chi\right] \hat{U}^c
 + W^{(2)}\]</div>
@@ -701,7 +706,7 @@ ring は次の段落の対の向きで縮約されます。</p>
 <span class="math notranslate nohighlight">\((\mu m) \leftrightarrow (m \mu)\)</span>で入ります。この向きでは ring の
 各次数が<span class="math notranslate nohighlight">\(\mathrm{Tr}\,(\bar\chi \hat{U})^n\)</span>の汎関数微分になり、
 自己エネルギーは保存近似（Luttinger-Ward 汎関数から導かれる）になります。
-厳密な2次<span class="math notranslate nohighlight">\(W^{(2)}\)</span>もこの向きです。以前のバージョンでは3次以上の
+厳密な2次<span class="math notranslate nohighlight">\(W^{(2)}\)</span>もこの向きです。以前の開発版では3次以上の
 ring を入れ替えずに縮約していました（issue #251）。軌道間の相互作用
 （CoulombInter、Hund、Exchange、Ising、PairHop）を含む多軌道模型では結果が変わり、
 軌道内の相互作用（CoulombIntra）のみの場合は変わりません。ボンド分解チャネル
@@ -716,7 +721,7 @@ V_{pq,rs} c^{\dagger}_p c^{\dagger}_q c_s c_r\)</span>と書き、反対称化�
 <span class="math notranslate nohighlight">\(\Gamma_{pq,rs} = V_{pq,rs} - V_{pq,sr}\)</span>とします。厳密な2次
 （スケルトン）自己エネルギーは</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-22">
-<span class="eqno">(7.33)<a class="headerlink" href="#equation-algorithm-rpa-22" title="Link to this equation">¶</a></span>\[\Sigma^{(2)}_{pp'}(\tau) = -\tfrac{1}{2} \sum_{qrs\,q'r's'}
+<span class="eqno">(8.33)<a class="headerlink" href="#equation-algorithm-rpa-22" title="Link to this equation">¶</a></span>\[\Sigma^{(2)}_{pp'}(\tau) = -\tfrac{1}{2} \sum_{qrs\,q'r's'}
 \Gamma_{pq,rs}\,\Gamma_{r's',p'q'}\;
 G_{rr'}(\tau)\,G_{ss'}(\tau)\,G_{q'q}(-\tau)\]</div>
 <p>です。この和のうち、2本の粒子・正孔線が <strong>1サイト上で閉じる</strong> 図は
@@ -725,7 +730,7 @@ G_{rr'}(\tau)\,G_{ss'}(\tau)\,G_{q'q}(-\tau)\]</div>
 <p><em>オンサイト頂点。</em> 外線のスピンを固定し、3つの内部スピン
 <span class="math notranslate nohighlight">\(\sigma = (\sigma_s, \sigma_r, \sigma_q)\)</span>を全て和すると</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-23">
-<span class="eqno">(7.34)<a class="headerlink" href="#equation-algorithm-rpa-23" title="Link to this equation">¶</a></span>\[W^{(2),\,\rm on}(\mathbf{q}, i\nu)
+<span class="eqno">(8.34)<a class="headerlink" href="#equation-algorithm-rpa-23" title="Link to this equation">¶</a></span>\[W^{(2),\,\rm on}(\mathbf{q}, i\nu)
 = \tfrac{1}{2} \sum_{\sigma}
   A^{\sigma}_{\rm on}\; \bar\chi(\mathbf{q}, i\nu)\; B^{\sigma}_{\rm on}\]</div>
 <p>となります。<span class="math notranslate nohighlight">\(A^{\sigma}_{\rm on}\)</span>・
@@ -739,7 +744,7 @@ G_{rr'}(\tau)\,G_{ss'}(\tau)\,G_{q'q}(-\tau)\]</div>
 フーリエ変換を<span class="math notranslate nohighlight">\(v^{\sigma\sigma'}_{\alpha\beta}(\mathbf{q})\)</span>と
 書くと、対応する因子は対基底の密度スロット上にあり</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-24">
-<span class="eqno">(7.35)<a class="headerlink" href="#equation-algorithm-rpa-24" title="Link to this equation">¶</a></span>\[A_v^{\sigma} = B_v^{\sigma} = -\,v(\mathbf{q})\]</div>
+<span class="eqno">(8.35)<a class="headerlink" href="#equation-algorithm-rpa-24" title="Link to this equation">¶</a></span>\[A_v^{\sigma} = B_v^{\sigma} = -\,v(\mathbf{q})\]</div>
 <p>となります。ここで<span class="math notranslate nohighlight">\(v^{\sigma\sigma'}_{\alpha\beta}(\mathbf{q}) = \sum_R
 V^{\sigma\sigma'}_{\alpha\beta}(R)\, e^{i\mathbf{q}\cdot R}\)</span>は、相互作用
 ファイル自身の向き（<span class="math notranslate nohighlight">\(\alpha\)</span>が元のセル）でのフーリエ変換です。密度
@@ -755,7 +760,7 @@ V^{\sigma\sigma'}_{\alpha\beta}(R)\, e^{i\mathbf{q}\cdot R}\)</span>は、相互
 <span class="math notranslate nohighlight">\(B^{\sigma}_{\rm on}\)</span>の場合と同様、この対空間での行列積です。
 したがって2次カーネル全体は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-25">
-<span class="eqno">(7.36)<a class="headerlink" href="#equation-algorithm-rpa-25" title="Link to this equation">¶</a></span>\[W^{(2)} = W^{(2),\,\rm on} + \sum_{\sigma} \Big[
+<span class="eqno">(8.36)<a class="headerlink" href="#equation-algorithm-rpa-25" title="Link to this equation">¶</a></span>\[W^{(2)} = W^{(2),\,\rm on} + \sum_{\sigma} \Big[
   A^{\sigma}_{\rm on}\,\bar\chi\,B^{\sigma}_{v}
 + A^{\sigma}_{v}\,\bar\chi\,B^{\sigma}_{\rm on}
 + A^{\sigma}_{v}\,\bar\chi\,B^{\sigma}_{v} \Big]\]</div>
@@ -820,9 +825,9 @@ V^{\sigma\sigma'}_{\alpha\beta}(R)\, e^{i\mathbf{q}\cdot R}\)</span>は、相互
 </section>
 <section id="flex-second-order-takimoto">
 <h4>廃止：<code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code><a class="headerlink" href="#flex-second-order-takimoto" title="Link to this heading">¶</a></h4>
-<p>H-wave 2.0.0 以前は、一般経路を Takimoto-Hotta-Ueda の形の有効相互作用</p>
+<p>2.0.0 のリリース前の開発版は、一般経路を Takimoto-Hotta-Ueda の形の有効相互作用</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-26">
-<span class="eqno">(7.37)<a class="headerlink" href="#equation-algorithm-rpa-26" title="Link to this equation">¶</a></span>\[V_{\rm eff} = \tfrac{3}{2}\hat{U}^s \chi_s \hat{U}^s
+<span class="eqno">(8.37)<a class="headerlink" href="#equation-algorithm-rpa-26" title="Link to this equation">¶</a></span>\[V_{\rm eff} = \tfrac{3}{2}\hat{U}^s \chi_s \hat{U}^s
 + \tfrac{1}{2}\hat{U}^c \chi_c \hat{U}^c
 - \tfrac{1}{4}\left(\hat{U}^s + \hat{U}^c\right) \bar\chi
   \left(\hat{U}^s + \hat{U}^c\right)\]</div>
@@ -833,9 +838,9 @@ ring は以前の対の向きで縮約されていました。これは単一バ
 相互作用については2次で厳密ですが、その他の項については近似です。この式は
 <code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code>として選択できましたが、廃止されました
 （issue #253）。現在この値は起動時に拒否され、エラーメッセージは<code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code>を
-案内します。したがって H-wave 2.0.0 以前の結果を設定で再現することはもはや
-できません。再現が必要な場合は以前のリリースを使ってください。</p>
-<p><code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>のみの単一バンド入力では、それらのリリースと丸め誤差の
+案内します。したがって 2.0.0 のリリース前の開発版の結果を設定で再現することはもはや
+できません。再現が必要な場合は、当時のリビジョンを使ってください。</p>
+<p><code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>のみの単一バンド入力では、それらの開発版と丸め誤差の
 範囲で一致し、多軌道のオンサイト相互作用（<span class="math notranslate nohighlight">\(U'\)</span>・<code class="docutils literal notranslate"><span class="pre">Hund</span></code>・
 <code class="docutils literal notranslate"><span class="pre">Ising</span></code>・<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>・<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>・<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>）と
 オフサイト相互作用では一般経路の結果が変わります。</p>
@@ -878,7 +883,7 @@ e^{ik\cdot(R_m - R_{m'})} G_{l_1 l_3}(k+q)\, G_{l_4 l_2}(k)\)</span>、
 <span class="math notranslate nohighlight">\((m, a, b)\)</span>に、その逆向きの行<span class="math notranslate nohighlight">\(V_{ba}(-R)\)</span>はスロット
 <span class="math notranslate nohighlight">\((-m, b, a)\)</span>に入ります。これは、その交換交差がトランスファーの行
 <span class="math notranslate nohighlight">\((R, a, b)\)</span>のボンドに作用するチャネルです（issue #232。以前の
-リリースはこの行を<span class="math notranslate nohighlight">\(R_m = R\)</span>のチャネル、すなわち逆向きのボンドに
+開発版はこの行を<span class="math notranslate nohighlight">\(R_m = R\)</span>のチャネル、すなわち逆向きのボンドに
 置いていました）。
 ドレスされた
 <span class="math notranslate nohighlight">\(\chi_s = [1 - \bar\chi S]^{-1}\bar\chi\)</span>と
@@ -919,7 +924,7 @@ Hartree-Fock FLEX 版を選択します。各 RPA 分母は全ての<span class=
 <p><code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>、
 スピンフリー系。スピン軌道入力については<a class="reference internal" href="#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>を参照）では、FLEX の自己エネルギーは同時に反復される2つの成分の和</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-27">
-<span class="eqno">(7.38)<a class="headerlink" href="#equation-algorithm-rpa-27" title="Link to this equation">¶</a></span>\[\Sigma(k, i\omega_n) = \Sigma_{\rm HF}[G](k) + \Sigma_{\rm fluct}[G](k, i\omega_n)\]</div>
+<span class="eqno">(8.38)<a class="headerlink" href="#equation-algorithm-rpa-27" title="Link to this equation">¶</a></span>\[\Sigma(k, i\omega_n) = \Sigma_{\rm HF}[G](k) + \Sigma_{\rm fluct}[G](k, i\omega_n)\]</div>
 <p>になります。ここで<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[G]\)</span>は、受理された <strong>全て</strong> の相互作用項
 （オンサイト・オフサイト。<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>は常磁性密度に対してゼロ）の振動数に依らない
 Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネルにより、ドレスドグリーン関数の
@@ -946,7 +951,7 @@ Hartree-Fock の基準を差し引く補正<code class="docutils literal notrans
 <span class="math notranslate nohighlight">\(V(q)\)</span>を含む一般経路の頂点、ボンド対角ブロック：交換交差
 <span class="math notranslate nohighlight">\(w_t V^{(t)}_{l_1 l_2}(R_m)\)</span>）で振動数のバッチごとにドレスされ、有効相互作用は</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-28">
-<span class="eqno">(7.39)<a class="headerlink" href="#equation-algorithm-rpa-28" title="Link to this equation">¶</a></span>\[W = \tfrac{3}{2} S (\chi_s - \bar\chi) S + \tfrac{1}{2} C (\chi_c - \bar\chi) C + W^{(2)}\]</div>
+<span class="eqno">(8.39)<a class="headerlink" href="#equation-algorithm-rpa-28" title="Link to this equation">¶</a></span>\[W = \tfrac{3}{2} S (\chi_s - \bar\chi) S + \tfrac{1}{2} C (\chi_c - \bar\chi) C + W^{(2)}\]</div>
 <p>すなわち3次以上の ring 級数と厳密な2次項<span class="math notranslate nohighlight">\(W^{(2)}\)</span>の和です。<span class="math notranslate nohighlight">\(W^{(2)}\)</span>は、
 チャネル0ブロックでは標準の一般経路の2次カーネルそのもので、同じ加算器で構築されます
 （<a class="reference internal" href="#flex-second-order-kernel"><span class="std std-ref">一般 FLEX 経路の2次</span></a>を参照）。
@@ -956,7 +961,7 @@ Hartree-Fock の基準を差し引く補正<code class="docutils literal notrans
 1回）、ボンド–ボンドブロックではゼロ（その ring の2次は直接スケルトンの重複）です。
 自己エネルギーは</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-29">
-<span class="eqno">(7.40)<a class="headerlink" href="#equation-algorithm-rpa-29" title="Link to this equation">¶</a></span>\[\Sigma_{ab}(k, i\omega_n) = \frac{T}{N} \sum_{q, \nu} \sum_{m m'} \sum_{cd}
+<span class="eqno">(8.40)<a class="headerlink" href="#equation-algorithm-rpa-29" title="Link to this equation">¶</a></span>\[\Sigma_{ab}(k, i\omega_n) = \frac{T}{N} \sum_{q, \nu} \sum_{m m'} \sum_{cd}
 e^{+i(k-q)\cdot(R_{m'} - R_m)}\, W_{(m, c, a), (m', d, b)}(q, i\nu)\,
 G_{cd}(k - q, i\omega_n - i\nu)\]</div>
 <p>で、ボンドの形状因子は<span class="math notranslate nohighlight">\(W\)</span>の両端で内線側に付き（<span class="math notranslate nohighlight">\(W\)</span>のブロック
@@ -1023,7 +1028,7 @@ Hartree-Fock 項（Fock 項を含む）で、スピン非対角ブロックを�
 RPA が総和する頂点。<code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code>）、<span class="math notranslate nohighlight">\(\bar\chi\)</span>を
 スピン軌道の対基底上の裸のバブルとすると、</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-30">
-<span class="eqno">(7.41)<a class="headerlink" href="#equation-algorithm-rpa-30" title="Link to this equation">¶</a></span>\[\chi = \left[\hat{I} + \bar\chi\,\Gamma\right]^{-1} \bar\chi, \qquad
+<span class="eqno">(8.41)<a class="headerlink" href="#equation-algorithm-rpa-30" title="Link to this equation">¶</a></span>\[\chi = \left[\hat{I} + \bar\chi\,\Gamma\right]^{-1} \bar\chi, \qquad
 V = P\left[\Gamma\left(\chi - \tfrac{1}{2}\bar\chi\right)\Gamma\right]
   = P\left[\Gamma\left(\chi - \bar\chi\right)\Gamma
     + \tfrac{1}{2}\,\Gamma\bar\chi\Gamma\right]\]</div>
@@ -1096,7 +1101,7 @@ Zeeman 場です（<a class="reference internal" href="../rpa/tutorial/sc-index.
 入ります。ドレスした Green 関数から作ったボンド分解バブル<span class="math notranslate nohighlight">\(\bar\chi_B(q, i\nu)\)</span>を
 すべてのボソン振動数で用いて、</p>
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-31">
-<span class="eqno">(7.42)<a class="headerlink" href="#equation-algorithm-rpa-31" title="Link to this equation">¶</a></span>\[\chi_B = \left[\hat{I} + \bar\chi_B\,\Gamma_B\right]^{-1} \bar\chi_B, \qquad
+<span class="eqno">(8.42)<a class="headerlink" href="#equation-algorithm-rpa-31" title="Link to this equation">¶</a></span>\[\chi_B = \left[\hat{I} + \bar\chi_B\,\Gamma_B\right]^{-1} \bar\chi_B, \qquad
 W = P_B\left[\Gamma_B\left(\chi_B - \tfrac{1}{2}\bar\chi_B\right)\Gamma_B\right]\]</div>
 <p>となり、自己エネルギーはスピン軌道インデックス上での<a class="reference internal" href="#flex-bond-hf"><span class="std std-ref">Hartree-Fock 繰り込み付きボンド分解 FLEX（実験的機能）</span></a>のボンド輸送
 （<span class="math notranslate nohighlight">\(W\)</span>の両端で内線にボンドの形状因子が付く）です。<span class="math notranslate nohighlight">\(P_B\)</span>はオンサイトの
@@ -1152,33 +1157,34 @@ W = P_B\left[\Gamma_B\left(\chi_B - \tfrac{1}{2}\bar\chi_B\right)\Gamma_B\right]
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">7. アルゴリズム</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="uhf.html">7.1. 非制限Hartree-Fock法</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">7.2. 乱雑位相近似法</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#id3">7.2.1. セクター構造とブロック分解</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id4">7.2.2. 横感受率（はしごダイアグラム）</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id6">7.2.3. スピン軌道モード</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">8. アルゴリズム</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="uhf.html">8.1. 非制限Hartree-Fock法</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">8.2. 乱雑位相近似法</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id3">8.2.1. セクター構造とブロック分解</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id4">8.2.2. 横感受率（はしごダイアグラム）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id6">8.2.3. スピン軌道モード</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">7.3. 線形化Eliashberg方程式</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">8.3. 線形化Eliashberg方程式</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
-  <li><a href="al-index.html"><span class="section-number">7. </span>アルゴリズム</a><ul>
-      <li>Previous: <a href="uhf.html" title="前の章へ"><span class="section-number">7.1. </span>非制限Hartree-Fock法</a></li>
-      <li>Next: <a href="eliashberg.html" title="次の章へ"><span class="section-number">7.3. </span>線形化Eliashberg方程式</a></li>
+  <li><a href="al-index.html"><span class="section-number">8. </span>アルゴリズム</a><ul>
+      <li>Previous: <a href="uhf.html" title="前の章へ"><span class="section-number">8.1. </span>非制限Hartree-Fock法</a></li>
+      <li>Next: <a href="eliashberg.html" title="次の章へ"><span class="section-number">8.3. </span>線形化Eliashberg方程式</a></li>
   </ul></li>
   </ul></li>
 </ul>

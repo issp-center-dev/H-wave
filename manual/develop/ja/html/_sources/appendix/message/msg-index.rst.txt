@@ -169,15 +169,15 @@
 
   **モード :** RPA
 
-- ``Ncond must be greater than zero: Ncond=`` *Ncond*
+- ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **説明 :** ``Ncond``\ に0以上の値が指定されていない
+  **説明 :** ``Ncond``\ の値が不正。化学ポテンシャルの探索には、部分的に占有されたバンドが必要
 
   **モード :** RPA
 
 - ``Nmat must be greater than zero: Nmat=`` *Nmat*
 
-  **説明 :** ``Nmat``\ に0以上の値が指定されていない
+  **説明 :** ``Nmat``\ に0より大きい値が指定されていない
 
   **モード :** RPA
 
@@ -193,9 +193,9 @@
 
   **モード :** RPA
 
-- ``T must be greater than or equal to zero: T=`` *T*
+- ``T must be greater than zero: T=`` *T*
 
-  **説明 :** ``T``\ に 0以上の値が指定されていない
+  **説明 :** ``T``\ に0より大きい値が指定されていない
 
   **モード :** RPA
 
@@ -247,12 +247,6 @@
 
   **モード :** RPA
 
-- ``unexpected data size`` *error*
-
-  **説明 :** データサイズが不正
-
-  **モード :** RPA
-
 - ``mode is not defined in [mode].``
 
   **説明 :** ``[mode]``\ に mode パラメータが指定されていない
@@ -274,12 +268,6 @@
 - ``CellShape is missing. abort``
 
   **説明 :** ``CellShape``\ パラメータが指定されていない
-
-  **モード :** UHFk
-
-- ``Ncond or Nelec is missing. abort``
-
-  **説明 :** ``Ncond``\ または\ ``Nelec``\ パラメータが指定されていない
 
   **モード :** UHFk
 
@@ -355,7 +343,7 @@
 
   **モード :** solver base [warning]
 
-- ``"mode.param.`` *key* ``must be smaller than`` *value*
+- ``mode.param.`` *key* ``must be smaller than`` *value*
 
   **説明 :** パラメータ *key* の値が不正
 

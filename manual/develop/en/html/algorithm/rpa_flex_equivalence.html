@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>7.4. RPA and FLEX: support and equivalence &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>8.4. RPA and FLEX: support and equivalence &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
@@ -14,8 +14,8 @@
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="8. FAQ" href="../faq/faq-index.html" />
-    <link rel="prev" title="7.3. Linearized Eliashberg equation" href="eliashberg.html" />
+    <link rel="next" title="9. FAQ" href="../faq/faq-index.html" />
+    <link rel="prev" title="8.3. Linearized Eliashberg equation" href="eliashberg.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
   
@@ -34,7 +34,7 @@
           <div class="body" role="main">
             
   <section id="rpa-and-flex-support-and-equivalence">
-<span id="rpa-flex-equivalence"></span><h1><span class="section-number">7.4. </span>RPA and FLEX: support and equivalence<a class="headerlink" href="#rpa-and-flex-support-and-equivalence" title="Link to this heading">¶</a></h1>
+<span id="rpa-flex-equivalence"></span><h1><span class="section-number">8.4. </span>RPA and FLEX: support and equivalence<a class="headerlink" href="#rpa-and-flex-support-and-equivalence" title="Link to this heading">¶</a></h1>
 <p>H-wave computes the susceptibilities of a given model along two
 routes: the RPA solver and the one-shot (first-iteration) FLEX
 solver. Where the two routes describe the same approximation they
@@ -54,7 +54,7 @@ solvers on each input listed below and asserts the recorded
 outcome. The page itself is generated from the same records, so it
 cannot drift away from what the tests assert.</p>
 <section id="status-of-these-records">
-<h2><span class="section-number">7.4.1. </span>Status of these records<a class="headerlink" href="#status-of-these-records" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.1. </span>Status of these records<a class="headerlink" href="#status-of-these-records" title="Link to this heading">¶</a></h2>
 <p>The tolerances below are <strong>confirmed</strong>: they were reproduced on the
 project’s continuous-integration runners at source revision
 <code class="docutils literal notranslate"><span class="pre">db2c3ff0444165aaca95c54f03f99efaccab9ff7</span></code> (workflow runs
@@ -63,7 +63,7 @@ that revision. The notes below record where each residual was
 originally measured.</p>
 </section>
 <section id="how-to-read-the-table">
-<h2><span class="section-number">7.4.2. </span>How to read the table<a class="headerlink" href="#how-to-read-the-table" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.2. </span>How to read the table<a class="headerlink" href="#how-to-read-the-table" title="Link to this heading">¶</a></h2>
 <p>The <em>RPA</em> and <em>FLEX</em> columns give each solver’s outcome on the
 input, and the <em>Relationship</em> column summarises the pair:</p>
 <dl class="simple">
@@ -88,7 +88,7 @@ not. The next section says what happens instead.</p>
 </dl>
 </section>
 <section id="support-matrix">
-<h2><span class="section-number">7.4.3. </span>Support matrix<a class="headerlink" href="#support-matrix" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.3. </span>Support matrix<a class="headerlink" href="#support-matrix" title="Link to this heading">¶</a></h2>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 26.0%" />
@@ -410,7 +410,7 @@ not. The next section says what happens instead.</p>
 </table>
 </section>
 <section id="configurations-one-solver-does-not-run">
-<h2><span class="section-number">7.4.4. </span>Configurations one solver does not run<a class="headerlink" href="#configurations-one-solver-does-not-run" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.4. </span>Configurations one solver does not run<a class="headerlink" href="#configurations-one-solver-does-not-run" title="Link to this heading">¶</a></h2>
 <p>For these inputs the two solvers cannot be compared. The entries
 record what the unsupported side does instead.</p>
 <dl class="simple">
@@ -456,7 +456,7 @@ record what the unsupported side does instead.</p>
 </dl>
 </section>
 <section id="recorded-agreement">
-<h2><span class="section-number">7.4.5. </span>Recorded agreement<a class="headerlink" href="#recorded-agreement" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.5. </span>Recorded agreement<a class="headerlink" href="#recorded-agreement" title="Link to this heading">¶</a></h2>
 <p>Arrays are compared elementwise on complex values: the two results
 count as agreeing when <code class="docutils literal notranslate"><span class="pre">|a</span> <span class="pre">-</span> <span class="pre">b|</span> <span class="pre">&lt;=</span> <span class="pre">atol</span></code> holds for every element,
 with no relative term. <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> is the bare susceptibility and
@@ -647,7 +647,7 @@ Provenance: measured on two development machines at commit b922a1c13b85: macOS a
 </dl>
 </section>
 <section id="related-tests">
-<h2><span class="section-number">7.4.6. </span>Related tests<a class="headerlink" href="#related-tests" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.6. </span>Related tests<a class="headerlink" href="#related-tests" title="Link to this heading">¶</a></h2>
 <p>A maintenance index of tests elsewhere in the suite that cover the
 same ground, each with the note recorded alongside it. They are
 listed for orientation only: the claims on this page are
@@ -703,7 +703,7 @@ established by <code class="docutils literal notranslate"><span class="pre">test
 </dl>
 </section>
 <section id="scope">
-<h2><span class="section-number">7.4.7. </span>Scope<a class="headerlink" href="#scope" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">8.4.7. </span>Scope<a class="headerlink" href="#scope" title="Link to this heading">¶</a></h2>
 <p>The table certifies the inputs it lists and nothing beyond them.
 All of them are deliberately small, so that the whole set runs as
 part of the ordinary test suite:</p>
@@ -763,38 +763,39 @@ comparison is covered by <code class="docutils literal notranslate"><span class=
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">7. Algorithms</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="uhf.html">7.1. Unrestricted Hartree-Fock method</a></li>
-<li class="toctree-l2"><a class="reference internal" href="rpa.html">7.2. Random Phase Approximation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">7.3. Linearized Eliashberg equation</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">7.4. RPA and FLEX: support and equivalence</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#status-of-these-records">7.4.1. Status of these records</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#how-to-read-the-table">7.4.2. How to read the table</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#support-matrix">7.4.3. Support matrix</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#configurations-one-solver-does-not-run">7.4.4. Configurations one solver does not run</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#recorded-agreement">7.4.5. Recorded agreement</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#related-tests">7.4.6. Related tests</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#scope">7.4.7. Scope</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">8. Algorithms</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="uhf.html">8.1. Unrestricted Hartree-Fock method</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rpa.html">8.2. Random Phase Approximation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">8.3. Linearized Eliashberg equation</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">8.4. RPA and FLEX: support and equivalence</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#status-of-these-records">8.4.1. Status of these records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-to-read-the-table">8.4.2. How to read the table</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#support-matrix">8.4.3. Support matrix</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#configurations-one-solver-does-not-run">8.4.4. Configurations one solver does not run</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#recorded-agreement">8.4.5. Recorded agreement</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#related-tests">8.4.6. Related tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scope">8.4.7. Scope</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../index.html">Documentation overview</a><ul>
-  <li><a href="al-index.html"><span class="section-number">7. </span>Algorithms</a><ul>
-      <li>Previous: <a href="eliashberg.html" title="previous chapter"><span class="section-number">7.3. </span>Linearized Eliashberg equation</a></li>
-      <li>Next: <a href="../faq/faq-index.html" title="next chapter"><span class="section-number">8. </span>FAQ</a></li>
+  <li><a href="al-index.html"><span class="section-number">8. </span>Algorithms</a><ul>
+      <li>Previous: <a href="eliashberg.html" title="previous chapter"><span class="section-number">8.3. </span>Linearized Eliashberg equation</a></li>
+      <li>Next: <a href="../faq/faq-index.html" title="next chapter"><span class="section-number">9. </span>FAQ</a></li>
   </ul></li>
   </ul></li>
 </ul>

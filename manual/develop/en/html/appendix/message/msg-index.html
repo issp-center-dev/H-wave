@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>10.2. List of error messages &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>11.2. List of error messages &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
@@ -15,7 +15,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="prev" title="10.1. Generation of interaction files using StdFace library" href="../stdface.html" />
+    <link rel="prev" title="11.1. Generation of interaction files using StdFace library" href="../stdface.html" />
    
   <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
   
@@ -34,7 +34,7 @@
           <div class="body" role="main">
             
   <section id="list-of-error-messages">
-<h1><span class="section-number">10.2. </span>List of error messages<a class="headerlink" href="#list-of-error-messages" title="Link to this heading">¶</a></h1>
+<h1><span class="section-number">11.2. </span>List of error messages<a class="headerlink" href="#list-of-error-messages" title="Link to this heading">¶</a></h1>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">defined</span> <span class="pre">in</span> <span class="pre">[mode].</span></code></p>
 <p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">mode</span></code> parameter is missing in <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> section of the input parameter file.</p>
@@ -155,8 +155,8 @@ then be free) or, with <code class="docutils literal notranslate"><span class="p
 <p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> is missing in [mode.param].</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">Ncond=</span></code> <em>Ncond</em></p>
-<p><strong>description :</strong> the value of <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> is not appropriate.</p>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">0</span> <span class="pre">&lt;</span> <span class="pre">Ncond</span> <span class="pre">&lt;</span> <span class="pre">Nstate</span> <span class="pre">(</span></code><em>Nstate</em><code class="docutils literal notranslate"><span class="pre">):</span> <span class="pre">Ncond=</span></code><em>Ncond</em></p>
+<p><strong>description :</strong> the value of <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> is not appropriate. The search of the chemical potential needs a partially filled band.</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">Nmat=</span></code> <em>Nmat</em></p>
@@ -171,12 +171,12 @@ then be free) or, with <code class="docutils literal notranslate"><span class="p
 <p><strong>description :</strong> the value of SubShape does not divide that of CellShape.</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">or</span> <span class="pre">equal</span> <span class="pre">to</span> <span class="pre">zero:</span> <span class="pre">T=</span></code> <em>T</em></p>
+<li><p><code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">T=</span></code> <em>T</em></p>
 <p><strong>description :</strong> the value of <code class="docutils literal notranslate"><span class="pre">T</span></code> is not appropriate.</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">both</span> <span class="pre">mu</span> <span class="pre">and</span> <span class="pre">Ncond</span> <span class="pre">or</span> <span class="pre">filling</span> <span class="pre">are</span> <span class="pre">specified</span></code></p>
-<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">mu`</span> <span class="pre">and</span> <span class="pre">``Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">filling</span></code> should not specified simultaneously.</p>
+<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">filling</span></code> should not be specified simultaneously.</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">dimension</span> <span class="pre">of</span> <span class="pre">CellShape</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">one,</span> <span class="pre">two,</span> <span class="pre">or</span> <span class="pre">three.</span></code></p>
@@ -207,10 +207,6 @@ then be free) or, with <code class="docutils literal notranslate"><span class="p
 <p><strong>description :</strong> unsupported rounding mode is specified.</p>
 <p><strong>mode :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">unexpected</span> <span class="pre">data</span> <span class="pre">size</span></code> <em>error</em></p>
-<p><strong>description :</strong> data size is not as expected.</p>
-<p><strong>mode :</strong> RPA</p>
-</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">defined</span> <span class="pre">in</span> <span class="pre">[mode].</span></code></p>
 <p><strong>description :</strong> the <code class="docutils literal notranslate"><span class="pre">mode</span></code> parameter is missing in <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>.</p>
 <p><strong>mode :</strong> RPA</p>
@@ -220,15 +216,11 @@ then be free) or, with <code class="docutils literal notranslate"><span class="p
 <p><strong>mode :</strong> UHFk</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">initial</span> <span class="pre">green</span> <span class="pre">function</span> <span class="pre">in</span> <span class="pre">coord</span> <span class="pre">space</span> <span class="pre">requires</span> <span class="pre">geometry.dat</span></code></p>
-<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">geometry.dat</span></code> must also be specified when the coordinate space Green’s function.</p>
+<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">geometry.dat</span></code> must also be specified when the coordinate-space Green’s function is read.</p>
 <p><strong>mode :</strong> UHFk</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">is</span> <span class="pre">missing.</span> <span class="pre">abort</span></code></p>
 <p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> parameter is missing.</p>
-<p><strong>mode :</strong> UHFk</p>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">or</span> <span class="pre">Nelec</span> <span class="pre">is</span> <span class="pre">missing.</span> <span class="pre">abort</span></code></p>
-<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">Nelec</span></code> parameter is missing.</p>
 <p><strong>mode :</strong> UHFk</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">compatible</span> <span class="pre">with</span> <span class="pre">CellShape.</span> <span class="pre">abort</span></code></p>
@@ -279,8 +271,8 @@ then be free) or, with <code class="docutils literal notranslate"><span class="p
 <p><strong>description :</strong> the value of parameter <em>key</em> in [mode.param] is inappropriate.</p>
 <p><strong>mode :</strong> solver base [warning]</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">must</span> <span class="pre">be</span> <span class="pre">smaller</span> <span class="pre">than</span></code> <em>value</em></p>
-<p><strong>description :</strong> the value of parameter <em>key</em> is [mode.param] is inappropriate.</p>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">must</span> <span class="pre">be</span> <span class="pre">smaller</span> <span class="pre">than</span></code> <em>value</em></p>
+<p><strong>description :</strong> the value of parameter <em>key</em> in [mode.param] is inappropriate.</p>
 <p><strong>mode :</strong> solver base [warning]</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">not</span> <span class="pre">defined.</span></code></p>
@@ -385,16 +377,17 @@ up. Correct them.</p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../app-index.html">10. Appendix</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../stdface.html">10.1. Generation of interaction files using StdFace library</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.2. List of error messages</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../app-index.html">11. Appendix</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../stdface.html">11.1. Generation of interaction files using StdFace library</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">11.2. List of error messages</a></li>
 </ul>
 </li>
 </ul>
@@ -403,8 +396,8 @@ up. Correct them.</p>
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../app-index.html"><span class="section-number">10. </span>Appendix</a><ul>
-      <li>Previous: <a href="../stdface.html" title="previous chapter"><span class="section-number">10.1. </span>Generation of interaction files using StdFace library</a></li>
+  <li><a href="../app-index.html"><span class="section-number">11. </span>Appendix</a><ul>
+      <li>Previous: <a href="../stdface.html" title="previous chapter"><span class="section-number">11.1. </span>Generation of interaction files using StdFace library</a></li>
   </ul></li>
   </ul></li>
 </ul>

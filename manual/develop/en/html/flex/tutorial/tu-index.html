@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>6.1. Tutorial: FLEX solver &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>7.1. Tutorial: FLEX solver &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="7. Algorithms" href="../../algorithm/al-index.html" />
-    <link rel="prev" title="6. Fluctuation Exchange Approximation (FLEX)" href="../flex-index.html" />
+    <link rel="next" title="8. Algorithms" href="../../algorithm/al-index.html" />
+    <link rel="prev" title="7. Fluctuation Exchange Approximation (FLEX)" href="../flex-index.html" />
    
   <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
   
@@ -35,7 +35,7 @@
           <div class="body" role="main">
             
   <section id="tutorial-flex-solver">
-<h1><span class="section-number">6.1. </span>Tutorial: FLEX solver<a class="headerlink" href="#tutorial-flex-solver" title="Link to this heading">¶</a></h1>
+<h1><span class="section-number">7.1. </span>Tutorial: FLEX solver<a class="headerlink" href="#tutorial-flex-solver" title="Link to this heading">¶</a></h1>
 <p>This tutorial demonstrates how to use the FLEX
 (Fluctuation Exchange Approximation) solver in H-wave.
 FLEX extends RPA by using dressed (self-consistent) Green’s functions
@@ -44,7 +44,7 @@ correlated electron systems.</p>
 <p>The sample files for this tutorial are located in
 <code class="docutils literal notranslate"><span class="pre">docs/en/source/flex/sample</span></code> directory.</p>
 <section id="overview">
-<h2><span class="section-number">6.1.1. </span>Overview<a class="headerlink" href="#overview" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.1. </span>Overview<a class="headerlink" href="#overview" title="Link to this heading">¶</a></h2>
 <p>The FLEX approximation <a class="footnote-reference brackets" href="#id6" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a> is a self-consistent diagrammatic method
 for itinerant electron systems. Unlike RPA, which uses the bare
 Green’s function <span class="math notranslate nohighlight">\(G_0\)</span>, FLEX iterates the following self-consistent loop
@@ -76,12 +76,12 @@ illustrative and may vary slightly with the version and platform.</p>
 </div>
 </section>
 <section id="theory">
-<h2><span class="section-number">6.1.2. </span>Theory<a class="headerlink" href="#theory" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.2. </span>Theory<a class="headerlink" href="#theory" title="Link to this heading">¶</a></h2>
 <section id="dressed-green-s-function">
 <h3>Dressed Green’s function<a class="headerlink" href="#dressed-green-s-function" title="Link to this heading">¶</a></h3>
 <p>The dressed Green’s function is obtained from the Dyson equation:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-0">
-<span class="eqno">(6.1)<a class="headerlink" href="#equation-flex-tutorial-tu-index-0" title="Link to this equation">¶</a></span>\[G(\mathbf{k}, i\omega_n)
+<span class="eqno">(7.1)<a class="headerlink" href="#equation-flex-tutorial-tu-index-0" title="Link to this equation">¶</a></span>\[G(\mathbf{k}, i\omega_n)
 = \left[ G_0^{-1}(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n) \right]^{-1}\]</div>
 <p>where <span class="math notranslate nohighlight">\(G_0^{-1}(\mathbf{k}, i\omega_n) = i\omega_n + \mu - H_0(\mathbf{k})\)</span>
 is the inverse bare Green’s function.</p>
@@ -90,13 +90,13 @@ is the inverse bare Green’s function.</p>
 <h3>Spin and charge susceptibilities<a class="headerlink" href="#spin-and-charge-susceptibilities" title="Link to this heading">¶</a></h3>
 <p>The bare susceptibility is computed from the dressed Green’s function:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-1">
-<span class="eqno">(6.2)<a class="headerlink" href="#equation-flex-tutorial-tu-index-1" title="Link to this equation">¶</a></span>\[\chi_0(\mathbf{q}, i\nu_m) = -\frac{T}{N_k} \sum_{\mathbf{k}, n}
+<span class="eqno">(7.2)<a class="headerlink" href="#equation-flex-tutorial-tu-index-1" title="Link to this equation">¶</a></span>\[\chi_0(\mathbf{q}, i\nu_m) = -\frac{T}{N_k} \sum_{\mathbf{k}, n}
 G(\mathbf{k}+\mathbf{q}, i\omega_n + i\nu_m)\, G(\mathbf{k}, i\omega_n)\]</div>
 <p>The spin and charge susceptibilities are:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-2">
-<span class="eqno">(6.3)<a class="headerlink" href="#equation-flex-tutorial-tu-index-2" title="Link to this equation">¶</a></span>\[\chi_s = \left[ I - \chi_0 \, U_s \right]^{-1} \chi_0\]</div>
+<span class="eqno">(7.3)<a class="headerlink" href="#equation-flex-tutorial-tu-index-2" title="Link to this equation">¶</a></span>\[\chi_s = \left[ I - \chi_0 \, U_s \right]^{-1} \chi_0\]</div>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-3">
-<span class="eqno">(6.4)<a class="headerlink" href="#equation-flex-tutorial-tu-index-3" title="Link to this equation">¶</a></span>\[\chi_c = \left[ I + \chi_0 \, U_c \right]^{-1} \chi_0\]</div>
+<span class="eqno">(7.4)<a class="headerlink" href="#equation-flex-tutorial-tu-index-3" title="Link to this equation">¶</a></span>\[\chi_c = \left[ I + \chi_0 \, U_c \right]^{-1} \chi_0\]</div>
 <p>where <span class="math notranslate nohighlight">\(U_s\)</span> and <span class="math notranslate nohighlight">\(U_c\)</span> are the spin and charge interaction vertices
 decomposed from the full interaction Hamiltonian.
 For the single-band Hubbard model, <span class="math notranslate nohighlight">\(U_s = U_c = U\)</span>.</p>
@@ -105,7 +105,7 @@ For the single-band Hubbard model, <span class="math notranslate nohighlight">\(
 <h3>Effective interaction<a class="headerlink" href="#effective-interaction" title="Link to this heading">¶</a></h3>
 <p>The effective FLEX interaction combines spin and charge fluctuations <a class="footnote-reference brackets" href="#id6" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-4">
-<span class="eqno">(6.5)<a class="headerlink" href="#equation-flex-tutorial-tu-index-4" title="Link to this equation">¶</a></span>\[V_{\mathrm{eff}}(\mathbf{q}, i\nu_m)
+<span class="eqno">(7.5)<a class="headerlink" href="#equation-flex-tutorial-tu-index-4" title="Link to this equation">¶</a></span>\[V_{\mathrm{eff}}(\mathbf{q}, i\nu_m)
 = W \left[ \frac{3}{2}\chi_s
          + \frac{1}{2}\chi_c - \chi_0 \right] W\]</div>
 <p>where <span class="math notranslate nohighlight">\(W\)</span> is the bare interaction vertex.
@@ -120,7 +120,7 @@ contained in <span class="math notranslate nohighlight">\(\chi_s\)</span> and <s
 <p>The self-energy is computed via convolution in real space and
 imaginary time:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-5">
-<span class="eqno">(6.6)<a class="headerlink" href="#equation-flex-tutorial-tu-index-5" title="Link to this equation">¶</a></span>\[\Sigma(\mathbf{r}, \tau) = V_{\mathrm{eff}}(\mathbf{r}, \tau) \cdot G(\mathbf{r}, \tau)\]</div>
+<span class="eqno">(7.6)<a class="headerlink" href="#equation-flex-tutorial-tu-index-5" title="Link to this equation">¶</a></span>\[\Sigma(\mathbf{r}, \tau) = V_{\mathrm{eff}}(\mathbf{r}, \tau) \cdot G(\mathbf{r}, \tau)\]</div>
 <p>This element-wise (Hadamard) product is efficiently evaluated using FFT.</p>
 </section>
 <section id="scope-of-the-approximation">
@@ -205,16 +205,16 @@ direct skeleton of the off-site density terms and every mixed
 on-site/off-site diagram; only the exchange skeleton of two off-site
 vertices is left to <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (see
 <a class="reference internal" href="../../algorithm/rpa.html#flex-second-order-kernel"><span class="std std-ref">Second order of the general FLEX path</span></a> for the formulas and the classification).</p>
-<p>H-wave 2.0.0 and earlier used the Takimoto-Hotta-Ueda expression
+<p>Development versions before 2.0.0 used the Takimoto-Hotta-Ueda expression
 <span class="math notranslate nohighlight">\(-\tfrac{1}{4}(\hat{U}^s+\hat{U}^c)\chi_0(\hat{U}^s+\hat{U}^c)\)</span>,
 which is exact at second order only for a single-band Hubbard
 interaction. It was selectable as <code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code> until
 it was retired (issue #253); that value is now refused at start-up with a
-message that names <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code>. The results of H-wave 2.0.0 and earlier
-can therefore no longer be reproduced by a setting; use an earlier release
+message that names <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code>. The results of development versions before 2.0.0
+can therefore no longer be reproduced by a setting; use an earlier revision
 for that.</p>
 <p><strong>What changes.</strong> Single-band inputs containing only <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>
-agree with H-wave 2.0.0 and earlier to within numerical round-off, and so
+agree with development versions before 2.0.0 to within numerical round-off, and so
 do single-band <span class="math notranslate nohighlight">\(U + V\)</span> inputs run with
 the bond-resolved channels (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>), which
 already carried the exact direct <span class="math notranslate nohighlight">\(V\)</span> second order. Every
@@ -231,7 +231,7 @@ one-body level shift, to an effective <code class="docutils literal notranslate"
 zero. The message gives the equivalent declaration for that type (usually
 a <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> entry plus a level shift in the transfer file).
 Rewrite the interaction file as the message says.</p>
-<p><strong>Convergence.</strong> Compared with H-wave 2.0.0 and earlier the SCF trajectory
+<p><strong>Convergence.</strong> Compared with development versions before 2.0.0 the SCF trajectory
 can change. On the 2-orbital self-consistency fixture (on-site <span class="math notranslate nohighlight">\(U\)</span>,
 <span class="math notranslate nohighlight">\(U'\)</span>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code> plus off-site <span class="math notranslate nohighlight">\(V\)</span>, Anderson mixing) both
 kernels needed the same iteration count – 9 without and 11 with
@@ -244,8 +244,8 @@ written with the retired kernel. Such a seed is accepted: a seed recorded
 with <code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code> that passes the usual seed checks
 is the initial value only, every iteration uses <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code> (a converged
 result is the <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code> fixed point), and the solver logs a warning
-saying so. An archive written by H-wave 2.0.0 or an
-earlier release carries no kernel record at all, so only an informational
+saying so. An archive written by a development
+version from before this record was introduced carries no kernel record at all, so only an informational
 line is logged for it.</p>
 </section>
 <section id="operating-near-an-instability">
@@ -337,17 +337,18 @@ are.</p>
 </section>
 </section>
 <section id="sample-1-single-orbital-hubbard-model">
-<h2><span class="section-number">6.1.3. </span>Sample 1: Single-orbital Hubbard model<a class="headerlink" href="#sample-1-single-orbital-hubbard-model" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.3. </span>Sample 1: Single-orbital Hubbard model<a class="headerlink" href="#sample-1-single-orbital-hubbard-model" title="Link to this heading">¶</a></h2>
 <section id="model">
 <h3>Model<a class="headerlink" href="#model" title="Link to this heading">¶</a></h3>
 <p>The first sample is a <strong>single-orbital Hubbard model</strong> on a
 two-dimensional square lattice at half filling (<span class="math notranslate nohighlight">\(n = 1\)</span>).</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-6">
-<span class="eqno">(6.7)<a class="headerlink" href="#equation-flex-tutorial-tu-index-6" title="Link to this equation">¶</a></span>\[H = -\sum_{\langle i,j \rangle, \sigma} t_{ij}\,
+<span class="eqno">(7.7)<a class="headerlink" href="#equation-flex-tutorial-tu-index-6" title="Link to this equation">¶</a></span>\[H = \sum_{i,j,\sigma} T_{ij}\,
     c^\dagger_{i\sigma} c_{j\sigma}
   + U \sum_i n_{i\uparrow} n_{i\downarrow}\]</div>
-<p>with nearest-neighbor hopping <span class="math notranslate nohighlight">\(t = 1.0\)</span>,
-next-nearest-neighbor hopping <span class="math notranslate nohighlight">\(t' = 0.5\)</span>,
+<p>with the nearest-neighbor matrix element <span class="math notranslate nohighlight">\(T_1 = 1.0\)</span>, the
+next-nearest-neighbor matrix element <span class="math notranslate nohighlight">\(T_2 = 0.5\)</span> along one diagonal
+only (the displacements <span class="math notranslate nohighlight">\((1,1)\)</span> and <span class="math notranslate nohighlight">\((-1,-1)\)</span>),
 on-site Coulomb repulsion <span class="math notranslate nohighlight">\(U = 4.0\)</span>,
 and temperature <span class="math notranslate nohighlight">\(T = 0.5\)</span>.</p>
 <p>This model is known to exhibit strong antiferromagnetic (AF) spin
@@ -435,8 +436,11 @@ solver. Ignored (unnecessary) when <code class="docutils literal notranslate"><s
    1    1    0    1    1  0.500000000000   0.000000000000
 </pre></div>
 </div>
-<p>Nearest-neighbor (<span class="math notranslate nohighlight">\(t = 1.0\)</span>) and next-nearest-neighbor
-(<span class="math notranslate nohighlight">\(t' = 0.5\)</span>) hopping on the square lattice. FLEX applies the same
+<p>Nearest-neighbor (<span class="math notranslate nohighlight">\(T_1 = 1.0\)</span>) and next-nearest-neighbor
+(<span class="math notranslate nohighlight">\(T_2 = 0.5\)</span>) matrix elements on the square lattice. The file holds
+the coefficients of <span class="math notranslate nohighlight">\(c^\dagger_{i\sigma} c_{j\sigma}\)</span> themselves,
+without a minus sign, and lists the <span class="math notranslate nohighlight">\((1,1)\)</span> diagonal but not the
+<span class="math notranslate nohighlight">\((1,-1)\)</span> diagonal. FLEX applies the same
 checks to the Transfer and Extern files as RPA (non-finite coefficients are
 refused, and for Extern the orbital indices, the header and Hermiticity are
 checked); see <a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html"><span class="doc">Interaction definition files</span></a>.</p>
@@ -555,7 +559,7 @@ and exits with status 1 above <code class="docutils literal notranslate"><span c
 produced it. A seed of the retired <code class="docutils literal notranslate"><span class="pre">&quot;takimoto&quot;</span></code> kernel is accepted as the
 initial value with a warning (and the solver notes it when the seed carries
 no such record, i.e. a reduced-scheme archive or one written before this
-key was introduced – H-wave 2.0.0 and earlier). If such a run stalls,
+key was introduced – development versions before 2.0.0). If such a run stalls,
 restart it from <span class="math notranslate nohighlight">\(\Sigma = 0\)</span> – see
 <a class="reference internal" href="#flex-second-order-tutorial"><span class="std std-ref">Second order of the effective interaction (flex_second_order)</span></a>.</p>
 <div class="admonition note">
@@ -583,7 +587,7 @@ level on every other iteration:</p>
 </div>
 <p>For each channel the value is</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-7">
-<span class="eqno">(6.8)<a class="headerlink" href="#equation-flex-tutorial-tu-index-7" title="Link to this equation">¶</a></span>\[\lambda = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
+<span class="eqno">(7.8)<a class="headerlink" href="#equation-flex-tutorial-tu-index-7" title="Link to this equation">¶</a></span>\[\lambda = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
 e \in \mathrm{eig}\left[-\chi_0(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 \right\},\]</div>
 <p>the largest REAL eigenvalue (only a real eigenvalue reaching 1 makes
@@ -737,7 +741,7 @@ instability the pairing eigenvalue is smooth across the pole, so it gives
 no hint of the crossing.</p>
 <p>Every bond path now computes, at the zero bosonic frequency, the indicator</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-8">
-<span class="eqno">(6.9)<a class="headerlink" href="#equation-flex-tutorial-tu-index-8" title="Link to this equation">¶</a></span>\[\lambda_{\mathrm{RPA}} = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
+<span class="eqno">(7.9)<a class="headerlink" href="#equation-flex-tutorial-tu-index-8" title="Link to this equation">¶</a></span>\[\lambda_{\mathrm{RPA}} = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
 e \in \mathrm{eig}\left[-s\,\bar\chi(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 \right\},\]</div>
 <p>that is <span class="math notranslate nohighlight">\(\mathrm{eig}(\bar\chi S)\)</span> for spin,
@@ -992,7 +996,10 @@ throughput matters.
 A complete input for a single-band square lattice with an on-site <code class="docutils literal notranslate"><span class="pre">U</span></code> and a
 nearest-neighbour <code class="docutils literal notranslate"><span class="pre">V</span></code> (the interaction files follow the Wannier90-style
 format of the <a class="reference internal" href="../../rpa/filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">interaction input</span></a>; <code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code>
-lists the four bonds <code class="docutils literal notranslate"><span class="pre">(+-1,</span> <span class="pre">0,</span> <span class="pre">0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">+-1,</span> <span class="pre">0)</span></code>):</p>
+lists the four bonds <code class="docutils literal notranslate"><span class="pre">(+-1,</span> <span class="pre">0,</span> <span class="pre">0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">+-1,</span> <span class="pre">0)</span></code>). With hopping entries
+<code class="docutils literal notranslate"><span class="pre">-1.0</span></code> it converges, for example, at <code class="docutils literal notranslate"><span class="pre">U</span></code> = 2 and <code class="docutils literal notranslate"><span class="pre">V</span></code> = 0.25 (19
+iterations); a strong coupling such as <code class="docutils literal notranslate"><span class="pre">U</span></code> = 4, <code class="docutils literal notranslate"><span class="pre">V</span></code> = 1 stops with
+<code class="docutils literal notranslate"><span class="pre">BondConditioningError</span></code>, near the instability:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
 <span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
 <span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
@@ -1257,7 +1264,7 @@ pilot temperature, check the log for the coefficient-decay warning
 <a class="reference internal image-reference" href="../../_images/chi_s.png"><img alt="../../_images/chi_s.png" src="../../_images/chi_s.png" style="width: 60%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.1 </span><span class="caption-text">Static spin susceptibility <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q})\)</span> of the
+<p><span class="caption-number">Fig. 7.1 </span><span class="caption-text">Static spin susceptibility <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q})\)</span> of the
 single-orbital Hubbard model at half filling.
 The peak at <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, \pi)\)</span> indicates strong
 antiferromagnetic spin fluctuations, consistent with the nesting
@@ -1269,7 +1276,7 @@ of the Fermi surface.</span><a class="headerlink" href="#id23" title="Link to th
 <a class="reference internal image-reference" href="../../_images/sigma_kspace.png"><img alt="../../_images/sigma_kspace.png" src="../../_images/sigma_kspace.png" style="width: 60%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.2 </span><span class="caption-text">Imaginary part of the self-energy at the lowest Matsubara frequency.
+<p><span class="caption-number">Fig. 7.2 </span><span class="caption-text">Imaginary part of the self-energy at the lowest Matsubara frequency.
 The k-dependence reflects the scattering of quasiparticles by
 spin fluctuations, with stronger damping near the antiferromagnetic
 hot spots.</span><a class="headerlink" href="#id24" title="Link to this image">¶</a></p>
@@ -1280,7 +1287,7 @@ hot spots.</span><a class="headerlink" href="#id24" title="Link to this image">�
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara.png"><img alt="../../_images/sigma_matsubara.png" src="../../_images/sigma_matsubara.png" style="width: 80%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.3 </span><span class="caption-text">Frequency dependence of the self-energy at selected k-points.
+<p><span class="caption-number">Fig. 7.3 </span><span class="caption-text">Frequency dependence of the self-energy at selected k-points.
 The imaginary part <span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(i\omega_n) &lt; 0\)</span>
 shows quasiparticle damping, while the
 <span class="math notranslate nohighlight">\(1/\omega_n\)</span> tail at high frequencies indicates
@@ -1313,7 +1320,7 @@ Hartree-Fock reference:</p>
 </div>
 <p>The static part of the self-energy is then</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
-<span class="eqno">(6.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[\Sigma_{\rm static}(\mathbf{k}) =
+<span class="eqno">(7.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[\Sigma_{\rm static}(\mathbf{k}) =
 \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k}),\]</div>
 <p>where both terms contain every interaction term of the run and are built in
 the same way. <span class="math notranslate nohighlight">\(\rho[G]\)</span> is the equal-time density of the dressed Green
@@ -1425,7 +1432,9 @@ physical orbital indices; see <a class="reference internal" href="../../rpa/file
 one physical orbital on a square lattice with an on-site <code class="docutils literal notranslate"><span class="pre">U</span></code>, a
 nearest-neighbour <code class="docutils literal notranslate"><span class="pre">V</span></code> (<code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code> lists the four bonds
 <code class="docutils literal notranslate"><span class="pre">(+-1,</span> <span class="pre">0,</span> <span class="pre">0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">+-1,</span> <span class="pre">0)</span></code>) and, optionally, a Zeeman field from an
-Extern file:</p>
+Extern file. With hopping entries <code class="docutils literal notranslate"><span class="pre">-1.0</span></code> it converges, for example, at
+<code class="docutils literal notranslate"><span class="pre">U</span></code> = 2 and <code class="docutils literal notranslate"><span class="pre">V</span></code> = 0.25 (17 iterations without a field); <code class="docutils literal notranslate"><span class="pre">U</span></code> = 4, <code class="docutils literal notranslate"><span class="pre">V</span></code>
+= 1 stops with <code class="docutils literal notranslate"><span class="pre">BondConditioningError</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
 <span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
 <span class="w">  </span><span class="n">enable_spin_orbital</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
@@ -3395,8 +3404,9 @@ outputs as <code class="docutils literal notranslate"><span class="pre">bond_res
 </section>
 <section id="a-single-band-example-both-entries">
 <h4>A single-band example (both entries)<a class="headerlink" href="#a-single-band-example-both-entries" title="Link to this heading">¶</a></h4>
-<p>On-site <span class="math notranslate nohighlight">\(U = 4t\)</span> and nearest-neighbour <span class="math notranslate nohighlight">\(V = t\)</span> on a 32x32
-lattice, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> 1024, solving both pairing channels in-process:</p>
+<p>On-site <span class="math notranslate nohighlight">\(U = 2t\)</span> and nearest-neighbour <span class="math notranslate nohighlight">\(V = t/4\)</span> on a 32x32
+square lattice (hopping entries <code class="docutils literal notranslate"><span class="pre">-1.0</span></code>, i.e. <span class="math notranslate nohighlight">\(t = 1\)</span>), <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+1024, solving both pairing channels in-process:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
 <span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
 <span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
@@ -3475,7 +3485,15 @@ only the post-processing entry is wanted), then a second input through
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>hwave_sc<span class="w"> </span>input_sc.toml
 </pre></div>
 </div>
-<p>Both give the leading eigenvalue and gap to round-off on the uniform grid.</p>
+<p>Both give the leading eigenvalue and gap to round-off on the uniform grid:
+0.3160 for the singlet (0.0542 for the triplet). The FLEX run converges in 19
+iterations; it takes a few minutes and about 6 GB on 4 CPU cores. At
+<span class="math notranslate nohighlight">\(U = 4t\)</span>, <span class="math notranslate nohighlight">\(V = t\)</span> the same input stops in the first iteration
+with <code class="docutils literal notranslate"><span class="pre">BondConditioningError</span></code>, because the bare bubble is past the spin
+instability.</p>
+<p>On a system without <code class="docutils literal notranslate"><span class="pre">/proc/meminfo</span></code> (macOS), install <code class="docutils literal notranslate"><span class="pre">psutil</span></code> or set
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_memory_cap_gb</span></code>: without either, 8 GiB of available
+memory is assumed, and this example is refused before the first iteration.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> writes <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> under that fixed name whatever
@@ -3499,7 +3517,8 @@ in-process entry is shown because it never writes the uniform-grid archive.</p>
 <span class="w">  </span><span class="n">longitudinal_bond_pairing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"singlet"</span>
 <span class="k">[eliashberg]</span>
 <span class="w">  </span><span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span>
-<span class="w">  </span><span class="n">ir_fit_tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.1</span>
+<span class="w">  </span><span class="n">ir_keep_static_chi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="n">ir_fit_tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.2</span>
 <span class="w">  </span><span class="n">solver_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"eigenvalue"</span>
 <span class="w">  </span><span class="n">num_eigenvalues</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span>
 </pre></div>
@@ -3509,7 +3528,10 @@ fitting the uniform-grid bond vertex onto the IR basis; real uniform-FFT
 archives with the constant retained (<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span> <span class="pre">=</span> <span class="pre">true</span></code>)
 typically give a 0.1-0.2 residual, so the tighter value above is a
 reasonable check on a well-resolved run and may need loosening on a
-coarser <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p>
+coarser <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. Keep <code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span> <span class="pre">=</span> <span class="pre">true</span></code> here: without it the
+constant part of the vertex counts as misfit, and the single-band example
+above is refused even with the default <code class="docutils literal notranslate"><span class="pre">ir_fit_tol</span></code> (residual 1.1 in the
+post-processing entry; 0.11 with the key).</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The instantaneous (frequency-independent) part of the vertex enters the
@@ -3537,7 +3559,8 @@ basis, however, a nonzero instantaneous vertex makes the two differ by
 <span class="math notranslate nohighlight">\(O(\beta / N_{\rm mat})\)</span>: the uniform grid truncates the Matsubara
 sum of the frequency-flat term at a finite <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, while the IR
 representation evaluates it analytically. Measured on the single-band
-<span class="math notranslate nohighlight">\(U=4\)</span>, <span class="math notranslate nohighlight">\(V=1\)</span>, 4x4 fixture at <span class="math notranslate nohighlight">\(T=0.5\)</span>:</p>
+<span class="math notranslate nohighlight">\(U=4\)</span>, <span class="math notranslate nohighlight">\(V=1\)</span>, 4x4 fixture at <span class="math notranslate nohighlight">\(T=0.5\)</span>, half filling, with
+<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span> <span class="pre">=</span> <span class="pre">true</span></code>:</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -3552,12 +3575,12 @@ representation evaluates it analytically. Measured on the single-band
 </thead>
 <tbody>
 <tr class="row-even"><td><p>64</p></td>
-<td><p>5.7 %</p></td>
-<td><p>3.0 %</p></td>
+<td><p>2.6 %</p></td>
+<td><p>3.1 %</p></td>
 </tr>
 <tr class="row-odd"><td><p>128</p></td>
-<td><p>1.7 %</p></td>
-<td><p>0.9 %</p></td>
+<td><p>0.3 %</p></td>
+<td><p>0.1 %</p></td>
 </tr>
 </tbody>
 </table>
@@ -3603,21 +3626,23 @@ repulsive on-site mode and should be recomputed.</p>
 </section>
 </section>
 <section id="sample-2-two-orbital-hubbard-model">
-<h2><span class="section-number">6.1.4. </span>Sample 2: Two-orbital Hubbard model<a class="headerlink" href="#sample-2-two-orbital-hubbard-model" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.4. </span>Sample 2: Two-orbital Hubbard model<a class="headerlink" href="#sample-2-two-orbital-hubbard-model" title="Link to this heading">¶</a></h2>
 <section id="id10">
 <h3>Model<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
 <p>The second sample is a <strong>two-orbital Hubbard model</strong> with
 inter-orbital Coulomb interaction and Hund’s coupling:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
-<span class="eqno">(6.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
+<span class="eqno">(7.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
     c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-  + V \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-  - 2J \sum_{i,\alpha\neq\beta}
-    \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}\]</div>
+  + V \sum_{i,\alpha&lt;\beta} n_{i\alpha} n_{i\beta}
+  - J \sum_{i,\alpha&lt;\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}\]</div>
 <p>with <span class="math notranslate nohighlight">\(U = 4.0\)</span>, <span class="math notranslate nohighlight">\(V = 1.0\)</span>, <span class="math notranslate nohighlight">\(J = 0.5\)</span>,
 and temperature <span class="math notranslate nohighlight">\(T = 1.0\)</span>.</p>
+<p>The <span class="math notranslate nohighlight">\(V\)</span> term is <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> and the <span class="math notranslate nohighlight">\(J\)</span> term is <code class="docutils literal notranslate"><span class="pre">Hund</span></code>. This sample
+has no <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> file, so the spin-flip part of the Hund’s coupling is
+not included.</p>
 </section>
 <section id="id11">
 <h3>Prepare input files<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
@@ -3736,11 +3761,11 @@ FLEX._find_mu_dressed: mu = 0.000000
   convergence: |dSigma|/|Sigma| = 1.000e+00
 FLEX iteration 2/200
 FLEX._find_mu_dressed: mu = 0.000000
-  convergence: |dSigma|/|Sigma| = 3.587e-01
+  convergence: |dSigma|/|Sigma| = 2.996e-01
 ...
 FLEX iteration 59/200
 FLEX._find_mu_dressed: mu = 0.000000
-  convergence: |dSigma|/|Sigma| = 8.870e-07
+  convergence: |dSigma|/|Sigma| = 8.345e-07
 FLEX converged after 59 iterations
 </pre></div>
 </div>
@@ -3753,7 +3778,7 @@ FLEX converged after 59 iterations
 <a class="reference internal image-reference" href="../../_images/chi_s1.png"><img alt="../../_images/chi_s1.png" src="../../_images/chi_s1.png" style="width: 60%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.4 </span><span class="caption-text">Static spin susceptibility of the two-orbital model.
+<p><span class="caption-number">Fig. 7.4 </span><span class="caption-text">Static spin susceptibility of the two-orbital model.
 The peak at <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, \pi)\)</span> is enhanced by
 Hund’s coupling, which promotes ferromagnetic alignment within
 each site while allowing antiferromagnetic inter-site correlations.</span><a class="headerlink" href="#id26" title="Link to this image">¶</a></p>
@@ -3764,7 +3789,7 @@ each site while allowing antiferromagnetic inter-site correlations.</span><a cla
 <a class="reference internal image-reference" href="../../_images/sigma_kspace1.png"><img alt="../../_images/sigma_kspace1.png" src="../../_images/sigma_kspace1.png" style="width: 60%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.5 </span><span class="caption-text">Imaginary part of the self-energy for the two-orbital model.
+<p><span class="caption-number">Fig. 7.5 </span><span class="caption-text">Imaginary part of the self-energy for the two-orbital model.
 The orbital-dependent k-structure reflects the different
 scattering channels in the multi-orbital system.</span><a class="headerlink" href="#id27" title="Link to this image">¶</a></p>
 </figcaption>
@@ -3774,7 +3799,7 @@ scattering channels in the multi-orbital system.</span><a class="headerlink" hre
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara1.png"><img alt="../../_images/sigma_matsubara1.png" src="../../_images/sigma_matsubara1.png" style="width: 80%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.6 </span><span class="caption-text">Frequency dependence of the self-energy for the two-orbital model.
+<p><span class="caption-number">Fig. 7.6 </span><span class="caption-text">Frequency dependence of the self-energy for the two-orbital model.
 The larger magnitude compared to the single-orbital case reflects
 the enhanced correlations from inter-orbital interactions.</span><a class="headerlink" href="#id28" title="Link to this image">¶</a></p>
 </figcaption>
@@ -3782,7 +3807,7 @@ the enhanced correlations from inter-orbital interactions.</span><a class="heade
 </section>
 </section>
 <section id="plotting">
-<h2><span class="section-number">6.1.5. </span>Plotting<a class="headerlink" href="#plotting" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.5. </span>Plotting<a class="headerlink" href="#plotting" title="Link to this heading">¶</a></h2>
 <p>Run the scripts with H-wave and Matplotlib installed. The sample
 inputs write both channel files, <code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>.
 For the spin-free FLEX examples, the plots and peak values use
@@ -3805,7 +3830,7 @@ $<span class="w"> </span>python<span class="w"> </span>../plot_results.py
 </div>
 </section>
 <section id="output-file-format">
-<h2><span class="section-number">6.1.6. </span>Output file format<a class="headerlink" href="#output-file-format" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.6. </span>Output file format<a class="headerlink" href="#output-file-format" title="Link to this heading">¶</a></h2>
 <p>The FLEX solver produces NumPy <code class="docutils literal notranslate"><span class="pre">.npz</span></code> files with the following contents:</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3877,7 +3902,7 @@ effective interaction (<code class="docutils literal notranslate"><span class="p
 versions may carry the retired <code class="docutils literal notranslate"><span class="pre">takimoto</span></code>; a 0-d <code class="docutils literal notranslate"><span class="pre">&lt;U8</span></code> string
 array) and the schema version of that record (<code class="docutils literal notranslate"><span class="pre">1</span></code>). Both are absent
 from reduced-scheme and RPA archives and from archives written before
-this key was introduced (H-wave 2.0.0 and earlier); readers never require
+this key was introduced (development versions before 2.0.0); readers never require
 them, and a <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> seed
 recording the retired kernel is accepted with a warning. See
 <a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-provenance"><span class="std std-ref">Scheme provenance</span></a>.</p></li>
@@ -4084,7 +4109,7 @@ superconducting instabilities. See <a class="reference internal" href="../../rpa
 </section>
 </section>
 <section id="flex-specific-parameters">
-<span id="flex-params"></span><h2><span class="section-number">6.1.7. </span>FLEX-specific parameters<a class="headerlink" href="#flex-specific-parameters" title="Link to this heading">¶</a></h2>
+<span id="flex-params"></span><h2><span class="section-number">7.1.7. </span>FLEX-specific parameters<a class="headerlink" href="#flex-specific-parameters" title="Link to this heading">¶</a></h2>
 <p>The FLEX solver accepts the following parameters in the
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> section:</p>
 <table class="docutils align-default">
@@ -4231,7 +4256,7 @@ also holds for an IR run without <code class="docutils literal notranslate"><spa
 onto the uniform <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grid (unchanged format, readable by every
 tool). <code class="docutils literal notranslate"><span class="pre">false</span></code>: outputs stay on the sparse IR nodes — the fixed
 densify+write cost disappears (the dominant remaining cost of an IR
-run), files shrink by ~``Nmat``/L, and downstream IR-aware
+run), files shrink by about <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/L, and downstream IR-aware
 consumers (the dynamic Eliashberg solver with
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>
 chaining into another IR FLEX run) read them directly. Uniform-only
@@ -4245,7 +4270,7 @@ reject such files with an explicit error. See the note below.</p></td>
 effective interaction: <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code> (default, and the only accepted
 value) is the exact local second order of every accepted
 interaction term. <code class="docutils literal notranslate"><span class="pre">&quot;takimoto&quot;</span></code> (the Takimoto-Hotta-Ueda
-expression of H-wave 2.0.0 and earlier) is retired and refused. See
+expression of development versions before 2.0.0) is retired and refused. See
 <a class="reference internal" href="#flex-second-order-tutorial"><span class="std std-ref">Second order of the effective interaction (flex_second_order)</span></a> and the configuration reference.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code></p></td>
@@ -4461,7 +4486,7 @@ run looks under-provisioned).</p>
 </div>
 </section>
 <section id="sample-3-iron-pnictide-2-orbital-model">
-<h2><span class="section-number">6.1.8. </span>Sample 3: Iron pnictide 2-orbital model<a class="headerlink" href="#sample-3-iron-pnictide-2-orbital-model" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.8. </span>Sample 3: Iron pnictide 2-orbital model<a class="headerlink" href="#sample-3-iron-pnictide-2-orbital-model" title="Link to this heading">¶</a></h2>
 <section id="id15">
 <h3>Model<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
 <p>The third sample is a <strong>two-orbital minimal model for iron-based
@@ -4469,25 +4494,35 @@ superconductors</strong> proposed by Raghu et al. <a class="footnote-reference b
 The model describes the Fe-As plane using <span class="math notranslate nohighlight">\(d_{xz}\)</span> and
 <span class="math notranslate nohighlight">\(d_{yz}\)</span> orbitals on a square lattice (1-Fe unit cell).</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
-<span class="eqno">(6.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
+<span class="eqno">(7.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
 \varepsilon_x(\mathbf{k}) &amp; \varepsilon_{xy}(\mathbf{k}) \\
 \varepsilon_{xy}(\mathbf{k}) &amp; \varepsilon_y(\mathbf{k})
 \end{pmatrix}\end{split}\]</div>
 <p>where</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
-<span class="eqno">(6.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
+<span class="eqno">(7.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_y(\mathbf{k}) &amp;= -2t_2 \cos k_x - 2t_1 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_{xy}(\mathbf{k}) &amp;= -4t_4 \sin k_x \sin k_y\end{split}\]</div>
 <p>with <span class="math notranslate nohighlight">\(t_1 = -1.0\)</span>, <span class="math notranslate nohighlight">\(t_2 = 1.3\)</span>, <span class="math notranslate nohighlight">\(t_3 = t_4 = -0.85\)</span>.</p>
 <p>The interactions follow the Kanamori parameterization:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-+ U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
-- 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
-+ J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
-  c_{i\beta\downarrow} c_{i\beta\uparrow}\]</div>
-<p>with <span class="math notranslate nohighlight">\(U = 1.5\)</span>, <span class="math notranslate nohighlight">\(J = J' = 0.25\)</span>, <span class="math notranslate nohighlight">\(U' = U - 2J = 1.0\)</span>,
-at temperature <span class="math notranslate nohighlight">\(T = 0.1\)</span> and half filling (<span class="math notranslate nohighlight">\(n = 2\)</span>).</p>
+<span class="eqno">(7.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
++ U' \sum_{i,\alpha&lt;\beta} n_{i\alpha} n_{i\beta}
+- J \sum_{i,\alpha&lt;\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
+- J \sum_{i,\alpha&lt;\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)\]</div>
+<p>with <span class="math notranslate nohighlight">\(U = 1.5\)</span>, <span class="math notranslate nohighlight">\(J = 0.25\)</span>, <span class="math notranslate nohighlight">\(U' = U - 2J = 1.0\)</span>,
+at temperature <span class="math notranslate nohighlight">\(T = 0.1\)</span> and half filling (<span class="math notranslate nohighlight">\(n = 2\)</span>).
+The terms are, in this order, <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>
+and <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>; each pair of orbitals is counted once, although the files
+list both <span class="math notranslate nohighlight">\((\alpha, \beta)\)</span> and <span class="math notranslate nohighlight">\((\beta, \alpha)\)</span>
+(see <a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html"><span class="doc">Interaction definition files</span></a>). The last three
+terms together equal
+<span class="math notranslate nohighlight">\((U' - J/2) \sum_{i,\alpha&lt;\beta} n_{i\alpha} n_{i\beta} - 2J \sum_{i,\alpha&lt;\beta} \mathbf{S}_{i\alpha}
+\cdot \mathbf{S}_{i\beta}\)</span>. The pair hopping
+<span class="math notranslate nohighlight">\(J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow}
+c^\dagger_{i\alpha\downarrow} c_{i\beta\downarrow} c_{i\beta\uparrow}\)</span> of the full
+Kanamori interaction is <strong>not</strong> part of this sample; to include it, add a
+<code class="docutils literal notranslate"><span class="pre">PairHop</span></code> file.</p>
 <p>The Fermi surface consists of hole pockets at <span class="math notranslate nohighlight">\(\Gamma\)</span> and
 electron pockets at <span class="math notranslate nohighlight">\(M = (\pi, 0)\)</span> / <span class="math notranslate nohighlight">\((0, \pi)\)</span>.
 The nesting between these pockets drives strong spin fluctuations
@@ -4629,12 +4664,12 @@ $<span class="w"> </span>hwave<span class="w"> </span>input.toml
 FLEX._find_mu_dressed: mu = 1.562757
   convergence: |dSigma|/|Sigma| = 1.000e+00
 FLEX iteration 2/200
-FLEX._find_mu_dressed: mu = 1.551623
-  convergence: |dSigma|/|Sigma| = 7.139e-01
+FLEX._find_mu_dressed: mu = 1.553287
+  convergence: |dSigma|/|Sigma| = 7.989e-01
 ...
 FLEX iteration 62/200
-FLEX._find_mu_dressed: mu = 1.512917
-  convergence: |dSigma|/|Sigma| = 8.716e-07
+FLEX._find_mu_dressed: mu = 1.519494
+  convergence: |dSigma|/|Sigma| = 9.156e-07
 FLEX converged after 62 iterations
 </pre></div>
 </div>
@@ -4646,7 +4681,7 @@ FLEX converged after 62 iterations
 <a class="reference internal image-reference" href="../../_images/chi_spin_charge.png"><img alt="../../_images/chi_spin_charge.png" src="../../_images/chi_spin_charge.png" style="width: 90%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.7 </span><span class="caption-text">Static spin susceptibility <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q})\)</span> (left) and charge
+<p><span class="caption-number">Fig. 7.7 </span><span class="caption-text">Static spin susceptibility <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q})\)</span> (left) and charge
 susceptibility <span class="math notranslate nohighlight">\(\chi_c(\mathbf{q})\)</span> (right).
 The spin susceptibility peaks at <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, 0)\)</span> and
 <span class="math notranslate nohighlight">\((0, \pi)\)</span>, reflecting the nesting between hole and electron
@@ -4659,7 +4694,7 @@ Hubbard model where <span class="math notranslate nohighlight">\(\chi_s\)</span>
 <a class="reference internal image-reference" href="../../_images/sigma_orbital.png"><img alt="../../_images/sigma_orbital.png" src="../../_images/sigma_orbital.png" style="width: 90%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.8 </span><span class="caption-text">Imaginary part of the self-energy at the lowest Matsubara frequency,
+<p><span class="caption-number">Fig. 7.8 </span><span class="caption-text">Imaginary part of the self-energy at the lowest Matsubara frequency,
 resolved by orbital. The <span class="math notranslate nohighlight">\(d_{xz}\)</span> orbital shows stronger
 scattering along <span class="math notranslate nohighlight">\(k_y\)</span> direction, while <span class="math notranslate nohighlight">\(d_{yz}\)</span> shows
 stronger scattering along <span class="math notranslate nohighlight">\(k_x\)</span>. This orbital anisotropy
@@ -4671,7 +4706,7 @@ arises from the orbital character of the Fermi surface.</span><a class="headerli
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara_orbital.png"><img alt="../../_images/sigma_matsubara_orbital.png" src="../../_images/sigma_matsubara_orbital.png" style="width: 90%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 6.9 </span><span class="caption-text">Frequency dependence of the orbital-resolved self-energy at
+<p><span class="caption-number">Fig. 7.9 </span><span class="caption-text">Frequency dependence of the orbital-resolved self-energy at
 high-symmetry k-points. At <span class="math notranslate nohighlight">\(M = (\pi, 0)\)</span>, the
 <span class="math notranslate nohighlight">\(d_{yz}\)</span> orbital is more strongly damped than <span class="math notranslate nohighlight">\(d_{xz}\)</span>,
 reflecting orbital-selective correlations.</span><a class="headerlink" href="#id31" title="Link to this image">¶</a></p>
@@ -4684,7 +4719,7 @@ reflecting orbital-selective correlations.</span><a class="headerlink" href="#id
 </section>
 </section>
 <section id="sample-3b-full-vertex-general-variant">
-<h2><span class="section-number">6.1.9. </span>Sample 3b: Full-vertex (general) variant<a class="headerlink" href="#sample-3b-full-vertex-general-variant" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.9. </span>Sample 3b: Full-vertex (general) variant<a class="headerlink" href="#sample-3b-full-vertex-general-variant" title="Link to this heading">¶</a></h2>
 <p>The iron pnictide model above is also provided as a full-vertex variant
 that selects <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> explicitly. Since <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> is
 present in the interaction files, Sample 3’s <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> now
@@ -4751,7 +4786,7 @@ pnictide model here — and a paramagnetic FLEX is sufficient. Note that the
 interaction files are identical, and so are the results.</p>
 </section>
 <section id="same-site-pair-space-multi-site-general-flex">
-<span id="flex-pair-space"></span><h2><span class="section-number">6.1.10. </span>Same-site pair space (multi-site general FLEX)<a class="headerlink" href="#same-site-pair-space-multi-site-general-flex" title="Link to this heading">¶</a></h2>
+<span id="flex-pair-space"></span><h2><span class="section-number">7.1.10. </span>Same-site pair space (multi-site general FLEX)<a class="headerlink" href="#same-site-pair-space-multi-site-general-flex" title="Link to this heading">¶</a></h2>
 <p>With <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> FLEX works in the particle-hole space of
 the orbital pairs <span class="math notranslate nohighlight">\((a, b)\)</span>, all <span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span> of them: the
 bare and dressed susceptibilities, the RPA solve, the effective interaction
@@ -4915,7 +4950,7 @@ the archives in the full layout, as before. The rebuild is exact: one full
 <span class="math notranslate nohighlight">\(\chi_0\)</span> is computed from the final Green function, and the dressed
 susceptibilities follow from the solution on <span class="math notranslate nohighlight">\(P\)</span>,</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+<span class="eqno">(7.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
 \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:},\]</div>
 <p>with <span class="math notranslate nohighlight">\(H = -U^s\)</span> for the spin and <span class="math notranslate nohighlight">\(H = +U^c\)</span> for the charge
 channel. The <span class="math notranslate nohighlight">\(P \times P\)</span> block equals the one of the restricted run.
@@ -4952,7 +4987,7 @@ in-memory results have: <code class="docutils literal notranslate"><span class="
 space of the compact blocks.</p>
 </section>
 <section id="tips">
-<span id="flex-tips"></span><h2><span class="section-number">6.1.11. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
+<span id="flex-tips"></span><h2><span class="section-number">7.1.11. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
 <ul>
 <li><p><strong>Convergence issues</strong>: If the SCF loop does not converge, try
 reducing <code class="docutils literal notranslate"><span class="pre">Mix</span></code> (e.g., 0.1 or 0.05) or increasing the temperature.
@@ -5030,7 +5065,7 @@ and point <code class="docutils literal notranslate"><span class="pre">[eliashbe
 </ul>
 </section>
 <section id="implementation-details-and-limitations">
-<h2><span class="section-number">6.1.12. </span>Implementation details and limitations<a class="headerlink" href="#implementation-details-and-limitations" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">7.1.12. </span>Implementation details and limitations<a class="headerlink" href="#implementation-details-and-limitations" title="Link to this heading">¶</a></h2>
 <section id="supported-interaction-types">
 <h3>Supported interaction types<a class="headerlink" href="#supported-interaction-types" title="Link to this heading">¶</a></h3>
 <p>The FLEX solver supports the following interaction types:</p>
@@ -5107,7 +5142,7 @@ All current sample files use this case.</p>
 <p>These are automatically transformed into momentum-dependent
 interactions via FFT:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
-<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+<span class="eqno">(7.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
 <p>For example, to include nearest-neighbor Coulomb interactions,
 add entries with lattice vectors <code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>, etc.
 to the interaction file.</p>
@@ -5127,7 +5162,7 @@ the 4-body interaction tensor
 to a 2-body contracted form <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>.</p>
 <p>Specifically, same-spin and cross-spin components are separated:</p>
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-16">
-<span class="eqno">(6.17)<a class="headerlink" href="#equation-flex-tutorial-tu-index-16" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
+<span class="eqno">(7.17)<a class="headerlink" href="#equation-flex-tutorial-tu-index-16" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <p>where <span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span> is the same-spin interaction and
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span> is the cross-spin interaction.</p>
@@ -5191,40 +5226,41 @@ treats spin degrees of freedom explicitly.</p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">6.1. Tutorial: FLEX solver</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#overview">6.1.1. Overview</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#theory">6.1.2. Theory</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#sample-1-single-orbital-hubbard-model">6.1.3. Sample 1: Single-orbital Hubbard model</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#sample-2-two-orbital-hubbard-model">6.1.4. Sample 2: Two-orbital Hubbard model</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#plotting">6.1.5. Plotting</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#output-file-format">6.1.6. Output file format</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#flex-specific-parameters">6.1.7. FLEX-specific parameters</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#sample-3-iron-pnictide-2-orbital-model">6.1.8. Sample 3: Iron pnictide 2-orbital model</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#sample-3b-full-vertex-general-variant">6.1.9. Sample 3b: Full-vertex (general) variant</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#same-site-pair-space-multi-site-general-flex">6.1.10. Same-site pair space (multi-site general FLEX)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">6.1.11. Tips</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#implementation-details-and-limitations">6.1.12. Implementation details and limitations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">7.1. Tutorial: FLEX solver</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#overview">7.1.1. Overview</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#theory">7.1.2. Theory</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sample-1-single-orbital-hubbard-model">7.1.3. Sample 1: Single-orbital Hubbard model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sample-2-two-orbital-hubbard-model">7.1.4. Sample 2: Two-orbital Hubbard model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plotting">7.1.5. Plotting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#output-file-format">7.1.6. Output file format</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#flex-specific-parameters">7.1.7. FLEX-specific parameters</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sample-3-iron-pnictide-2-orbital-model">7.1.8. Sample 3: Iron pnictide 2-orbital model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sample-3b-full-vertex-general-variant">7.1.9. Sample 3b: Full-vertex (general) variant</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#same-site-pair-space-multi-site-general-flex">7.1.10. Same-site pair space (multi-site general FLEX)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tips">7.1.11. Tips</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#implementation-details-and-limitations">7.1.12. Implementation details and limitations</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../flex-index.html"><span class="section-number">6. </span>Fluctuation Exchange Approximation (FLEX)</a><ul>
-      <li>Previous: <a href="../flex-index.html" title="previous chapter"><span class="section-number">6. </span>Fluctuation Exchange Approximation (FLEX)</a></li>
-      <li>Next: <a href="../../algorithm/al-index.html" title="next chapter"><span class="section-number">7. </span>Algorithms</a></li>
+  <li><a href="../flex-index.html"><span class="section-number">7. </span>Fluctuation Exchange Approximation (FLEX)</a><ul>
+      <li>Previous: <a href="../flex-index.html" title="previous chapter"><span class="section-number">7. </span>Fluctuation Exchange Approximation (FLEX)</a></li>
+      <li>Next: <a href="../../algorithm/al-index.html" title="next chapter"><span class="section-number">8. </span>Algorithms</a></li>
   </ul></li>
   </ul></li>
 </ul>

@@ -16,7 +16,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../../../genindex.html" />
     <link rel="search" title="検索" href="../../../search.html" />
-    <link rel="next" title="5. 乱雑位相近似 (RPA)" href="../../../rpa/rpa-index.html" />
+    <link rel="next" title="6. 乱雑位相近似 (RPA)" href="../../../rpa/rpa-index.html" />
     <link rel="prev" title="green" href="green_uhfk.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
@@ -81,7 +81,7 @@ note =
 <p><strong>説明 :</strong>
 最後に完了したステップの残差</p>
 <div class="math notranslate nohighlight" id="equation-uhfk-filespecification-outputfiles-uhfk-scf-status-uhfk-0">
-<span class="eqno">(4.1)<a class="headerlink" href="#equation-uhfk-filespecification-outputfiles-uhfk-scf-status-uhfk-0" title="Link to this equation">¶</a></span>\[R = \frac{2\,\lVert G_{\rm new} - G_{\rm old} \rVert_F}{\mathrm{size}(G)}\]</div>
+<span class="eqno">(5.1)<a class="headerlink" href="#equation-uhfk-filespecification-outputfiles-uhfk-scf-status-uhfk-0" title="Link to this equation">¶</a></span>\[R = \frac{2\,\lVert G_{\rm new} - G_{\rm old} \rVert_F}{\mathrm{size}(G)}\]</div>
 <p>です。ここで<span class="math notranslate nohighlight">\(G_{\rm old}\)</span>はステップ開始時のグリーン関数、<span class="math notranslate nohighlight">\(G_{\rm new}\)</span>はそのステップで計算されたもの (混合前)、<span class="math notranslate nohighlight">\(\lVert\cdot\rVert_F\)</span>はFrobeniusノルム、<span class="math notranslate nohighlight">\(\mathrm{size}(G)\)</span>は<span class="math notranslate nohighlight">\(G\)</span>の要素数です。
 UHFkでは<span class="math notranslate nohighlight">\(G\)</span>は形状<code class="docutils literal notranslate"><span class="pre">(nvol,</span> <span class="pre">ns,</span> <span class="pre">norb,</span> <span class="pre">ns,</span> <span class="pre">norb)</span></code>の配列で、セル内のすべての並進ベクトル<span class="math notranslate nohighlight">\(r\)</span>とすべてのスピン・軌道の組を含みます (スピン軌道モードでは<code class="docutils literal notranslate"><span class="pre">ns</span> <span class="pre">=</span> <span class="pre">1</span></code>で、<code class="docutils literal notranslate"><span class="pre">norb</span></code>はスピン軌道の数)。
 UHFrは同じ式を<span class="math notranslate nohighlight">\(2N \times 2N\)</span>の行列全体に適用します。</p>
@@ -168,34 +168,35 @@ UHFrは同じ式を<span class="math notranslate nohighlight">\(2N \times 2N\)</
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">4. 波数空間UHF(UHFk)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. チュートリアル</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. 環境設定ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">4.2.2. UHFk用入力ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">4.2.3. UHFkの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">5. 波数空間UHF(UHFk)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.2. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. UHFk用入力ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">5.2.3. UHFkの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfk-index.html"><span class="section-number">4. </span>波数空間UHF(UHFk)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">4.2.3. </span>UHFkの出力ファイル</a><ul>
+  <li><a href="../../uhfk-index.html"><span class="section-number">5. </span>波数空間UHF(UHFk)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.2. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">5.2.3. </span>UHFkの出力ファイル</a><ul>
       <li>Previous: <a href="green_uhfk.html" title="前の章へ">green</a></li>
-      <li>Next: <a href="../../../rpa/rpa-index.html" title="次の章へ"><span class="section-number">5. </span>乱雑位相近似 (RPA)</a></li>
+      <li>Next: <a href="../../../rpa/rpa-index.html" title="次の章へ"><span class="section-number">6. </span>乱雑位相近似 (RPA)</a></li>
   </ul></li>
   </ul></li>
   </ul></li>

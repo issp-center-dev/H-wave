@@ -301,9 +301,9 @@ once with different spellings``\ というエラーで拒否します（スピ�
   ``"cos"``\ 、\ ``"s"``\ 、\ ``"s_ext"``\ 、\ ``"s_ext_2d"``\ 、\ ``"d_x2y2"``\ 、
   ``"d_y2z2"`` (:math:`\cos k_y - \cos k_z`) 、
   ``"d_xy"``\ 、\ ``"d_xz"``\ 、\ ``"d_yz"``\ 、\ ``"d_z2"``\ 、
-  ``"p_x"``\ 、\ ``"p_y"``\ 、\ ``"p_z"``\ 、\ ``"random"``\ です。
+  ``"p_x"``\ 、\ ``"p_y"``\ 、\ ``"p_z"``\ 、\ ``"f_x"``\ 、\ ``"f_y"``\ 、\ ``"random"``\ です。
   準2次元セル\ ``CellShape = [1, Ny, Nz]``\ （:math:`k_x = 0`\ ）では、
-  :math:`\sin k_x`\ を含む形状因子（``"p_x"``\ 、\ ``"d_xy"``\ 、\ ``"d_xz"``\ ）は
+  :math:`\sin k_x`\ を含む形状因子（``"p_x"``\ 、\ ``"f_x"``\ 、\ ``"d_xy"``\ 、\ ``"d_xz"``\ ）は
   恒等的に消えるため無効です。三重項には\ ``"p_y"``/``"p_z"``\ を、面内\ :math:`d`\ 波
   には\ :math:`(\pi,0)`\ と\ :math:`(0,\pi)`\ でノードを持つ\ ``"d_yz"``\ ではなく、
   同点で逆符号のアンチノードを持つ\ ``"d_y2z2"``\ を用いてください。
@@ -541,27 +541,31 @@ RPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照し�
 .. code-block:: text
 
     hwave_sc: === Self-consistent iteration ===
-    hwave_sc: Iteration    0: eigenvalue = 0.925449, diff = 3.540384e-01
-    hwave_sc: Iteration    1: eigenvalue = 0.818387, diff = 7.885727e-02
     ...
-    hwave_sc: Iteration  192: eigenvalue = 0.961078, diff = 9.752299e-06
-    hwave_sc: Converged at iteration 193
-    hwave_sc: Iteration result: eigenvalue = 0.961078, converged = True, n_iter = 193
+    hwave_sc: Iteration    0: iterate norm = 0.889973, diff = 1.393550e-01
+    hwave_sc: Iteration    1: iterate norm = 0.848402, diff = 4.511370e-02
+    ...
+    hwave_sc: Iteration  284: iterate norm = 0.961079, diff = 4.920622e-07
+    hwave_sc: Converged at iteration 285 (contraction rate 0.9485, estimated remaining distance 9.55e-06)
+    ...
+    hwave_sc: Iteration result: eigenvalue = 0.961079, converged = True, n_iter = 285
 
 引き続き固有値解析の結果が表示されます:
 
 .. code-block:: text
 
     hwave_sc: === Eigenvalue analysis ===
+    ...
     hwave_sc: Leading eigenvalues:
     hwave_sc:     0: 0.961079 (|ev| = 0.961079)
-    hwave_sc:     1: 0.837896 (|ev| = 0.837896)
-    hwave_sc:     2: 0.812195 (|ev| = 0.812195)
-    hwave_sc:     3: -0.889340 (|ev| = 0.889340)
-    hwave_sc:     4: -1.072771 (|ev| = 1.072771)
-    hwave_sc:     5: -1.351573 (|ev| = 1.351573)
-    hwave_sc:     6: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
-    hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
+    hwave_sc:     1: 0.961079 (|ev| = 0.961079)
+    hwave_sc:     2: 0.837896 (|ev| = 0.837896)
+    hwave_sc:     3: 0.812195 (|ev| = 0.812195)
+    hwave_sc:     4: -0.889340 (|ev| = 0.889340)
+    hwave_sc:     5: -1.072771 (|ev| = 1.072771)
+    hwave_sc:     6: -1.351573 (|ev| = 1.351573)
+    hwave_sc:     7: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
+    hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
     ...
 
 正の固有値\ :math:`\lambda > 1`\ は、その温度で超伝導不安定性が
@@ -581,6 +585,13 @@ RPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照し�
 不安定性を表しません（下記のパリティに関する注記を参照）。
 ``eigenvalue.dat``\ の末尾列\ ``match``\ がこれを記録します（``1`` = チャネルのパリティ
 セクター、``0`` = 逆パリティセクター）。
+
+三重項チャネルは、\ ``input_triplet.toml``\ を用いて同様に計算します。
+同じ感受率を使用し、\ ``gap_triplet.dat``\ と\ ``eigenvalue_triplet.dat``\ を出力します:
+
+.. code-block:: bash
+
+    $ hwave_sc input_triplet.toml
 
 
 計算結果
@@ -652,7 +663,9 @@ Arnoldi固有値解析は複数の固有値を検出します。
 描画スクリプト
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-上記の図はサンプルディレクトリに含まれる描画スクリプトで再現できます:
+上記の図は、一重項と三重項の両方の計算を行った後、サンプルディレクトリに含まれる
+描画スクリプトで再現できます。ギャップ関数の全体の位相は任意ですので、スクリプトでは
+:math:`\Sigma_{00}(\mathbf{k})`\ が実数になるように位相を選んでいます:
 
 .. code-block:: bash
 
@@ -688,14 +701,15 @@ Arnoldi固有値解析は複数の固有値を検出します。
     # Iteration eigenvalue
     # iteration_converged = true
     # solver_mode='both' with spectral_shift='auto': ... (abridged)
-    9.61078331e-01
+    9.61078565e-01
     # eigen_converged = true
     # leading value: the largest real part of the 'singlet' parity sector, ...
-    # leading_eigenvalue = 9.61078596e-01 -3.64174908e-12
+    # leading_eigenvalue = 9.61078596e-01 -3.64203336e-12
     # Eigenvalue analysis
     # index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=channel-parity)
-       0  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
-       1  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
+       0  9.61078596e-01 -3.64203336e-12  9.61078596e-01 1
+       1  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
+       2  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
        ...
 
 （\ ``solver_mode = "both"``\ の例です。\ ``# Iteration eigenvalue``\ の下の値は反復の値で、
@@ -892,7 +906,7 @@ Arnoldi固有値解析は複数の固有値を検出します。
 **反復法か固有値ソルバーか。** :math:`\lambda`\ の本番値や\ :math:`T_c`\ の
 スキャンには既定の\ ``solver_mode = "eigenvalue"``\ を使ってください（\ ``hwave_tsweep``\ は
 これを要求します）。こちらはスペクトル全体を探索します。べき乗反復は
-**初期ギャップ（\ ``init_gap``\ ）の対称性セクター内でのみ** 実部最大を求めます。
+初期ギャップ（\ ``init_gap``\ ）の\ **対称性セクター内でのみ**\ 実部最大を求めます。
 別の格子対称性のモードには、その初期値からは到達しません。また、それ自体が
 固有ベクトルである\ ``init_gap``\ は\ ``NaN``\ になります（上記参照）。例:
 ``tests/sc/legacy_golden``\ の静的テスト模型（4x4 正方格子上の 1 軌道、最近接
@@ -1846,6 +1860,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   resume = true``\ も指定しない）での再実行は新規実行として既存の掃引を
   段ごとに上書きします（既存の掃引を検出すると警告を出します）。
 
+要約ファイルで状態が\ ``error``\ の段が1つでもあれば、\ ``--keep-going``\ を指定した場合も含めて、終了コードは
+``1``\ です。最初の段の前に入力が拒否された場合も\ ``1``\ です。それ以外は\ ``0``\ です。FLEX が収束しなかった段（状態\ ``not_converged``\ ）は
+エラーとして扱いません。
+
 3つは別物です。**ウォームスタート**\ （``warm_start``/``seed_gap``\ ）は1回の実行内で
 ある段の結果を *次の* 段の種に繋ぎ、**--keep-going** は1回の実行内で *段がエラーした後*
 の挙動を決め、**--resume** は *実行全体* が再起動されたときの挙動を決めます。
@@ -1993,6 +2011,7 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 
     [file.output]
       path_to_output = "output"
+      green          = "green"   # 動的ペアリング計算に必須
 
     [eliashberg]
       frequency     = "dynamic"
@@ -2017,10 +2036,9 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    ``Coulomb``\ ）を\ ``general``\ へ昇格させます。``general``\ の FLEX 経路は
    このワークフローが用いるオフサイト\ ``CoulombInter``\ を受理します
    （Hartree 頂点としてのみ、警告付き。また spin-free 専用です）。そのため
-   既定のままではスイープは\ ``general``\ 経路で実行され、このチュートリアルの
-   参照結果を作成した際とは異なる感受率が得られます。``reduced``\ を明示的に
-   要求することでその参照結果が再現でき、これは H-wave 1.0.x が
-   この入力に対して行っていた挙動と同じです:
+   既定のままではスイープは\ ``general``\ 経路で実行され、異なる感受率が
+   得られます。``reduced``\ を明示的に指定すると、H-wave 1.0.x が
+   この入力に対して用いていた方式になります:
 
    .. code-block:: toml
 

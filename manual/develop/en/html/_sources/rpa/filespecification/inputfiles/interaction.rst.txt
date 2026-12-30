@@ -8,7 +8,7 @@ The interaction definition files describe the coefficients
 of the one-body and two-body Hamiltonian denoted by the following expressions. 
 They are given in Wannier90(-like) format.
 It is noted that the generalized two-body interaction term (InterAll) is not supported
-in the random phase approximation, 
+in the random phase approximation.
     
     **Transfer**:
       :math:`\sum_{ij\alpha\beta\sigma} T_{\alpha\beta}(r_{ij})\,c_{i\alpha\sigma}^{\dagger}c_{j\beta\sigma}^{\phantom{\dagger}}`
@@ -18,6 +18,8 @@ in the random phase approximation,
       :math:`\sum_{i\alpha} U_\alpha\,n_ {i\alpha\uparrow} n_{i\alpha\downarrow}, \quad n_{i\alpha\sigma}=c_{i\alpha\sigma}^{\dagger}c_{i\alpha\sigma}^{\phantom{\dagger}}`
     **CoulombInter**:
       :math:`\frac{1}{2}\sum_{ij\alpha\beta} V_{\alpha\beta}(r_{ij})\,n_{i\alpha} n_{j\beta}, \quad n_{i\alpha}=n_{i\alpha\uparrow}+n_{i\alpha\downarrow}`
+    **Coulomb**:
+      A combined form of CoulombIntra and CoulombInter (intended for RESPACK ``zvo_ur.dat``). The on-site same-orbital components (:math:`r=0` and :math:`\alpha=\beta`) are read as CoulombIntra and the rest as CoulombInter; this is equivalent to specifying CoulombIntra and CoulombInter separately.
     **Hund**:
       :math:`-\frac{1}{2}\sum_{ij\alpha\beta} J_{\alpha\beta}^{\rm Hund}(r_{ij}) \left( n_{i\alpha\uparrow} n_{j\beta\uparrow} + n_{i\alpha\downarrow} n_{j\beta\downarrow} \right)`
     **Ising**:
@@ -150,7 +152,8 @@ An example of the file is shown below.
 File format
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  Line 1: Header
+-  Line 1: Header. Any text is accepted, but in the Transfer file the token ``w90spin/1`` selects the
+   spin-resolved 9-column format described below.
 
 -  Line 2: ``[Norbit]``
 
@@ -190,8 +193,12 @@ Parameters
    Integer
 
    **Description :**
-   These parameters specify the multiplicity of cells (ordinary 1), 
-   with 15 points in a line.
+   These parameters specify the multiplicity (degeneracy) of the cells, usually 1,
+   with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
+   Wannier90 convention: the *i*-th value belongs to the *i*-th different translation
+   vector in the order of appearance in the file.
+   If any value differs from 1, the file must list all the declared translation vectors.
+   Values other than 1 are not allowed in a ``Transfer`` file in the 9-column format.
 
 -  ``[rx]``, ``[ry]``, ``[rz]``
 
@@ -246,11 +253,32 @@ Usage rules
    number (**release note:** earlier releases skipped them without a
    message).
 
-   .. note::
+   .. _rpa_so_index_migration:
 
-      **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
-      spin-orbital count (= 2 × physical orbitals); double any pre-existing RPA
-      spin-orbital ``geom.dat`` ``Norbit``.
+   .. warning::
+
+      **Migration of RPA spin-orbital input from 1.0.x.** Two things changed, and
+      both files must be updated:
+
+      (1) ``geom.dat``: ``Norbit`` is now the spin-orbital count
+          (= 2 × physical orbitals). Double it, and give one Wannier-center line
+          for each spin orbital.
+      (2) Transfer file: the order of the orbital indices changed. Version 1.0.x
+          used the spin-block order (:math:`1, \ldots, N_\text{orbital}` for spin
+          up and :math:`N_\text{orbital}+1, \ldots, 2N_\text{orbital}` for spin
+          down). Renumber both orbital indices of every row: an old index
+          :math:`i` stands for :math:`\alpha = (i-1) \bmod N_\text{orbital}` and
+          :math:`s = \lfloor (i-1)/N_\text{orbital} \rfloor`, and the new index is
+          :math:`2\alpha + s + 1`. For two orbitals, the old indices 1, 2, 3, 4
+          become 1, 3, 2, 4. With one orbital nothing changes.
+
+      A file with two or more orbitals in which only ``Norbit`` was doubled is read
+      **without a warning** and describes a different model. The other interaction
+      files keep the physical orbital indices, and the order of the axes of
+      ``chi0q`` and ``chiq`` is the same as in 1.0.x (spin-block). The values of
+      ``chiq`` can still differ from 1.0.x, because the vertex now includes the
+      on-site exchange (see ``spinful_vertex_exchange`` in
+      :doc:`../config/index_config`).
 
 -  **Non-finite coefficients.** A Transfer or Extern coefficient that is not finite (``nan`` or ``inf``) is refused when the file is read, in every solver (RPA, FLEX, ``hwave_sc``); the error names the file, :math:`R` and the 1-based orbitals, and the value. The same Transfer check is made by UHFk and UHFr, and by the ``--bare-transfer`` file of ``hwave_sigma_split``.
 
@@ -354,5 +382,3 @@ Usage rules
 
    ``coeff_extern`` defaults to 0.0, so an Extern file has no effect until
    ``[mode.param] coeff_extern`` is set (e.g. to 1.0).
-
-.. raw:: latex

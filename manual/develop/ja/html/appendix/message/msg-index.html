@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>10.2. エラーメッセージ一覧 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <title>11.2. エラーメッセージ一覧 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
@@ -16,7 +16,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../../genindex.html" />
     <link rel="search" title="検索" href="../../search.html" />
-    <link rel="prev" title="10.1. StdFaceを用いた相互作用ファイルの作成" href="../stdface.html" />
+    <link rel="prev" title="11.1. StdFaceを用いた相互作用ファイルの作成" href="../stdface.html" />
    
   <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
   
@@ -35,7 +35,7 @@
           <div class="body" role="main">
             
   <section id="id1">
-<h1><span class="section-number">10.2. </span>エラーメッセージ一覧<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h1>
+<h1><span class="section-number">11.2. </span>エラーメッセージ一覧<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h1>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">defined</span> <span class="pre">in</span> <span class="pre">[mode].</span></code></p>
 <p><strong>説明 :</strong> パラメータファイルの<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>セクションに<code class="docutils literal notranslate"><span class="pre">mode</span></code>パラメータが指定されていない。</p>
@@ -149,12 +149,12 @@
 <p><strong>説明 :</strong> [mode.param] に<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>が指定されていない</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">Ncond=</span></code> <em>Ncond</em></p>
-<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>に0以上の値が指定されていない</p>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">0</span> <span class="pre">&lt;</span> <span class="pre">Ncond</span> <span class="pre">&lt;</span> <span class="pre">Nstate</span> <span class="pre">(</span></code><em>Nstate</em><code class="docutils literal notranslate"><span class="pre">):</span> <span class="pre">Ncond=</span></code><em>Ncond</em></p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>の値が不正。化学ポテンシャルの探索には、部分的に占有されたバンドが必要</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">Nmat=</span></code> <em>Nmat</em></p>
-<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>に0以上の値が指定されていない</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>に0より大きい値が指定されていない</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">RPA._find_mu:</span> <span class="pre">not</span> <span class="pre">converged.</span> <span class="pre">abort</span></code></p>
@@ -165,8 +165,8 @@
 <p><strong>説明 :</strong> 副格子の指定が不正</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">or</span> <span class="pre">equal</span> <span class="pre">to</span> <span class="pre">zero:</span> <span class="pre">T=</span></code> <em>T</em></p>
-<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">T</span></code>に 0以上の値が指定されていない</p>
+<li><p><code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span> <span class="pre">zero:</span> <span class="pre">T=</span></code> <em>T</em></p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">T</span></code>に0より大きい値が指定されていない</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">both</span> <span class="pre">mu</span> <span class="pre">and</span> <span class="pre">Ncond</span> <span class="pre">or</span> <span class="pre">filling</span> <span class="pre">are</span> <span class="pre">specified</span></code></p>
@@ -201,10 +201,6 @@
 <p><strong>説明 :</strong> 丸めモードの指定が不正</p>
 <p><strong>モード :</strong> RPA</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">unexpected</span> <span class="pre">data</span> <span class="pre">size</span></code> <em>error</em></p>
-<p><strong>説明 :</strong> データサイズが不正</p>
-<p><strong>モード :</strong> RPA</p>
-</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">defined</span> <span class="pre">in</span> <span class="pre">[mode].</span></code></p>
 <p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>に mode パラメータが指定されていない</p>
 <p><strong>モード :</strong> RPA</p>
@@ -219,10 +215,6 @@
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">is</span> <span class="pre">missing.</span> <span class="pre">abort</span></code></p>
 <p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>パラメータが指定されていない</p>
-<p><strong>モード :</strong> UHFk</p>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">or</span> <span class="pre">Nelec</span> <span class="pre">is</span> <span class="pre">missing.</span> <span class="pre">abort</span></code></p>
-<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>または<code class="docutils literal notranslate"><span class="pre">Nelec</span></code>パラメータが指定されていない</p>
 <p><strong>モード :</strong> UHFk</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">compatible</span> <span class="pre">with</span> <span class="pre">CellShape.</span> <span class="pre">abort</span></code></p>
@@ -273,7 +265,7 @@
 <p><strong>説明 :</strong> パラメータ <em>key</em> の値が不正</p>
 <p><strong>モード :</strong> solver base [warning]</p>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">must</span> <span class="pre">be</span> <span class="pre">smaller</span> <span class="pre">than</span></code> <em>value</em></p>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">must</span> <span class="pre">be</span> <span class="pre">smaller</span> <span class="pre">than</span></code> <em>value</em></p>
 <p><strong>説明 :</strong> パラメータ <em>key</em> の値が不正</p>
 <p><strong>モード :</strong> solver base [warning]</p>
 </li>
@@ -378,16 +370,17 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../app-index.html">10. Appendix</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../stdface.html">10.1. StdFaceを用いた相互作用ファイルの作成</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">10.2. エラーメッセージ一覧</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../app-index.html">11. Appendix</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../stdface.html">11.1. StdFaceを用いた相互作用ファイルの作成</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">11.2. エラーメッセージ一覧</a></li>
 </ul>
 </li>
 </ul>
@@ -396,8 +389,8 @@
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../app-index.html"><span class="section-number">10. </span>Appendix</a><ul>
-      <li>Previous: <a href="../stdface.html" title="前の章へ"><span class="section-number">10.1. </span>StdFaceを用いた相互作用ファイルの作成</a></li>
+  <li><a href="../app-index.html"><span class="section-number">11. </span>Appendix</a><ul>
+      <li>Previous: <a href="../stdface.html" title="前の章へ"><span class="section-number">11.1. </span>StdFaceを用いた相互作用ファイルの作成</a></li>
   </ul></li>
   </ul></li>
 </ul>

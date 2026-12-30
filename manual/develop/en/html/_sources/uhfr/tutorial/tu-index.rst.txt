@@ -160,10 +160,10 @@ The content of the file will be as follows:
     ======== Green functions ======
     ===============================
         0     0     0     0
-        0     0     1     0
-        0     0     2     0
-        0     0     3     0
-        0     0     4     0
+        0     1     0     1
+        1     0     1     0
+        1     1     1     1
+        2     0     2     0
      ...
 
 See :ref:`Subsec:onebodyg` for the details of the file format
@@ -227,7 +227,7 @@ The calculation is launched, and the logs will be shown as follows:
 The log messages on reading the input files are presented, followed by the information
 on the process of UHF calculations.
 The results are written in the ``output`` directory, according to the settings in ``file.output`` section of the input toml file:
-``energy.dat`` for the eigenvalues,
-``spin-up_eigen.npz`` and ``spin-down_eigen.npz`` for the eigenvectors, and
+``energy.dat`` for the energies, the number of electrons, and the chemical potential,
+``spin-up_eigen.npz`` and ``spin-down_eigen.npz`` for the eigenvalues and eigenvectors, and
 ``green.dat`` for the one-body Green's functions.
 See :ref:`Sec:outputfile` section for the details of the output files.

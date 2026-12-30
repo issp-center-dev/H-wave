@@ -1,6 +1,6 @@
 .. highlight:: none
 
-.. _algorithm_sec:
+.. _algorithm_uhf_sec:
 
 非制限Hartree-Fock法
 ==========================
@@ -23,7 +23,7 @@ H-waveでは以下の形式で二体相互作用を定義しています。
 .. math::
    \begin{aligned}
    \mathcal{H}_\text{InterAll} &= \sum_{ijkl\alpha\beta\gamma\delta} \sum_{\sigma_1 \sigma_2 \sigma_3 \sigma_4}  I_{ijkl\alpha\beta\gamma\delta} c^\dagger_{i\alpha\sigma_1} c_{j\beta\sigma_2} c^\dagger_{k\gamma\sigma_3} c_{l\delta\sigma_4} \nonumber\\
-   &= \sum_{ijkl\alpha\beta\gamma\delta} \sum_{\sigma_1 \sigma_2 \sigma_3 \sigma_4}  I_{ijkl\alpha\beta\gamma\delta} (c^\dagger_{i\alpha\sigma_1} c^\dagger_{k\gamma\sigma_3} c_{l\gamma\sigma_4} c_{j\beta\sigma_2} + c^\dagger_{i\alpha\sigma_1} c_{l\delta\sigma_4}\delta_{j,k}\delta_{\beta,\gamma}\delta_{\sigma_2,\sigma_3})
+   &= \sum_{ijkl\alpha\beta\gamma\delta} \sum_{\sigma_1 \sigma_2 \sigma_3 \sigma_4}  I_{ijkl\alpha\beta\gamma\delta} (c^\dagger_{i\alpha\sigma_1} c^\dagger_{k\gamma\sigma_3} c_{l\delta\sigma_4} c_{j\beta\sigma_2} + c^\dagger_{i\alpha\sigma_1} c_{l\delta\sigma_4}\delta_{j,k}\delta_{\beta,\gamma}\delta_{\sigma_2,\sigma_3})
    \end{aligned}
 
 ここで、上式の第2項のように一体項が存在することに注意が必要です。
@@ -53,7 +53,7 @@ H-waveでは以下の形式で二体相互作用を定義しています。
 
 .. math::
    \begin{aligned}
-   \langle c_{i}^\dagger c_{j}\rangle = \sum_{l} U_{il}^* U_{jl} \langle d_l^\dagger d_l \rangle = \sum_{l} \frac{U_{il}^* U_{jl}}{1+\exp^{\beta(\xi_l -\mu)}}
+   \langle c_{i}^\dagger c_{j}\rangle = \sum_{l} U_{il}^* U_{jl} \langle d_l^\dagger d_l \rangle = \sum_{l} \frac{U_{il}^* U_{jl}}{1+e^{\beta(\xi_l -\mu)}}
    \end{aligned}
 
 の関係から一体グリーン関数を更新し、一体グリーン関数が収束するまで計算を繰り返します。ただし、上式において\ :math:`\beta`\ は逆温度\ :math:`1/ k_B T` , :math:`\mu`\ は化学ポテンシャルとしました。 
@@ -71,7 +71,7 @@ H-waveでは以下の形式で二体相互作用を定義しています。
    \langle c_{i}^\dagger c_{j}\rangle^{(n+1)} = (1-\alpha) \langle c_{i}^\dagger c_{j}\rangle^{(n)} +  \alpha \langle c_{i}^\dagger c_{j}\rangle^{(n+1)} 
    \end{aligned}
 
-ここで、\ :math:`\alpha`\ は0から1までの定数を表します。現在のH-waveでは実装していませんが、simple-mixing以外の更新方法としては、Anderson-mixingなどもあります。
+ここで、\ :math:`\alpha`\ は0から1までの定数を表します。simple-mixing以外の更新方法としてはAnderson-mixingなどもありますが、UHFのソルバーでは対応していません(FLEXのソルバーは対応しています。\ :doc:`../rpa/filespecification/config/index_config`\ の\ ``mixing_scheme``\ を参照してください)。
 なお、H-waveの実空間UHFでは、全ての相互作用をInterAll形式にマップした後に解析を行う仕様になっています。
 有限温度の自由エネルギーは
 

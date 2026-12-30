@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>5.2. Tutorial: Eliashberg equation solver &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <title>6.2. Tutorial: Eliashberg equation solver &#8212; H-wave Users Guide 2.0.0 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
     <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
@@ -15,8 +15,8 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="5.3. File specifications" href="../filespecification/fi-index.html" />
-    <link rel="prev" title="5.1. Tutorial" href="tu-index.html" />
+    <link rel="next" title="6.3. File specifications" href="../filespecification/fi-index.html" />
+    <link rel="prev" title="6.1. Tutorial" href="tu-index.html" />
    
   <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
   
@@ -35,7 +35,7 @@
           <div class="body" role="main">
             
   <section id="tutorial-eliashberg-equation-solver">
-<h1><span class="section-number">5.2. </span>Tutorial: Eliashberg equation solver<a class="headerlink" href="#tutorial-eliashberg-equation-solver" title="Link to this heading">¶</a></h1>
+<h1><span class="section-number">6.2. </span>Tutorial: Eliashberg equation solver<a class="headerlink" href="#tutorial-eliashberg-equation-solver" title="Link to this heading">¶</a></h1>
 <p>This tutorial demonstrates how to use <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>,
 the linearized Eliashberg equation solver included in H-wave.
 The tool analyzes superconducting instabilities by computing
@@ -44,7 +44,7 @@ using the bare susceptibility <span class="math notranslate nohighlight">\(\chi_
 <p>The sample files for this tutorial are located in
 <code class="docutils literal notranslate"><span class="pre">docs/en/source/rpa/sample_sc</span></code> directory.</p>
 <section id="overview-of-the-workflow">
-<h2><span class="section-number">5.2.1. </span>Overview of the workflow<a class="headerlink" href="#overview-of-the-workflow" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.1. </span>Overview of the workflow<a class="headerlink" href="#overview-of-the-workflow" title="Link to this heading">¶</a></h2>
 <p>The calculation proceeds in two steps:</p>
 <ol class="arabic simple">
 <li><p><strong>RPA calculation</strong> (<code class="docutils literal notranslate"><span class="pre">hwave</span></code>): Compute the bare susceptibility
@@ -55,12 +55,12 @@ linearized Eliashberg equation.</p></li>
 </ol>
 </section>
 <section id="model">
-<h2><span class="section-number">5.2.2. </span>Model<a class="headerlink" href="#model" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.2. </span>Model<a class="headerlink" href="#model" title="Link to this heading">¶</a></h2>
 <p>This tutorial uses a <strong>two-orbital tight-binding model</strong> on a
 two-dimensional square lattice at 3/4 filling.
 The Hamiltonian is:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-0">
-<span class="eqno">(5.1)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-0" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
+<span class="eqno">(6.1)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-0" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
     c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
@@ -73,15 +73,15 @@ inter-orbital Coulomb interaction <span class="math notranslate nohighlight">\(V
 with transfer integrals obtained from extended Huckel calculations. <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
 </section>
 <section id="theory">
-<h2><span class="section-number">5.2.3. </span>Theory<a class="headerlink" href="#theory" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.3. </span>Theory<a class="headerlink" href="#theory" title="Link to this heading">¶</a></h2>
 <section id="superconducting-susceptibility">
 <h3>Superconducting susceptibility<a class="headerlink" href="#superconducting-susceptibility" title="Link to this heading">¶</a></h3>
 <p>The RPA charge susceptibility <span class="math notranslate nohighlight">\(\hat{X}^c\)</span> and spin susceptibility
 <span class="math notranslate nohighlight">\(\hat{X}^s\)</span> are given by:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-1">
-<span class="eqno">(5.2)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-1" title="Link to this equation">¶</a></span>\[\hat{X}^c = (\hat{I} + \hat{X}^{(0)} (\hat{U} + 2\hat{V}))^{-1} \hat{X}^{(0)}\]</div>
+<span class="eqno">(6.2)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-1" title="Link to this equation">¶</a></span>\[\hat{X}^c = (\hat{I} + \hat{X}^{(0)} (\hat{U} + 2\hat{V}))^{-1} \hat{X}^{(0)}\]</div>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-2">
-<span class="eqno">(5.3)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-2" title="Link to this equation">¶</a></span>\[\hat{X}^s = (\hat{I} - \hat{X}^{(0)} \hat{U})^{-1} \hat{X}^{(0)}\]</div>
+<span class="eqno">(6.3)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-2" title="Link to this equation">¶</a></span>\[\hat{X}^s = (\hat{I} - \hat{X}^{(0)} \hat{U})^{-1} \hat{X}^{(0)}\]</div>
 <p>where <span class="math notranslate nohighlight">\(\hat{X}^{(0)}\)</span> is the bare susceptibility,
 <span class="math notranslate nohighlight">\(\hat{U}\)</span> the on-site interaction matrix,
 and <span class="math notranslate nohighlight">\(\hat{V}\)</span> the inter-site interaction matrix.</p>
@@ -90,7 +90,7 @@ and <span class="math notranslate nohighlight">\(\hat{V}\)</span> the inter-site
 <h3>Linearized Eliashberg equation<a class="headerlink" href="#linearized-eliashberg-equation" title="Link to this heading">¶</a></h3>
 <p>The linearized Eliashberg equation for singlet superconductivity reads:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-3">
-<span class="eqno">(5.4)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-3" title="Link to this equation">¶</a></span>\[\lambda_S \Sigma^a_{\alpha\sigma;\beta\bar{\sigma}}(\mathbf{k})
+<span class="eqno">(6.4)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-3" title="Link to this equation">¶</a></span>\[\lambda_S \Sigma^a_{\alpha\sigma;\beta\bar{\sigma}}(\mathbf{k})
 = -\frac{T}{N_L} \sum_{\mathbf{k}',n',\alpha',\beta'}
 P^S_{\alpha\sigma;\beta\bar{\sigma}}(\mathbf{k} - \mathbf{k}')
 G^{(0)}_{\alpha\alpha'}(\mathbf{k}', i\varepsilon_{n'})
@@ -98,12 +98,12 @@ G^{(0)}_{\beta\beta'}(-\mathbf{k}', -i\varepsilon_{n'})
 \Sigma^a_{\alpha'\sigma;\beta'\bar{\sigma}}(\mathbf{k}')\]</div>
 <p>The pairing interaction for the singlet channel is:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-4">
-<span class="eqno">(5.5)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-4" title="Link to this equation">¶</a></span>\[\hat{P}^S = \hat{U} + \hat{V}
+<span class="eqno">(6.5)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-4" title="Link to this equation">¶</a></span>\[\hat{P}^S = \hat{U} + \hat{V}
 + \frac{3}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
 <p>For the triplet channel:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-5">
-<span class="eqno">(5.6)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-5" title="Link to this equation">¶</a></span>\[\hat{P}^T = \hat{V}
+<span class="eqno">(6.6)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-5" title="Link to this equation">¶</a></span>\[\hat{P}^T = \hat{V}
 - \frac{1}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
 <p>The superconducting transition corresponds to <span class="math notranslate nohighlight">\(\lambda_S = 1\)</span>
@@ -127,7 +127,7 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 </section>
 </section>
 <section id="prepare-input-files">
-<h2><span class="section-number">5.2.4. </span>Prepare input files<a class="headerlink" href="#prepare-input-files" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.4. </span>Prepare input files<a class="headerlink" href="#prepare-input-files" title="Link to this heading">¶</a></h2>
 <section id="parameter-file">
 <h3>Parameter file<a class="headerlink" href="#parameter-file" title="Link to this heading">¶</a></h3>
 <p>Create a TOML parameter file <code class="docutils literal notranslate"><span class="pre">input.toml</span></code>:</p>
@@ -357,10 +357,10 @@ The full set of valid form factors is
 <code class="docutils literal notranslate"><span class="pre">&quot;cos&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;s&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;s_ext&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;s_ext_2d&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_x2y2&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code> (<span class="math notranslate nohighlight">\(\cos k_y - \cos k_z\)</span>),
 <code class="docutils literal notranslate"><span class="pre">&quot;d_xy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_xz&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_z2&quot;</span></code>,
-<code class="docutils literal notranslate"><span class="pre">&quot;p_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>.
+<code class="docutils literal notranslate"><span class="pre">&quot;p_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;f_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;f_y&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>.
 For a quasi-two-dimensional cell <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">Ny,</span> <span class="pre">Nz]</span></code>
 (<span class="math notranslate nohighlight">\(k_x = 0\)</span>) the seeds built from <span class="math notranslate nohighlight">\(\sin k_x\)</span>
-(<code class="docutils literal notranslate"><span class="pre">&quot;p_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_xy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_xz&quot;</span></code>) vanish identically; use
+(<code class="docutils literal notranslate"><span class="pre">&quot;p_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;f_x&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_xy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;d_xz&quot;</span></code>) vanish identically; use
 <code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code> for the triplet channel, and <code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code> — which has
 opposite-sign anti-nodes at <span class="math notranslate nohighlight">\((\pi,0)\)</span> and <span class="math notranslate nohighlight">\((0,\pi)\)</span>, unlike the
 nodal <code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code> that vanishes there — for the in-plane <span class="math notranslate nohighlight">\(d\)</span>-wave.</p></li>
@@ -625,7 +625,7 @@ shared with the RPA solver. See <a class="reference internal" href="../filespeci
 </section>
 </section>
 <section id="step-1-run-rpa-calculation">
-<h2><span class="section-number">5.2.5. </span>Step 1: Run RPA calculation<a class="headerlink" href="#step-1-run-rpa-calculation" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.5. </span>Step 1: Run RPA calculation<a class="headerlink" href="#step-1-run-rpa-calculation" title="Link to this heading">¶</a></h2>
 <p>First, compute the bare susceptibility by running the RPA solver:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>hwave<span class="w"> </span>input.toml
 </pre></div>
@@ -634,7 +634,7 @@ shared with the RPA solver. See <a class="reference internal" href="../filespeci
 The RPA step takes a few seconds for a 32 x 32 mesh.</p>
 </section>
 <section id="step-2-run-eliashberg-solver">
-<h2><span class="section-number">5.2.6. </span>Step 2: Run Eliashberg solver<a class="headerlink" href="#step-2-run-eliashberg-solver" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.6. </span>Step 2: Run Eliashberg solver<a class="headerlink" href="#step-2-run-eliashberg-solver" title="Link to this heading">¶</a></h2>
 <p>Next, run the Eliashberg equation solver using the same input file:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>hwave_sc<span class="w"> </span>input.toml
 </pre></div>
@@ -651,25 +651,29 @@ iteration and/or eigenvalue analysis.</p></li>
 </ol>
 <p>The output log shows the iteration progress:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>hwave_sc: === Self-consistent iteration ===
-hwave_sc: Iteration    0: eigenvalue = 0.925449, diff = 3.540384e-01
-hwave_sc: Iteration    1: eigenvalue = 0.818387, diff = 7.885727e-02
 ...
-hwave_sc: Iteration  192: eigenvalue = 0.961078, diff = 9.752299e-06
-hwave_sc: Converged at iteration 193
-hwave_sc: Iteration result: eigenvalue = 0.961078, converged = True, n_iter = 193
+hwave_sc: Iteration    0: iterate norm = 0.889973, diff = 1.393550e-01
+hwave_sc: Iteration    1: iterate norm = 0.848402, diff = 4.511370e-02
+...
+hwave_sc: Iteration  284: iterate norm = 0.961079, diff = 4.920622e-07
+hwave_sc: Converged at iteration 285 (contraction rate 0.9485, estimated remaining distance 9.55e-06)
+...
+hwave_sc: Iteration result: eigenvalue = 0.961079, converged = True, n_iter = 285
 </pre></div>
 </div>
 <p>followed by the eigenvalue analysis:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>hwave_sc: === Eigenvalue analysis ===
+...
 hwave_sc: Leading eigenvalues:
 hwave_sc:     0: 0.961079 (|ev| = 0.961079)
-hwave_sc:     1: 0.837896 (|ev| = 0.837896)
-hwave_sc:     2: 0.812195 (|ev| = 0.812195)
-hwave_sc:     3: -0.889340 (|ev| = 0.889340)
-hwave_sc:     4: -1.072771 (|ev| = 1.072771)
-hwave_sc:     5: -1.351573 (|ev| = 1.351573)
-hwave_sc:     6: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
-hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
+hwave_sc:     1: 0.961079 (|ev| = 0.961079)
+hwave_sc:     2: 0.837896 (|ev| = 0.837896)
+hwave_sc:     3: 0.812195 (|ev| = 0.812195)
+hwave_sc:     4: -0.889340 (|ev| = 0.889340)
+hwave_sc:     5: -1.072771 (|ev| = 1.072771)
+hwave_sc:     6: -1.351573 (|ev| = 1.351573)
+hwave_sc:     7: 0.977706 (|ev| = 0.977706)  [opposite-parity sector]
+hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 ...
 </pre></div>
 </div>
@@ -691,9 +695,15 @@ spin channel they are forbidden by the Pauli principle and do <strong>not</stron
 a physical instability (see the note on parity below). The last column of
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> records this as <code class="docutils literal notranslate"><span class="pre">match</span></code> (<code class="docutils literal notranslate"><span class="pre">1</span></code> = channel parity, <code class="docutils literal notranslate"><span class="pre">0</span></code> =
 spurious).</p>
+<p>The triplet channel is computed in the same way with <code class="docutils literal notranslate"><span class="pre">input_triplet.toml</span></code>,
+which uses the same susceptibility and writes <code class="docutils literal notranslate"><span class="pre">gap_triplet.dat</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_triplet.dat</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>hwave_sc<span class="w"> </span>input_triplet.toml
+</pre></div>
+</div>
 </section>
 <section id="results">
-<h2><span class="section-number">5.2.7. </span>Results<a class="headerlink" href="#results" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.7. </span>Results<a class="headerlink" href="#results" title="Link to this heading">¶</a></h2>
 <section id="gap-function">
 <h3>Gap function<a class="headerlink" href="#gap-function" title="Link to this heading">¶</a></h3>
 <p>The following figures show the gap function <span class="math notranslate nohighlight">\(\Sigma_{\alpha\beta}(\mathbf{k})\)</span>
@@ -703,7 +713,7 @@ in momentum space obtained from the self-consistent iteration.</p>
 <a class="reference internal image-reference" href="../../_images/gap_singlet.png"><img alt="../../_images/gap_singlet.png" src="../../_images/gap_singlet.png" style="width: 90%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 5.3 </span><span class="caption-text">Singlet gap function in k-space. Left: intra-orbital component
+<p><span class="caption-number">Fig. 6.3 </span><span class="caption-text">Singlet gap function in k-space. Left: intra-orbital component
 <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{00}(\mathbf{k})\)</span>.
 Right: inter-orbital component <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>.
 The inter-orbital component is about 5 times larger than the intra-orbital one,
@@ -715,7 +725,7 @@ indicating that inter-orbital pairing is dominant.</span><a class="headerlink" h
 <a class="reference internal image-reference" href="../../_images/gap_triplet.png"><img alt="../../_images/gap_triplet.png" src="../../_images/gap_triplet.png" style="width: 90%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 5.4 </span><span class="caption-text">Triplet gap function in k-space. Left: intra-orbital component
+<p><span class="caption-number">Fig. 6.4 </span><span class="caption-text">Triplet gap function in k-space. Left: intra-orbital component
 <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{00}(\mathbf{k})\)</span>.
 Right: inter-orbital component <span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>.
 The gap is <strong>odd</strong> under <span class="math notranslate nohighlight">\(\mathbf{k} \to -\mathbf{k}\)</span> (with the orbital
@@ -732,7 +742,7 @@ for both singlet and triplet channels.</p>
 <a class="reference internal image-reference" href="../../_images/eigenvalue_spectrum.png"><img alt="../../_images/eigenvalue_spectrum.png" src="../../_images/eigenvalue_spectrum.png" style="width: 70%;" />
 </a>
 <figcaption>
-<p><span class="caption-number">Fig. 5.5 </span><span class="caption-text">Positive eigenvalue spectrum <span class="math notranslate nohighlight">\(\lambda\)</span> of the linearized Eliashberg equation.
+<p><span class="caption-number">Fig. 6.5 </span><span class="caption-text">Positive eigenvalue spectrum <span class="math notranslate nohighlight">\(\lambda\)</span> of the linearized Eliashberg equation.
 The dashed red line indicates <span class="math notranslate nohighlight">\(\lambda = 1\)</span> (SC instability criterion).
 Filled markers are the <strong>physical</strong> eigenvalues (the gap has the channel
 parity: even for singlet, odd for triplet); open markers are <strong>spurious</strong>
@@ -758,14 +768,16 @@ below the threshold at this temperature.</p>
 <section id="plotting-script">
 <h3>Plotting script<a class="headerlink" href="#plotting-script" title="Link to this heading">¶</a></h3>
 <p>The above figures can be reproduced using the plotting script included
-in the sample directory:</p>
+in the sample directory, after both the singlet and the triplet calculations.
+The global phase of the gap function is arbitrary; the script chooses it so that
+<span class="math notranslate nohighlight">\(\Sigma_{00}(\mathbf{k})\)</span> is real:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python<span class="w"> </span>plot_results.py
 </pre></div>
 </div>
 </section>
 </section>
 <section id="output-files">
-<h2><span class="section-number">5.2.8. </span>Output files<a class="headerlink" href="#output-files" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.8. </span>Output files<a class="headerlink" href="#output-files" title="Link to this heading">¶</a></h2>
 <p>The solver produces the following files in the <code class="docutils literal notranslate"><span class="pre">output</span></code> directory:</p>
 <section id="gap-dat">
 <h3><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code><a class="headerlink" href="#gap-dat" title="Link to this heading">¶</a></h3>
@@ -782,14 +794,15 @@ Each line contains:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># Iteration eigenvalue
 # iteration_converged = true
 # solver_mode='both' with spectral_shift='auto': ... (abridged)
-9.61078331e-01
+9.61078565e-01
 # eigen_converged = true
 # leading value: the largest real part of the 'singlet' parity sector, ...
-# leading_eigenvalue = 9.61078596e-01 -3.64174908e-12
+# leading_eigenvalue = 9.61078596e-01 -3.64203336e-12
 # Eigenvalue analysis
 # index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=channel-parity)
-   0  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
-   1  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
+   0  9.61078596e-01 -3.64203336e-12  9.61078596e-01 1
+   1  9.61078596e-01 -3.64174908e-12  9.61078596e-01 1
+   2  8.37896272e-01 -3.65082177e-12  8.37896272e-01 1
    ...
 </pre></div>
 </div>
@@ -1225,7 +1238,7 @@ they emit no warning and will then be removed:</p>
 </section>
 </section>
 <section id="physical-interpretation">
-<h2><span class="section-number">5.2.9. </span>Physical interpretation<a class="headerlink" href="#physical-interpretation" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.9. </span>Physical interpretation<a class="headerlink" href="#physical-interpretation" title="Link to this heading">¶</a></h2>
 <p>The leading eigenvalue <span class="math notranslate nohighlight">\(\lambda\)</span> of the linearized Eliashberg equation
 determines whether superconductivity emerges:</p>
 <ul class="simple">
@@ -1294,7 +1307,7 @@ are computed with the current treatment (earlier versions gave
 </section>
 </section>
 <section id="compact-flex-archives-same-site-pair-space">
-<span id="sc-pair-space-archives"></span><h2><span class="section-number">5.2.10. </span>Compact FLEX archives (same-site pair space)<a class="headerlink" href="#compact-flex-archives-same-site-pair-space" title="Link to this heading">¶</a></h2>
+<span id="sc-pair-space-archives"></span><h2><span class="section-number">6.2.10. </span>Compact FLEX archives (same-site pair space)<a class="headerlink" href="#compact-flex-archives-same-site-pair-space" title="Link to this heading">¶</a></h2>
 <p>A general-scheme FLEX run whose orbitals form several sites solves on the
 same-site orbital pairs and, by default, writes its susceptibility archives
 in a compact layout that holds only those pairs (see
@@ -1360,7 +1373,7 @@ or simply <code class="docutils literal notranslate"><span class="pre">r</span><
 </div>
 </section>
 <section id="dynamic-frequency-dependent-eliashberg-equation">
-<span id="sc-dynamic-frequency"></span><h2><span class="section-number">5.2.11. </span>Dynamic (frequency-dependent) Eliashberg equation<a class="headerlink" href="#dynamic-frequency-dependent-eliashberg-equation" title="Link to this heading">¶</a></h2>
+<span id="sc-dynamic-frequency"></span><h2><span class="section-number">6.2.11. </span>Dynamic (frequency-dependent) Eliashberg equation<a class="headerlink" href="#dynamic-frequency-dependent-eliashberg-equation" title="Link to this heading">¶</a></h2>
 <p>By default <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> solves the Eliashberg equation in the <strong>static
 approximation</strong>: the pairing vertex is evaluated at zero bosonic Matsubara
 frequency (the Nakano–Kuroki Eq. 9 static approximation) and the gap
@@ -1368,7 +1381,7 @@ frequency (the Nakano–Kuroki Eq. 9 static approximation) and the gap
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section instead solves the
 <strong>full frequency-dependent</strong> linearized Eliashberg equation,</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
-<span class="eqno">(5.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
+<span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
 = -\frac{T}{N_L} \sum_{\mathbf{k}', n'}
   V_{\alpha\beta}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
   [G G](\mathbf{k}', i\omega_{n'})\,
@@ -1708,7 +1721,7 @@ unprojected dynamic eigenvalue calculations in both channels (issue
 <p>The pairing vertex is a sum of a spin-fluctuation, a charge-fluctuation, and an
 instantaneous bare term. For the singlet and triplet channels,</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
-<span class="eqno">(5.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
+<span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
     - \tfrac{1}{2}\, \hat C\, \chi_{\mathrm c}\, \hat C
     + \tfrac{1}{2}(\hat S + \hat C), \\
 V^{\mathrm t} &amp;= -\tfrac{1}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
@@ -2002,6 +2015,10 @@ starts fresh and overwrites the existing sweep
 rung-by-rung (a warning is logged when it detects an existing sweep).</p>
 </li>
 </ul>
+<p>The exit status is <code class="docutils literal notranslate"><span class="pre">1</span></code> when at least one rung has the status <code class="docutils literal notranslate"><span class="pre">error</span></code> in the
+summary, also with <code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>, or when the input is refused before the
+first rung, and <code class="docutils literal notranslate"><span class="pre">0</span></code> otherwise. A rung whose FLEX step did not converge
+(status <code class="docutils literal notranslate"><span class="pre">not_converged</span></code>) is not an error.</p>
 <p>The three are distinct: <strong>warm start</strong> (<code class="docutils literal notranslate"><span class="pre">warm_start</span></code>/<code class="docutils literal notranslate"><span class="pre">seed_gap</span></code>) chains
 one rung’s result into the <em>next</em> rung’s seed within a single run;
 <strong>–keep-going</strong> decides what happens <em>after a rung errors</em> within one run;
@@ -2149,6 +2166,7 @@ rerun it.</p>
 
 <span class="k">[file.output]</span>
 <span class="w">  </span><span class="n">path_to_output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"output"</span>
+<span class="w">  </span><span class="n">green</span><span class="w">          </span><span class="o">=</span><span class="w"> </span><span class="s2">"green"</span><span class="w">   </span><span class="c1"># required by the dynamic pairing step</span>
 
 <span class="k">[eliashberg]</span>
 <span class="w">  </span><span class="n">frequency</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="s2">"dynamic"</span>
@@ -2174,10 +2192,9 @@ the default is <code class="docutils literal notranslate"><span class="pre">calc
 <code class="docutils literal notranslate"><span class="pre">general</span></code> FLEX path accepts the off-site <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> this
 workflow uses (as its Hartree vertex only, with a warning; it is
 spin-free only), so under the default the sweep would run on the
-<code class="docutils literal notranslate"><span class="pre">general</span></code> path and produce different susceptibilities from the ones
-this tutorial’s reference results were made with. Requesting
-<code class="docutils literal notranslate"><span class="pre">reduced</span></code> explicitly reproduces those results, and is what H-wave
-1.0.x did for this input:</p>
+<code class="docutils literal notranslate"><span class="pre">general</span></code> path and produce different susceptibilities. Requesting
+<code class="docutils literal notranslate"><span class="pre">reduced</span></code> explicitly keeps the scheme that H-wave 1.0.x used for this
+input:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
 <span class="w">  </span><span class="n">mode</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
 <span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reduced"</span>
@@ -2669,7 +2686,7 @@ the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).</p></li>
 </section>
 </section>
 <section id="supported-interactions">
-<span id="sc-supported-inter"></span><h2><span class="section-number">5.2.12. </span>Supported interactions<a class="headerlink" href="#supported-interactions" title="Link to this heading">¶</a></h2>
+<span id="sc-supported-inter"></span><h2><span class="section-number">6.2.12. </span>Supported interactions<a class="headerlink" href="#supported-interactions" title="Link to this heading">¶</a></h2>
 <p>The Eliashberg solver supports all interaction types available in H-wave:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> (<span class="math notranslate nohighlight">\(U\)</span>): Intra-orbital Coulomb repulsion</p></li>
@@ -2740,7 +2757,7 @@ spin-resolved content, and the responsibility is the user’s.</p>
 </div>
 </section>
 <section id="bond-resolved-static-pairing-bond-channels">
-<span id="sc-bond-channels-static"></span><h2><span class="section-number">5.2.13. </span>Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)<a class="headerlink" href="#bond-resolved-static-pairing-bond-channels" title="Link to this heading">¶</a></h2>
+<span id="sc-bond-channels-static"></span><h2><span class="section-number">6.2.13. </span>Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)<a class="headerlink" href="#bond-resolved-static-pairing-bond-channels" title="Link to this heading">¶</a></h2>
 <p>The pairing vertex of the default path depends on the momentum transfer
 <span class="math notranslate nohighlight">\(\mathbf{q}\)</span> only. The exchange (Fock) crossing of an off-site
 interaction pairs a particle-hole pair on the bond <span class="math notranslate nohighlight">\((i, i+R)\)</span>, which
@@ -2850,7 +2867,7 @@ silently applied before, is now refused, and so is a nonzero <code class="docuti
 </div>
 </section>
 <section id="what-each-mode-accepts">
-<h2><span class="section-number">5.2.14. </span>What each mode accepts<a class="headerlink" href="#what-each-mode-accepts" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.14. </span>What each mode accepts<a class="headerlink" href="#what-each-mode-accepts" title="Link to this heading">¶</a></h2>
 <p>Consolidated from the constraints the solvers actually enforce. Every cell below
 was checked by running the combination.</p>
 <p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code> (FLEX)</p>
@@ -3018,7 +3035,7 @@ through <code class="docutils literal notranslate"><span class="pre">[eliashberg
 (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) and <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code> (<a class="reference internal" href="#sc-so-bond-dynamic"><span class="std std-ref">Bond-resolved frequency-dependent pairing (bond_channels with frequency = &quot;dynamic&quot;)</span></a>).</p>
 </section>
 <section id="spin-structure">
-<h2><span class="section-number">5.2.15. </span>Spin structure<a class="headerlink" href="#spin-structure" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.15. </span>Spin structure<a class="headerlink" href="#spin-structure" title="Link to this heading">¶</a></h2>
 <p>The Eliashberg pairing vertex is <strong>paramagnetic</strong>: the Kuroki <span class="math notranslate nohighlight">\(S\)</span>/<span class="math notranslate nohighlight">\(C\)</span>
 matrices are <span class="math notranslate nohighlight">\(n_\text{orb}^2\)</span>-sized and carry no spin index, and the
 singlet/triplet decomposition assumes spin-rotational symmetry. What happens for
@@ -3065,7 +3082,7 @@ spin-orbital representation above is the route for spin-mixing models and
 for spin-polarized (Zeeman-field) models (see <a class="reference internal" href="#sc-spin-polarized"><span class="std std-ref">Spin-polarized states (Zeeman field)</span></a>).</p>
 </section>
 <section id="spin-orbital-models-enable-spin-orbital">
-<span id="sc-spin-orbital"></span><h2><span class="section-number">5.2.16. </span>Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)<a class="headerlink" href="#spin-orbital-models-enable-spin-orbital" title="Link to this heading">¶</a></h2>
+<span id="sc-spin-orbital"></span><h2><span class="section-number">6.2.16. </span>Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)<a class="headerlink" href="#spin-orbital-models-enable-spin-orbital" title="Link to this heading">¶</a></h2>
 <p>With <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> the solver treats the gap
 as one general matrix <span class="math notranslate nohighlight">\(\Delta_{AB}(\mathbf{k})\)</span> over the <span class="math notranslate nohighlight">\(2N\)</span>
 spin-orbitals (<span class="math notranslate nohighlight">\(N\)</span> physical orbitals) instead of separate singlet and
@@ -3142,7 +3159,7 @@ same <span class="math notranslate nohighlight">\(\Gamma\)</span> that spin-orbi
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span></code> must stay <code class="docutils literal notranslate"><span class="pre">true</span></code> – and the
 spinful susceptibility <span class="math notranslate nohighlight">\(\chi\)</span>:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
-<span class="eqno">(5.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
+<span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
 \qquad
 \chi = \left[1 + \chi_0 \Gamma\right]^{-1} \chi_0 ,\]</div>
 <p>at zero bosonic frequency. For <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> <span class="math notranslate nohighlight">\(\chi\)</span> is the
@@ -3173,7 +3190,7 @@ antisymmetric to round-off.</p>
 Transfer file. For each orbital pair <span class="math notranslate nohighlight">\((a, b)\)</span> the <span class="math notranslate nohighlight">\(2\times 2\)</span>
 spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \Delta_{(s,a),(t,b)}\)</span> is decomposed as</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
-<span class="eqno">(5.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
+<span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
 \left[\psi_{ab}(\mathbf{k}) + \mathbf{d}_{ab}(\mathbf{k})\cdot
 \boldsymbol{\sigma}\right] i\sigma_y ,\]</div>
 <p>that is
@@ -3184,7 +3201,7 @@ spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \De
 <span class="math notranslate nohighlight">\(\psi\)</span> is the spin-singlet and <span class="math notranslate nohighlight">\(\mathbf{d}\)</span> the spin-triplet
 component. The four spin weights are</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
-<span class="eqno">(5.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
+<span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
 \qquad
 w_{d_j} = \frac{1}{W}\sum_{\mathbf{k},a,b} |d_{ab,j}(\mathbf{k})|^2 ,
 \qquad
@@ -3378,7 +3395,7 @@ axis. With the spin blocks <span class="math notranslate nohighlight">\(D_{st}\)
 <span class="math notranslate nohighlight">\(\psi = (D_{\uparrow\downarrow} - D_{\downarrow\uparrow})/2\)</span> and
 <span class="math notranslate nohighlight">\(d_z = (D_{\uparrow\downarrow} + D_{\downarrow\uparrow})/2\)</span>,</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
-<span class="eqno">(5.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
+<span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
 w_{\downarrow\downarrow} = \frac{\sum |D_{\downarrow\downarrow}|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{singlet} = \frac{2\sum |\psi|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{triplet} = \frac{2\sum |d_z|^2}{W_\text{tot}},\qquad
@@ -4241,7 +4258,7 @@ Zeeman field need none of the approximations of the non-spin-orbital bond
 kernel (its singlet/triplet combination and the <code class="docutils literal notranslate"><span class="pre">J_Exchange</span> <span class="pre">!=</span> <span class="pre">J_Hund</span> <span class="pre">-</span> <span class="pre">2</span>
 <span class="pre">J_Ising</span></code> WARNING do not apply here). The pairing vertex is</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
-<span class="eqno">(5.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
     \;-\; \Gamma_B\,\chi_B\,\Gamma_B ,
 \qquad
 \chi_B = \left[1 + \bar\chi_B \Gamma_B\right]^{-1} \bar\chi_B ,\]</div>
@@ -5086,7 +5103,7 @@ fermionic Matsubara frequency as well,
 <span class="math notranslate nohighlight">\(n = 0, \ldots, N_\mathrm{mat} - 1\)</span>, and the pairing vertex is used at
 every bosonic frequency <span class="math notranslate nohighlight">\(\nu_m = (2m - N_\mathrm{mat})\pi T\)</span>:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
-<span class="eqno">(5.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
 \Gamma\,\chi(\mathbf{q}, i\nu_m)\,\Gamma .\]</div>
 <p>The bare part <span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span> does not depend on frequency. The
 fluctuation part is read at <span class="math notranslate nohighlight">\(+\mathbf{q}\)</span> and at the same bosonic index
@@ -5471,12 +5488,12 @@ the gap equation of <a class="reference internal" href="#sc-spin-orbital-dynamic
 treated exactly on their bonds at every Matsubara frequency. The pairing
 vertex is, at every bosonic frequency,</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
-<span class="eqno">(5.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
 \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B ,\]</div>
 <p>with the bond vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and its exchanged form
 <span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span> of the static path, and the kernel is</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
-<span class="eqno">(5.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
 \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
 \sum_{\mathbf{k}' n' BC}
 V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
@@ -5675,7 +5692,7 @@ on-site dynamic path.</p>
 </section>
 </section>
 <section id="tips">
-<h2><span class="section-number">5.2.17. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.2.17. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p>For large systems, set <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> to compute
 <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> internally and avoid loading
@@ -5720,47 +5737,48 @@ pairing instabilities using the appropriate vertex.</p></li>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="tu-index.html">5.1. Tutorial</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">5.2. Tutorial: Eliashberg equation solver</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#overview-of-the-workflow">5.2.1. Overview of the workflow</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#model">5.2.2. Model</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#theory">5.2.3. Theory</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#prepare-input-files">5.2.4. Prepare input files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#step-1-run-rpa-calculation">5.2.5. Step 1: Run RPA calculation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#step-2-run-eliashberg-solver">5.2.6. Step 2: Run Eliashberg solver</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#results">5.2.7. Results</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#output-files">5.2.8. Output files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#physical-interpretation">5.2.9. Physical interpretation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#compact-flex-archives-same-site-pair-space">5.2.10. Compact FLEX archives (same-site pair space)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">5.2.11. Dynamic (frequency-dependent) Eliashberg equation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#supported-interactions">5.2.12. Supported interactions</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">5.2.13. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#what-each-mode-accepts">5.2.14. What each mode accepts</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-structure">5.2.15. Spin structure</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">5.2.16. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">5.2.17. Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">6.2. Tutorial: Eliashberg equation solver</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#overview-of-the-workflow">6.2.1. Overview of the workflow</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#model">6.2.2. Model</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#theory">6.2.3. Theory</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#prepare-input-files">6.2.4. Prepare input files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#step-1-run-rpa-calculation">6.2.5. Step 1: Run RPA calculation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#step-2-run-eliashberg-solver">6.2.6. Step 2: Run Eliashberg solver</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#results">6.2.7. Results</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#output-files">6.2.8. Output files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#physical-interpretation">6.2.9. Physical interpretation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#compact-flex-archives-same-site-pair-space">6.2.10. Compact FLEX archives (same-site pair space)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">6.2.11. Dynamic (frequency-dependent) Eliashberg equation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#supported-interactions">6.2.12. Supported interactions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">6.2.13. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#what-each-mode-accepts">6.2.14. What each mode accepts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#spin-structure">6.2.15. Spin structure</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">6.2.16. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tips">6.2.17. Tips</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">5.3. File specifications</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">6.3. File specifications</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
-      <li>Previous: <a href="tu-index.html" title="previous chapter"><span class="section-number">5.1. </span>Tutorial</a></li>
-      <li>Next: <a href="../filespecification/fi-index.html" title="next chapter"><span class="section-number">5.3. </span>File specifications</a></li>
+  <li><a href="../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
+      <li>Previous: <a href="tu-index.html" title="previous chapter"><span class="section-number">6.1. </span>Tutorial</a></li>
+      <li>Next: <a href="../filespecification/fi-index.html" title="next chapter"><span class="section-number">6.3. </span>File specifications</a></li>
   </ul></li>
   </ul></li>
 </ul>

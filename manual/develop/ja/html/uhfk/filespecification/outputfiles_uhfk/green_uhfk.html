@@ -46,6 +46,13 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>: 軌道のインデックス<span class="math notranslate nohighlight">\(\alpha, \beta\)</span></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>: スピンのインデックス<span class="math notranslate nohighlight">\(\sigma_1, \sigma_2\)</span></p></li>
 </ul>
+<p>要素の値は
+<span class="math notranslate nohighlight">\(G(r,s,a,t,b) = \langle c_{\vec{r}\,\alpha\sigma_1}^{\dagger} c_{\vec{0}\,\beta\sigma_2}^{\phantom{\dagger}}\rangle\)</span>です。
+つまり、<span class="math notranslate nohighlight">\(\vec{r} = \vec{R}_i - \vec{R}_j\)</span>は消滅演算子のセルから見た生成演算子のセルの位置です（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>を法とします）。</p>
+<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の場合も配列は 5 次元ですが、<code class="docutils literal notranslate"><span class="pre">s</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の長さは 1 で、
+<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>はスピン軌道インデックス<span class="math notranslate nohighlight">\(2\alpha + \sigma\)</span>（Transfer ファイルと同じ並び順、0 始まり）です。</p>
+<p>キー<code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code>には文字列<code class="docutils literal notranslate"><span class="pre">&quot;e_plus_ikR&quot;</span></code>が格納されます。波数空間のハミルトニアンが
+<span class="math notranslate nohighlight">\(H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}\)</span>であることを表します。</p>
 <p>出力ファイルは、<code class="docutils literal notranslate"><span class="pre">file.input</span></code>セクションの<code class="docutils literal notranslate"><span class="pre">initial</span></code>で指定するグリーン関数の初期データとして使用できます。</p>
 <p>副格子を指定している場合は、上記に加えて、副格子を単位としたグリーン関数の値がキー<code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code>にバインドされます。並進ベクトルおよび軌道のインデックスは副格子に読み替えます。
 このとき、キー<code class="docutils literal notranslate"><span class="pre">green_convention</span></code>に値<code class="docutils literal notranslate"><span class="pre">green_slot_first</span></code>がバインドされ、<code class="docutils literal notranslate"><span class="pre">green</span></code>キーの折りたたみ符号の規約を記録します。これにより、(例えば RPA の<code class="docutils literal notranslate"><span class="pre">green_init</span></code>として再利用する際に)グリーン関数を曖昧さなく折りたたみ戻すことができます。
@@ -83,32 +90,33 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">4. 波数空間UHF(UHFk)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. チュートリアル</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. 環境設定ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">4.2.2. UHFk用入力ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">4.2.3. UHFkの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">5. 波数空間UHF(UHFk)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.2. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. UHFk用入力ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">5.2.3. UHFkの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfk-index.html"><span class="section-number">4. </span>波数空間UHF(UHFk)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">4.2.3. </span>UHFkの出力ファイル</a><ul>
+  <li><a href="../../uhfk-index.html"><span class="section-number">5. </span>波数空間UHF(UHFk)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.2. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">5.2.3. </span>UHFkの出力ファイル</a><ul>
       <li>Previous: <a href="eigen_uhfk.html" title="前の章へ">eigen</a></li>
       <li>Next: <a href="scf_status_uhfk.html" title="次の章へ">scf_status</a></li>
   </ul></li>

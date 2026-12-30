@@ -67,8 +67,8 @@ What an export holds
        transfer__transfer.dat
        ...
 
-- ``metadata.json`` is written last. **An export is complete only when its
-  ``metadata.json`` exists and parses** (see `Destination and staging`_).
+- ``metadata.json`` is written last. **An export is complete only when this
+  file exists and parses** (see `Destination and staging`_).
 - ``arrays.npz`` holds every exported array; ``np.load`` reads it. The
   members are plain ``.npy`` files (no pickled objects).
 - ``arrays.nc`` is written in addition to ``arrays.npz`` with

@@ -45,14 +45,22 @@ the filename is chosen as <em>green_str</em><code class="docutils literal notran
 <p>The data is bound to the key <code class="docutils literal notranslate"><span class="pre">green</span></code>. The data format is a numpy ndarray
 with the layout <code class="docutils literal notranslate"><span class="pre">ndarray(r,</span> <span class="pre">s,</span> <span class="pre">a,</span> <span class="pre">t,</span> <span class="pre">b)</span></code>, where</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">r</span></code> denotes a linearlinzed index of translation vector <span class="math notranslate nohighlight">\([r_x\ r_y\ r_z]\)</span>,
+<li><p><code class="docutils literal notranslate"><span class="pre">r</span></code> denotes a linearized index of translation vector <span class="math notranslate nohighlight">\([r_x\ r_y\ r_z]\)</span>,
 where the indices are packed into <code class="docutils literal notranslate"><span class="pre">r</span></code> by <code class="docutils literal notranslate"><span class="pre">r</span></code> <span class="math notranslate nohighlight">\(= r_z + N_z \cdot (r_y + N_y r_x)\)</span>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code> denote the indices of the orbitals <span class="math notranslate nohighlight">\(\alpha, \beta\)</span>,</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> denote the indices of the spins <span class="math notranslate nohighlight">\(\sigma_1, \sigma_2\)</span>.</p></li>
 </ul>
+<p>The element is
+<span class="math notranslate nohighlight">\(G(r,s,a,t,b) = \langle c_{\vec{r}\,\alpha\sigma_1}^{\dagger} c_{\vec{0}\,\beta\sigma_2}^{\phantom{\dagger}}\rangle\)</span>,
+that is, <span class="math notranslate nohighlight">\(\vec{r} = \vec{R}_i - \vec{R}_j\)</span> is the cell of the creation operator seen
+from the cell of the annihilation operator, modulo <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> the array keeps five axes, but <code class="docutils literal notranslate"><span class="pre">s</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code> have length 1
+and <code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code> are the spin-orbital indices <span class="math notranslate nohighlight">\(2\alpha + \sigma\)</span> (the order of the Transfer file, starting from 0).</p>
+<p>The key <code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code> holds the string <code class="docutils literal notranslate"><span class="pre">&quot;e_plus_ikR&quot;</span></code>: the Hamiltonian in the
+wave-number space is <span class="math notranslate nohighlight">\(H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}\)</span>.</p>
 <p>The output can be used as an initial configuration of the Green’s function
 specified by the keyword <code class="docutils literal notranslate"><span class="pre">initial</span></code> in <code class="docutils literal notranslate"><span class="pre">file.input</span></code> section.</p>
-<p>When the sublattice is considerd,
+<p>When the sublattice is considered,
 the Green’s function in unit of the sublattice is also stored with the key <code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code>.
 The indices of the data are regarded as those of the sublattice.
 In this case the file also carries the key <code class="docutils literal notranslate"><span class="pre">green_convention</span></code> with the value
@@ -96,32 +104,33 @@ lattice within <span class="math notranslate nohighlight">\(10^{-3}\)</span>. A 
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. What is H-wave?</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">4. Wave-number space UHF (UHFk)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">4.1. Tutorial</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">4.2. File specifications</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">4.2.1. Parameter files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">4.2.2. Input files for UHFk</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">4.2.3. Output files of UHFk</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../uhfk-index.html">5. Wave-number space UHF (UHFk)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. Tutorial</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.2. File specifications</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.2.1. Parameter files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. Input files for UHFk</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles_uhfk.html">5.2.3. Output files of UHFk</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../uhfk-index.html"><span class="section-number">4. </span>Wave-number space UHF (UHFk)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">4.2. </span>File specifications</a><ul>
-  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">4.2.3. </span>Output files of UHFk</a><ul>
+  <li><a href="../../uhfk-index.html"><span class="section-number">5. </span>Wave-number space UHF (UHFk)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.2. </span>File specifications</a><ul>
+  <li><a href="index_outputfiles_uhfk.html"><span class="section-number">5.2.3. </span>Output files of UHFk</a><ul>
       <li>Previous: <a href="eigen_uhfk.html" title="previous chapter">eigen</a></li>
       <li>Next: <a href="scf_status_uhfk.html" title="next chapter">scf_status</a></li>
   </ul></li>

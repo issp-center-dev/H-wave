@@ -17,7 +17,7 @@
     <link rel="index" title="索引" href="../../../genindex.html" />
     <link rel="search" title="検索" href="../../../search.html" />
     <link rel="next" title="scf_status (FLEX)" href="scf_status_flex.html" />
-    <link rel="prev" title="5.3.3. RPAの出力ファイル" href="index_outputfiles.html" />
+    <link rel="prev" title="6.3.3. RPAの出力ファイル" href="index_outputfiles.html" />
    
   <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
   
@@ -58,13 +58,22 @@
 <p>波数ベクトルの情報を格納します。詳細は<a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html#subsec-eigen-uhfk-dat"><span class="std std-ref">UHFk の出力ファイル</span></a>を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">index_convention</span></code>:</p>
-<p>スピン軌道の軸が spin*norb+orb（スピンブロック）順で並んでいることを示す文字列マーカー(常に<code class="docutils literal notranslate"><span class="pre">&quot;spin_block&quot;</span></code>)です。これは UHFk のインターリーブ(2*orb+spin)出力とは異なります。このマーカーを持たない<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>ファイル(規約修正前に出力されたもの)は、スピン軌道モードで再読み込みする際に拒否されます。</p>
+<p>スピン軌道の軸が spin*norb+orb（スピンブロック）順で並んでいることを示す文字列マーカー(常に<code class="docutils literal notranslate"><span class="pre">&quot;spin_block&quot;</span></code>)です。これは UHFk のインターリーブ(2*orb+spin)出力とは異なります。このマーカーを持たない<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>ファイル(1.0.x で出力されたファイルなど)は、スピン軌道モードで再読み込みする際に拒否されます。軸の並び順そのものは 1.0.x と同じです。変わったのは Transfer ファイルのインデックスの順序です(<a class="reference internal" href="../inputfiles/interaction.html#rpa-so-index-migration"><span class="std std-ref">RPA スピン軌道入力の移行</span></a>を参照)。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>:</p>
 <p>真偽値のマーカー<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>です。<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算だけが書き込みます。スピン軌道でない計算はこのキーを書き込まないため、そのファイルのメンバーはマーカー導入前と同じです。chi0q を読み込むスピン軌道の計算（<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>、またはメモリ上で引き継いだ chi0q）は、マーカーを付与するのではなく引き継ぎます。読み込んだ chi0q が<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>を持つ場合に限り<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>を書き込みます。マーカーのない chi0q の場合は計算を続けますが、マーカーは書き込みません（INFO メッセージで通知します）。<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">False</span></code>または不正なマーカーの場合は、計算前にエラーで停止します。<code class="docutils literal notranslate"><span class="pre">index_convention</span></code>マーカーはすべての計算が書き込むため、軌道数が偶然一致する非スピン軌道ファイル(<span class="math notranslate nohighlight">\(2N\)</span>軌道とスピン付き<span class="math notranslate nohighlight">\(N\)</span>軌道)とスピン軌道ファイルを区別できません。スピン軌道モードで<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>を指定した<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>を要求し、これを持たないファイルを拒否します。このマーカーの導入前に出力されたファイルはこのキーを持たないため、その用途には再生成が必要です。逆に、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を指定しない<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>（または不正なマーカー）をもつファイルを計算前に拒否します。<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span></code>を有効にするか、非スピン軌道の計算でファイルを作り直してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>:</p>
 <p>感受率の計算時に使用された<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>パラメータ(Matsubara 高周波数裾補正)の値です。裾補正は中程度の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>において<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>を<span class="math notranslate nohighlight">\(O(1)\)</span>で変えるため、このファイルを読み込む計算(<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>など)は、自身の<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>設定が記録値と異なる場合に警告を出します。事前計算した<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>ファイルをそのまま出力する場合には入力ファイルの値が引き継がれます。生成元がこの値を記録していない場合(旧バージョン)、および一様格子の裾補正が適用されない IR 松原基底(<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>、densified 出力を含む)での FLEX 出力の場合には、キー自体が省略されます。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tail_endpoint</span></code>:</p>
+<p><code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>とともに書き込まれる文字列<code class="docutils literal notranslate"><span class="pre">&quot;branch_mean_v1&quot;</span></code>です。裾補正での等時刻の点の扱い方を記録します。<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>がゼロでなく、このマーカーのないファイルは、この扱いを修正する前に出力されたものであり、<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>としても<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の入力としても拒否されます。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">spin_resolved</span></code>:</p>
+<p>真偽値のマーカー<code class="docutils literal notranslate"><span class="pre">spin_resolved</span> <span class="pre">=</span> <span class="pre">True</span></code>です。9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイルを使う計算が書き込みます（<a class="reference internal" href="../inputfiles/index_inputfiles.html#ch-howtowannier90-rpa"><span class="std std-ref">相互作用定義ファイル</span></a>を参照）。RPA モードでは、値によらずファイルの形式で決まります。FLEX は、値がスピンに依存しない 9 列形式のファイルを 7 列形式と同じように扱い、マーカーを書き込みません。<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>を読む計算は、そのファイルにマーカーがある場合だけマーカーを書き込みます。9 列形式のファイルを使う計算は、マーカーのある<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>だけを受け付けます。他の計算は、マーカーのあるファイルを拒否します。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fingerprint_version</span></code>, <code class="docutils literal notranslate"><span class="pre">producer_*</span></code>, <code class="docutils literal notranslate"><span class="pre">fp_*</span></code>, <code class="docutils literal notranslate"><span class="pre">prov_*</span></code>, <code class="docutils literal notranslate"><span class="pre">state_*</span></code>:</p>
+<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算だけが書き込みます。入力と状態点の記録で、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が、ファイルが自身の入力に対応するかどうかを確認するために使います。<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">アーカイブの検査: 同一の状態点でのみ再利用</span></a>を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">block_layout</span></code>:</p>
 <p>ボンドチャネル付きのスピン軌道 FLEX（<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>と
@@ -102,7 +111,7 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 （0 次元の<code class="docutils literal notranslate"><span class="pre">int64</span></code>）。</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>のアーカイブ、RPA のアーカイブ、および本キーの
-導入前（H-wave 2.0.0 以前）に出力されたアーカイブには、これらのフィールドは
+導入前（2.0.0 のリリース前の開発版）に出力されたアーカイブには、これらのフィールドは
 <strong>ありません</strong> 。フィールドが
 無いことがエラーになることはなく、H-wave の読み込み側はそのようなファイルも受理
 します。<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>に指定された初期自己エネルギー（シード）が廃止された
@@ -174,10 +183,14 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 </section>
 <section id="chi0q">
 <h1>chi0q のデータ形式<a class="headerlink" href="#chi0q" title="Link to this heading">¶</a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>のデータ形式は、スピン軌道相互作用および外場の有無と、<code class="docutils literal notranslate"><span class="pre">mode.calc_scheme</span></code>パラメータの値によって以下の形をとります。</p>
+<p>RPA が出力する<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>のデータ形式は、一体項と<code class="docutils literal notranslate"><span class="pre">mode.calc_scheme</span></code>の値で決まります。
+一体項をスピンの添字なしで与えた場合は、<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイルの有無によって下記の最初の2つのどちらかになります。
+スピンの添字付きで与えた場合（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>、9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイル、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>）は、
+入力キーではなく、外場を含めた行列<span class="math notranslate nohighlight">\(H_{\tilde\alpha\tilde\beta}(k)\)</span>から判定します。このとき、<span class="math notranslate nohighlight">\(10^{-8}\,T\)</span>より小さいスピン混成の要素とスピン間の差はゼロとみなします。
+FLEX の出力ファイルについては、本節の最後で説明します。</p>
 <ul>
 <li><p>スピン非依存 (spin-free):</p>
-<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>パラメータが<code class="docutils literal notranslate"><span class="pre">false</span></code>の場合、もしくは<code class="docutils literal notranslate"><span class="pre">true</span></code>であっても<span class="math notranslate nohighlight">\(T_{\tilde\alpha\tilde\beta}(k)\)</span>がスピンについて対角かつ対称な場合で、外場がないとき、既約感受率行列のスピン非依存部分を出力します。</p>
+<p>スピンの添字がなく<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイルもない場合、または<span class="math notranslate nohighlight">\(H_{\tilde\alpha\tilde\beta}(k)\)</span>がスピンについて対角で、両スピンで等しい場合です。スピンに依存しない既約感受率行列を出力します。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">general</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,ap,b,bp)</span></code>（全レイアウト）で、インデックスは以下のとおりです。同一サイトのペア空間で解く general FLEX の計算は、<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>でなければ代わりにコンパクトな<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,i,j)</span></code>と<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>を書き出します（<a class="reference internal" href="#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>を参照）</p>
 <ul>
@@ -190,24 +203,32 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 </ul>
 </li>
 <li><p>スピン対角 (spin-diagonal):</p>
-<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>パラメータが<code class="docutils literal notranslate"><span class="pre">false</span></code>で外場がある場合、もしくは<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>パラメータが<code class="docutils literal notranslate"><span class="pre">true</span></code>で<span class="math notranslate nohighlight">\(T_{\tilde\alpha\tilde\beta}(k)\)</span>がスピンについて対角な場合に、既約感受率行列の spin up/down 成分を出力します。</p>
+<p>スピンの添字がなく<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイルを与えた場合（<code class="docutils literal notranslate"><span class="pre">coeff_extern</span> <span class="pre">=</span> <span class="pre">0</span></code>でも同じ）、または<span class="math notranslate nohighlight">\(H_{\tilde\alpha\tilde\beta}(k)\)</span>がスピンについて対角で、両スピンで異なる場合です。既約感受率行列の spin up/down 成分を出力します。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">general</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(s,l,q,a,ap,b,bp)</span></code>となります。<code class="docutils literal notranslate"><span class="pre">s</span> <span class="pre">=</span> <span class="pre">0</span> <span class="pre">(1)</span></code>はそれぞれ spin up (down) 成分を表し、それ以外のインデックスは上記と同じです。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">reduced</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(s,l,q,a,b)</span></code>となります。</p></li>
 </ul>
 </li>
 <li><p>スピン依存 (spinful):</p>
-<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>パラメータが<code class="docutils literal notranslate"><span class="pre">true</span></code>で Transfer項が一般的な形の場合、一般化軌道をインデックスとする既約感受率行列を出力します。</p>
+<p>一体項がスピンの添字を持ち、<span class="math notranslate nohighlight">\(H_{\tilde\alpha\tilde\beta}(k)\)</span>がスピンを混ぜる場合です。一般化軌道をインデックスとする既約感受率行列を出力します。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">general</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,ap,b,bp)</span></code>となります。<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">ap</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">bp</span></code>はスピンを含む一般化軌道インデックス<span class="math notranslate nohighlight">\(\tilde\alpha\)</span>, <span class="math notranslate nohighlight">\(\tilde\alpha^\prime\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta^\prime\)</span>に対応します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">reduced</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,b)</span></code>となります。<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>はスピンを含む一般化軌道インデックス<span class="math notranslate nohighlight">\(\tilde\alpha\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta\)</span>に対応します。</p></li>
 </ul>
 </li>
 </ul>
+<p>FLEX の計算が出力するファイルは、次の点が上記と異なります（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-sigma-npz"><span class="std std-ref">FLEX のチュートリアル</span></a>の「出力ファイル形式」と<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-output-files"><span class="std std-ref">スピン軌道計算</span></a>も参照してください）。</p>
+<ul class="simple">
+<li><p>振動数軸は、デフォルトで<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>個すべてのボソン振動数を含みます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を指定せず、値がスピンに依存する 9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイルも使わない場合（<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイルを使う<code class="docutils literal notranslate"><span class="pre">reduced</span></code>の計算を含みます）、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>は、<code class="docutils literal notranslate"><span class="pre">general</span></code>では軌道についての<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,ap,b,bp)</span></code>（または<a class="reference internal" href="#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>のコンパクトなレイアウト）、<code class="docutils literal notranslate"><span class="pre">reduced</span></code>ではスピンを含む一般化軌道インデックス<span class="math notranslate nohighlight">\(\tilde\alpha\)</span>についての<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,b)</span></code>です。</p></li>
+<li><p>同じ場合に、相互作用を取り入れた感受率は<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>（スピン）と<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>（電荷）で、形状は<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と同じです。それぞれ<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>に出力され、キーワード<code class="docutils literal notranslate"><span class="pre">chiq</span></code>のファイルにはその両方が入ります。配列<code class="docutils literal notranslate"><span class="pre">chiq</span></code>はありません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を指定した場合（スピンを保存するハミルトニアンも含みます）と、値がスピンに依存する 9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイルを使う場合、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>はスピン依存 (spinful) の形で、キーワード<code class="docutils literal notranslate"><span class="pre">chiq</span></code>のファイルには同じ形状の配列<code class="docutils literal notranslate"><span class="pre">chiq</span></code>が1つ入ります。<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>は出力されません。</p></li>
+<li><p>反復を行わない計算（<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>）は、感受率のファイルを出力しません。</p></li>
+</ul>
 </section>
 <section id="chiq">
 <h1>chiq のデータ形式<a class="headerlink" href="#chiq" title="Link to this heading">¶</a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">chiq</span></code>のデータ形式は<code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>パラメータの値によって以下の形をとります。</p>
+<p>RPA が出力する<code class="docutils literal notranslate"><span class="pre">chiq</span></code>のデータ形式は<code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>パラメータの値によって以下の形をとります。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">general</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,ap,b,bp)</span></code>となります。<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">ap</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">bp</span></code>はスピンを含む一般化軌道インデックス<span class="math notranslate nohighlight">\(\tilde\alpha\)</span>, <span class="math notranslate nohighlight">\(\tilde\alpha^\prime\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta^\prime\)</span>に対応します。これは全レイアウト（FLEX のアーカイブでは<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;acbd&quot;</span></code>）です。同一サイトのペア空間で解く general FLEX の計算は、<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>でなければ代わりにコンパクトな<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,i,j)</span></code>と<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>を書き出します（<a class="reference internal" href="#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>を参照）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">reduced</span></code>の場合、データ配列は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,b)</span></code>となります。<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>はスピンを含む一般化軌道インデックス<span class="math notranslate nohighlight">\(\tilde\alpha\)</span>, <span class="math notranslate nohighlight">\(\tilde\beta\)</span>に対応します。</p></li>
@@ -238,6 +259,22 @@ for s1 in (0, 1):
 常に同一のバブル表現を共有していたためです。</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">ring+ladder</span></code>の場合、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>ファイルには配列<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>も追加で格納されます。これは横感受率<span class="math notranslate nohighlight">\(\chi_{+-}(q)\)</span>を保持します。配列形式は<code class="docutils literal notranslate"><span class="pre">ndarray(l,q,a,ap,b,bp)</span></code>で、<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">ap</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">bp</span></code>はスピン自由度を含 <strong>まない</strong> 軌道インデックス<span class="math notranslate nohighlight">\(\alpha\)</span>, <span class="math notranslate nohighlight">\(\gamma\)</span>, <span class="math notranslate nohighlight">\(\beta\)</span>, <span class="math notranslate nohighlight">\(\delta\)</span>です（スピン構造は<span class="math notranslate nohighlight">\(+-\)</span>のラベルで既に定まっているため）。したがって、対応する軸が一般化（スピン軌道）インデックスを走る<code class="docutils literal notranslate"><span class="pre">chiq</span></code>よりも小さい配列になります。縦方向の<code class="docutils literal notranslate"><span class="pre">chiq</span></code>はラダーの有無に影響されません。同一の入力に対して<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">ring</span></code>の結果とビット単位で一致します。</p>
+<p><code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>）の場合、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>ファイルには
+<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>の代わりに、ボンド分解した静的な横感受率が格納されます。ボンドチャネル数を
+<span class="math notranslate nohighlight">\(B\)</span>（チャネル0はオンサイトで、<span class="math notranslate nohighlight">\(\pm R\)</span>は別々に数えます）とします。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">chiq_pm_bond_static</span></code>: 複素<code class="docutils literal notranslate"><span class="pre">ndarray(q,</span> <span class="pre">I,</span> <span class="pre">J)</span></code>。添字は、チャネル<span class="math notranslate nohighlight">\(m\)</span>と軌道についての
+<span class="math notranslate nohighlight">\(I = m\, n_{\rm orb}^2 + a\, n_{\rm orb} + b\)</span>です
+（<code class="docutils literal notranslate"><span class="pre">transverse_bond_index_order</span></code>にこの規則が文字列として記録されます）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chiq_pm_static</span></code>: その<span class="math notranslate nohighlight">\((m = 0, m' = 0)\)</span>ブロック。複素<code class="docutils literal notranslate"><span class="pre">ndarray(q,</span> <span class="pre">a,</span> <span class="pre">ap,</span> <span class="pre">b,</span> <span class="pre">bp)</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transverse_bond_delta_r</span></code>（整数<code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">3)</span></code>の変位）、
+<code class="docutils literal notranslate"><span class="pre">transverse_bond_reverse</span></code>（整数<code class="docutils literal notranslate"><span class="pre">(B,)</span></code>、<span class="math notranslate nohighlight">\(-R\)</span>のチャネル）、
+<code class="docutils literal notranslate"><span class="pre">transverse_bond_max_shells</span></code>（整数、指定しない場合は<code class="docutils literal notranslate"><span class="pre">-1</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">transverse_spatial_shape</span></code>、<code class="docutils literal notranslate"><span class="pre">transverse_q_convention</span></code>、
+<code class="docutils literal notranslate"><span class="pre">transverse_spin_mode</span></code>、<code class="docutils literal notranslate"><span class="pre">transverse_normalization</span></code>、
+<code class="docutils literal notranslate"><span class="pre">transverse_output_kind</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;bond_static&quot;</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">transverse_bond_schema_version</span></code>（<code class="docutils literal notranslate"><span class="pre">2</span></code>）。</p></li>
+</ul>
 <p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（実験的機能、<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring&quot;</span></code>、
 <a class="reference internal" href="../../../algorithm/rpa.html#rpa-longitudinal-bond"><span class="std std-ref">ボンド分解した縦方向チャネル（実験的機能）</span></a>を参照）の場合、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>ファイルにはボンド分解した
 縦方向のオブジェクトが<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_</span></code>接頭辞の下に追加で格納されます。
@@ -562,34 +599,35 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. 乱雑位相近似 (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
-<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. ファイルフォーマット</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. 環境設定ファイル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">5.3.2. RPA用入力ファイル</a></li>
-<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">5.3.3. RPAの出力ファイル</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">6. 乱雑位相近似 (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">6.1. チュートリアル</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">6.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">6.3. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">6.3.1. 環境設定ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">6.3.2. RPA用入力ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">6.3.3. RPAの出力ファイル</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">7. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">8. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">11. Appendix</a></li>
 </ul>
 
 <div class="relations">
 <h3>Related Topics</h3>
 <ul>
   <li><a href="../../../index.html">Documentation overview</a><ul>
-  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>乱雑位相近似 (RPA)</a><ul>
-  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>ファイルフォーマット</a><ul>
-  <li><a href="index_outputfiles.html"><span class="section-number">5.3.3. </span>RPAの出力ファイル</a><ul>
-      <li>Previous: <a href="index_outputfiles.html" title="前の章へ"><span class="section-number">5.3.3. </span>RPAの出力ファイル</a></li>
+  <li><a href="../../rpa-index.html"><span class="section-number">6. </span>乱雑位相近似 (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">6.3. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_outputfiles.html"><span class="section-number">6.3.3. </span>RPAの出力ファイル</a><ul>
+      <li>Previous: <a href="index_outputfiles.html" title="前の章へ"><span class="section-number">6.3.3. </span>RPAの出力ファイル</a></li>
       <li>Next: <a href="scf_status_flex.html" title="次の章へ">scf_status (FLEX)</a></li>
   </ul></li>
   </ul></li>

@@ -12,7 +12,8 @@ before running the program.
 
 In the following, we provide a tutorial based on a sample in
 ``docs/tutorial/Hubbard/RPA`` directory.
-The interaction definition files can be generated using StdFace library.
+The directory contains all the input files, so that the calculation can be run as it is.
+Interaction definition files can also be generated using StdFace library.
 See :ref:`Ch:StdFace` section for the details.
 
 Create a parameter file
@@ -31,8 +32,7 @@ The file is written in TOML format, and organized by the following sections.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 This section contains settings on log outputs.
-``print_level`` sets the verbosity of the standard output,
-and ``print_step`` sets the interval of the outputs.
+``print_level`` sets the verbosity of the standard output.
 
 ``[mode]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -40,6 +40,23 @@ and ``print_step`` sets the interval of the outputs.
 This section contains settings on calculation mode and basic parameters.
 We choose ``mode`` to be ``"RPA"``.
 The calculation parameters are specified in ``[mode.param]`` subsection.
+The supplied input fixes the chemical potential with ``mu = 0.0`` and reproduces
+both the log and the figures below without editing the input. It is not the
+half-filled calculation: to fix the electron number instead, remove ``mu`` and
+specify ``filling`` (or ``Ncond``).
+
+.. note::
+
+   **Optional example beyond the RPA instability.** Copy ``input.toml`` to
+   ``input_half_filling.toml``. In the copy, comment out ``mu = 0.0``, enable
+   ``filling = 0.5``, and change ``path_to_output`` to ``output_half_filling``.
+   Run ``hwave input_half_filling.toml`` separately, leaving the default results intact.
+   With this alternative the chemical potential is -0.397, and
+   :math:`\chi_0(\vec{q})` reaches 0.266 at :math:`\vec{q}=(\pi,\pi)`, which exceeds :math:`1/U=0.25`.
+   The calculation ends normally, but it is beyond the RPA instability: the
+   susceptibilities change sign as a function of :math:`\vec{q}` and must not
+   be interpreted as the response of a stable normal state. The supplied
+   ``mu = 0.0`` example has a maximum :math:`\chi_0` of 0.247932, below this threshold.
 
 ``[file]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -54,9 +71,8 @@ the susceptibility.
 associated with the geometry information and the interactions distinguished by the keywords.
 
 ``[file.output]`` subsection contains filenames
-for the physical observables such as the energy by ``energy``,
-for the eigenvalues and eigenvectors of the Hamiltonian by ``eigen``,
-and for the one-body Green's functions by ``green``.
+for the irreducible susceptibility :math:`\chi_0(\vec{q})` by ``chi0q``,
+and for the susceptibility :math:`\chi(\vec{q})` by ``chiq``.
 If they are not specified, the corresponding data will not be outputted.
 
 See :ref:`Ch:Config_rpa` section for the details.
@@ -109,6 +125,23 @@ translation vector :math:`r_x, r_y, r_z`,
 indices of orbitals :math:`\alpha, \beta`,
 and the real and imaginary part of the coefficient.
 
+The interactions of this tutorial are the on-site repulsion :math:`U=4`
+(``coulombintra.dat``) and the nearest-neighbor repulsion :math:`V=1`
+(``coulombinter.dat``) on the square lattice:
+
+.. literalinclude:: ../sample/coulombintra.dat
+
+.. literalinclude:: ../sample/coulombinter.dat
+
+These files, ``geom.dat`` and ``transfer.dat`` are the ones StdFace generates from ``stan.in``
+in the same directory (see :ref:`Ch:StdFace`).
+``U = 4.0`` gives the element at the origin of ``coulombintra.dat``,
+and ``V = 1.0`` gives the four elements at :math:`(\pm1,0,0)` and :math:`(0,\pm1,0)`
+of ``coulombinter.dat``.
+StdFace writes the hopping parameters with a minus sign:
+``t = -1.0`` gives the coefficient :math:`+1` for the nearest neighbors, and
+``t0' = -0.5`` gives :math:`+0.5` for :math:`\pm(1,1,0)`, i.e. along one of the two diagonals.
+
 Run
 ----------------------------------------
 
@@ -132,7 +165,8 @@ See :ref:`Sec:outputfile_rpa` section for the details of the output files.
 
 A tool is prepared in ``sample/RPA/view.py`` for visualizing the calculation results
 as a post-process.
-Let us copy the script file to the current directory, and run the script as follows:
+Let us copy the script file to the current directory, and run the script as follows.
+The script requires ``matplotlib`` package.
 
 .. code-block:: bash
 
