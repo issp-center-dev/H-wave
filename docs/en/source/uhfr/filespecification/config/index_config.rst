@@ -461,7 +461,7 @@ is refused before the calculation starts.
   **Description :**
   This parameter specifies the output file for pair-orbital factor :math:`f_{ij}`.
   It is available for ``2Sz = 0`` (the file name is prefixed with ``Sz0_``) and, for an even integer number of electrons, without a fixed ``2Sz`` (prefixed with ``sz-free_``).
-  In the other cases a warning is shown and the file is not written, except for a non-integer number of electrons, for which the program stops with an error after the other files are written.
+  In the other cases a warning is shown and the file is not written.
   If it is not given, the output is not exported.
 
 - ``scf_status``
