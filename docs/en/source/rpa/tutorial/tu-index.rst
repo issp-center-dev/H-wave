@@ -40,19 +40,23 @@ This section contains settings on log outputs.
 This section contains settings on calculation mode and basic parameters.
 We choose ``mode`` to be ``"RPA"``.
 The calculation parameters are specified in ``[mode.param]`` subsection.
-The number of electrons is specified by ``filling = 0.5`` (or by ``Ncond``),
-and the chemical potential is determined in the calculation.
-It can be fixed instead by ``mu``.
+The supplied input fixes the chemical potential with ``mu = 0.0`` and reproduces
+both the log and the figures below without editing the input. It is not the
+half-filled calculation: to fix the electron number instead, remove ``mu`` and
+specify ``filling`` (or ``Ncond``).
 
 .. note::
 
-   The log and the figures shown below were obtained with ``mu = 0.0``, not with ``filling = 0.5``.
-   To reproduce them, comment out the line ``filling = 0.5`` of ``input.toml``
-   and activate the line ``mu = 0.0``.
-   With ``filling = 0.5`` the chemical potential is -0.397, and
+   **Optional example beyond the RPA instability.** Copy ``input.toml`` to
+   ``input_half_filling.toml``. In the copy, comment out ``mu = 0.0``, enable
+   ``filling = 0.5``, and change ``path_to_output`` to ``output_half_filling``.
+   Run ``hwave input_half_filling.toml`` separately, leaving the default results intact.
+   With this alternative the chemical potential is -0.397, and
    :math:`\chi_0(\vec{q})` reaches 0.266 at :math:`\vec{q}=(\pi,\pi)`, which exceeds :math:`1/U=0.25`.
-   The model is then beyond the instability of RPA. The calculation ends normally,
-   but the susceptibilities change sign as a function of :math:`\vec{q}` and are not physical.
+   The calculation ends normally, but it is beyond the RPA instability: the
+   susceptibilities change sign as a function of :math:`\vec{q}` and must not
+   be interpreted as the response of a stable normal state. The supplied
+   ``mu = 0.0`` example has a maximum :math:`\chi_0` of 0.247932, below this threshold.
 
 ``[file]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

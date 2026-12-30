@@ -139,6 +139,12 @@ class TestPublishedInputs(unittest.TestCase):
 
 
 class TestRPATutorial(unittest.TestCase):
+    def test_default_uses_the_condition_of_the_published_figures(self):
+        param = _load(RPA / "input.toml")["mode"]["param"]
+        self.assertEqual(param["mu"], 0.0)
+        self.assertNotIn("filling", param)
+        self.assertNotIn("Ncond", param)
+
     def test_interactions_are_those_of_stan_in(self):
         stan = _stan(RPA / "stan.in")
         self.assertEqual((stan["model"], stan["lattice"]), ("Hubbard", "square"))
