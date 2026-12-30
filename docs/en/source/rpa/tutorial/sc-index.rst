@@ -170,7 +170,8 @@ parameters:
   default -- of ``hwave_sc`` since this version, and of the in-process FLEX
   bond pairing step, ``[mode.param] longitudinal_bond_pairing``),
   ``"iteration"`` (self-consistent power iteration; opt-in, to follow one
-  symmetry sector deliberately), or ``"both"``. The power iteration runs
+  symmetry sector deliberately), or ``"both"``. Any other value is refused
+  before the calculation starts (it used to end without a result). The power iteration runs
   with ``spectral_shift = "auto"`` unless told otherwise, and reports an
   eigenvalue only when it converged; see :ref:`sc_eigen_convergence`.
 - ``chi0q_mode``: ``"load"`` reads :math:`\chi_0(\mathbf{q})` from the RPA output

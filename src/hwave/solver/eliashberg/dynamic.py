@@ -11,7 +11,8 @@ import numpy as np
 
 from hwave.solver import backend
 from hwave.solver import matsubara as ms
-from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
+from hwave.solver.eliashberg.input_keys import (
+    read_max_iter, read_num_eigenvalues, read_solver_mode)
 from hwave.solver.eliashberg.kernel import _pair_vertex_blocks
 from hwave.solver.kgrid import reverse_fft_axes
 # Shared spatial-FFT helpers (scipy-parallel on CPU, cuFFT on GPU) live in
@@ -2648,7 +2649,6 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     with ``spectral_shift = "auto"`` (``"none"`` keeps it unshifted).
     """
     from scipy.sparse.linalg import LinearOperator
-    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
     from hwave.solver.eliashberg.output import (
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
@@ -2672,7 +2672,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     leakage = None
 
     vec_size = int(np.prod(gap_shape))
-    solver_mode = eli_param.get("solver_mode", DEFAULT_SOLVER_MODE)
+    solver_mode = read_solver_mode(eli_param)
     eigenvalue_method = eli_param.get("eigenvalue_method", "arnoldi")
     num_eigenvalues = read_num_eigenvalues(eli_param)
     max_iter = read_max_iter(eli_param)
@@ -3497,6 +3497,7 @@ def solve_dynamic(input_dict):
     if _bond_bool_option(eli_param, "bond_channels", False):
         from hwave.solver.eliashberg import bond_io as eliashberg_bond_io
         return eliashberg_bond_io.solve_dynamic_bond(input_dict)
+    read_solver_mode(eli_param)     # before anything is read or computed
     pairing_type = eli_param.get("pairing_type", "singlet")
     use_gpu = _gpu_requested(eli_param)
     xp, gpu_active = backend.get_backend(
