@@ -2838,6 +2838,11 @@ each off-site row acts on the bond it was declared on.
   controls the bubble tail for the bare Green function and for a validated
   spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
   off for external files.
+  In this mode the file sets the frequency count, even when it differs
+  from ``Nmat``. A stored ``beta`` must agree with ``1/T``. Files without
+  ``beta`` are accepted with a warning, so check the temperature yourself.
+  If present, ``freq_index`` must enumerate the full centered grid in order
+  and ``momentum_convention`` must be ``e_plus_ikR``.
 - **Keys.** ``bond_max_shells`` keeps that many off-site shells (ordered by
   bond length; shell 0 is the on-site point) and refuses a cutoff that would
   drop a declared nonzero coefficient (declared-zero shells may be cut).
