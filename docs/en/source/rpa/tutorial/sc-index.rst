@@ -642,7 +642,12 @@ Gap function
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The following figures show the gap function :math:`\Sigma_{\alpha\beta}(\mathbf{k})`
-in momentum space obtained from the self-consistent iteration.
+in momentum space. With the sample's ``solver_mode = "both"``, the gap file
+and its plot use the leading eigenvector from the converged eigenvalue
+analysis. The title gives the real part of ``leading_eigenvalue``. If this
+analysis fails but the iteration converges, the script warns and uses
+the iteration result saved in the gap file. If neither method converges,
+the script stops before plotting.
 
 **Singlet channel** (:math:`\lambda \approx 0.96`):
 
