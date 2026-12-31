@@ -300,10 +300,15 @@ def test_make_rung_dicts_first_rung_no_seeds():
 def test_make_rung_dicts_strips_a_stale_seed_in_any_case():
     base = _valid_base()
     base["eliashberg"]["Seed_Eigenvector"] = "stale_gap.npz"
-    _, eli = ts.make_rung_dicts(base, 0.01, "/o/000_T0.01", run_eliashberg=True)
+    base["file"]["input"]["Sigma_Init"] = "stale.npz"
+    flex, eli = ts.make_rung_dicts(base, 0.01, "/o/000_T0.01", run_eliashberg=True)
     assert [k for k in eli["eliashberg"] if k.lower() == "seed_eigenvector"] == []
-    _, eli = ts.make_rung_dicts(base, 0.01, "/o/001_T0.01", run_eliashberg=True,
-                                seed_gap="/o/gap.npz")
+    assert not any(k.lower() == "sigma_init" for k in flex["file"]["input"])
+    flex, eli = ts.make_rung_dicts(base, 0.01, "/o/001_T0.01", run_eliashberg=True,
+                                   sigma_init="/o/sigma.npz", seed_gap="/o/gap.npz")
+    assert flex["file"]["input"]["sigma_init"] == "/o/sigma.npz"
+    assert "Sigma_Init" not in flex["file"]["input"]
+    assert base["file"]["input"]["Sigma_Init"] == "stale.npz"
     assert eli["eliashberg"]["seed_eigenvector"] == "/o/gap.npz"
     assert base["eliashberg"]["Seed_Eigenvector"] == "stale_gap.npz"
 
@@ -844,6 +849,47 @@ def test_fingerprint_ignores_temperature_but_tracks_shape():
     assert fp_a == fp_b
     base["mode"]["param"]["Nmat"] = 999                      # shape must matter
     assert ts.config_fingerprint(base, run_eli=True) != fp_a
+
+
+@pytest.mark.parametrize("run_eli", [False, True])
+def test_resume_checks_the_requested_flex_scheme(monkeypatch, tmp_path, run_eli):
+    """Changing the vertex approximation must not reuse a completed rung."""
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01], run_eli=run_eli)
+    base["mode"].update(mode="FLEX", calc_scheme="reduced")
+    ts.run(base, base_dir=tmp_path)
+    base["mode"]["calc_scheme"] = "Reduced"
+    ts.run(base, base_dir=tmp_path, resume=True)
+    for scheme in ("general", "auto"):
+        base["mode"]["calc_scheme"] = scheme
+        with pytest.raises(ValueError, match="configuration mismatch.*calc_scheme"):
+            ts.run(base, base_dir=tmp_path, resume=True)
+    assert len(calls["flex"]) == 1
+    base["mode"].pop("calc_scheme")
+    default = ts.config_fingerprint(base, run_eli)
+    base["mode"]["calc_scheme"] = "AUTO"
+    assert ts.config_fingerprint(base, run_eli) == default
+
+
+@pytest.mark.parametrize("key", ["Trans_Mod", "Green_Init"])
+def test_resume_checks_mean_field_archives(monkeypatch, tmp_path, key):
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01])
+    base["mode"]["mode"] = "FLEX"
+    fin = base["file"]["input"]
+    fin.update(path_to_input="bands", interaction={"path_to_input": "model"})
+    fin[key] = "field.npz"
+    bands = tmp_path / "bands"
+    bands.mkdir()
+    field = bands / "field.npz"
+    np.savez(field, data=[1.0])
+    ts.run(base, base_dir=tmp_path)
+    fin[key.lower()] = fin.pop(key)
+    ts.run(base, base_dir=tmp_path, resume=True)
+    np.savez(field, data=[2.0])
+    with pytest.raises(ValueError, match="configuration mismatch"):
+        ts.run(base, base_dir=tmp_path, resume=True)
+    assert len(calls["flex"]) == 1
 
 
 def test_fingerprint_normalises_the_default_flex_pair_space():
