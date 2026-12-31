@@ -1644,6 +1644,41 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    in the IR basis. Increase ``num_eigenvalues`` and check ``pairing_type``.
    A missing result does not establish the absence of pairing.
 
+**Comparing frequency cutoffs.** At fixed temperature, increasing
+``Nmat`` adds high frequencies to both the numerator and denominator of
+each weight. For example, if the even part stays appreciable at high
+frequencies while the odd part decays, the odd fraction can decrease
+even when the low-frequency gap has converged.
+
+For a dynamic bond gap on a centered uniform grid, compare the odd
+fraction on the whole grid and on the lowest pair
+:math:`\omega_n = \pm\pi T`. Use the same temperature, momentum mesh
+and eigenmode across runs.
+
+.. code-block:: python
+
+   import numpy as np
+
+   with np.load("eliashberg_bond_triplet.npz") as data:
+       gap = data["gap"]
+       w = data["iomega"]
+       assert data["scf_converged"] and data["eigen_converged"]
+       np.testing.assert_allclose(w, (2*np.arange(w.size) + 1 - w.size)
+                                  * np.pi * data["T"])
+
+   assert gap.shape[-1] == w.size and w.size % 2 == 0
+   mid = w.size // 2
+   for pairs in (mid, 1):
+       g = gap[..., mid-pairs:mid+pairs]
+       odd = (g - g[..., ::-1]) / 2
+       print(pairs, np.sum(abs(odd)**2) / np.sum(abs(g)**2))
+
+The first fraction equals the sum of ``even_k_odd_w`` and
+``odd_k_odd_w`` in ``gap_sector_weights``. The second describes just the
+lowest pair. Only the full grid enters the channel selection above.
+A large fraction on the lowest pair alone does not establish an
+odd-frequency instability.
+
 .. note::
 
    **Dynamic shift-invert without a seed (issue #439).** An eigenvalue
