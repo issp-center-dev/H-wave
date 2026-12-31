@@ -691,14 +691,62 @@ The figure shows only positive eigenvalues, which are relevant for the
 SC instability criterion :math:`\lambda = 1`.
 For the singlet channel, the leading **physical** (even-parity) eigenvalue is
 :math:`\lambda_S \approx 0.96 < 1`, matching the self-consistent iteration
-result, so there is no singlet SC instability at this temperature.
+result for the supplied frequency cutoff.
 
 For the triplet channel, the leading **physical** (odd-parity) eigenvalue is
 :math:`\lambda_T \approx 0.97 < 1`. The larger values near
 :math:`1.58` and :math:`1.10` that appear in the triplet calculation are
 even-parity (spurious) modes and are **not** triplet instabilities. The triplet
-leads narrowly (:math:`\lambda_T > \lambda_S`); both channels lie somewhat
-below the threshold at this temperature.
+leads narrowly (:math:`\lambda_T > \lambda_S`) in the supplied example.
+
+.. note::
+
+   **Check the frequency cutoff before interpreting a crossing.**
+   Both solvers can agree for a given kernel while that kernel still
+   depends on the number of Matsubara frequencies. At :math:`T = 0.1`
+   on the same :math:`32 \times 32 \times 1` grid, doubling ``Nmat`` from
+   512 to 1024 moves the triplet eigenvalue across :math:`+1`.
+
+   .. list-table::
+      :header-rows: 1
+
+      * - ``Nmat``
+        - ``coeff_tail``
+        - :math:`\lambda_S`
+        - :math:`\lambda_T`
+      * - 512
+        - 0.0
+        - 0.96108
+        - 0.97430
+      * - 1024
+        - 0.0
+        - 0.98784
+        - 1.00157
+      * - 2048
+        - 0.0
+        - 1.00207
+        - 1.01608
+      * - 512
+        - 1.0
+        - 1.01722
+        - 1.03152
+      * - 1024
+        - 1.0
+        - 1.01701
+        - 1.03130
+      * - 2048
+        - 1.0
+        - 1.01696
+        - 1.03125
+
+   To reproduce each row, set ``Nmat`` and ``coeff_tail`` in
+   ``[mode.param]`` in **both** input files. Regenerate the static
+   susceptibility with ``hwave input.toml``, then run ``hwave_sc`` on
+   each input and read the real part of ``leading_eigenvalue``.
+   The first row uses the supplied settings. The high-frequency
+   correction for :math:`\chi_0` (``coeff_tail = 1.0``) reduces the
+   cutoff dependence here. The separate pair-bubble correction
+   (``g2_tail``) stays enabled throughout.
 
 Plotting script
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1225,7 +1273,8 @@ The same-sign gap :math:`(1,1)` has eigenvalue :math:`-g`. The
 sign-changing gap :math:`(1,-1)` has eigenvalue :math:`+g` and satisfies
 :math:`\Delta = K\Delta` at :math:`g = 1`.
 
-In the tutorial calculation at :math:`T = 0.1`, both physical channels are below the
+With the supplied cutoff (``Nmat = 512``, ``coeff_tail = 0.0``) at
+:math:`T = 0.1`, both physical channels are below the
 instability threshold, with :math:`\lambda_S \approx 0.96` (singlet, even) and
 :math:`\lambda_T \approx 0.97` (triplet, odd); the triplet leads narrowly.
 
