@@ -318,6 +318,19 @@ and the latter on the output files (such as locations to store).
   The input file is in NumPy binary format that corresponds to the output format of
   ``green`` in ``file.output`` section.
 
+  For a primitive cell, the NPZ archive must contain ``green``.
+  For a sublattice, UHFk uses ``green_sublattice`` when present.
+  Otherwise it folds ``green`` into the sublattice. If the required data
+  are missing, the run stops. To start from zero, omit ``initial`` and
+  set ``initial_mode = "zero"``.
+
+  Reuse the original ``CellShape``, ``SubShape`` and ``enable_spin_orbital``
+  settings. UHFk and ``python -m hwave.initial check`` reject incomplete
+  or mismatched UHFk lattice metadata. Archives without these markers
+  are still accepted if the array layout fits. Shape alone cannot
+  distinguish, for example, ``[4, 1, 1]`` from ``[1, 4, 1]`` on a square
+  lattice. Matching lattice metadata alone does not verify seed provenance.
+
 - ``initial_mode``
 
   **Type :**

@@ -192,6 +192,7 @@ class QLMSkInput():
                 _data = None
                 exit(1)
             self.green["initial"] = _data
+            self.green.initial_file = file_name  # for diagnostics in UHFk
 
         #- initial green function in coordinate space
         if "initial_uhf" in info_inputfile:
