@@ -87,6 +87,37 @@ def test_seeded_arnoldi_keeps_attractive_leader(tmp_path, caplog):
     assert abs(np.vdot(gap("seeded"), gap("unseeded"))) > 1 - 1e-6
 
 
+def test_resume_rechecks_temperature_of_dynamic_gap(tmp_path, monkeypatch):
+    """The archived T belongs to the producing rung, not the warm-start target."""
+    import hwave.qlms as qlms
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
+    base["mode"]["calc_scheme"] = "general"
+    base["mode"]["param"]["CellShape"] = [3, 3, 1]
+    base["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c", green="green")
+    base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
+                              pairing_type="singlet", num_eigenvalues=6)
+    base["continuation"]["seed_gap"] = True
+    original = ts.run(base, base_dir=str(tmp_path))
+    assert [r["status"] for r in original] == ["ok", "ok"]
+    solve, calls = qlms.run, []
+
+    def record(*, input_dict):
+        calls.append(input_dict["mode"]["param"]["T"])
+        return solve(input_dict=input_dict)
+
+    monkeypatch.setattr(qlms, "run", record)
+    # The summary rounds the eigenvalues to six decimal places.
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == []
+    first, last = [tmp_path / "sweep" / name / "output" / "gap_dynamic.npz"
+                   for name in ("000_T4", "001_T3")]
+    last.write_bytes(first.read_bytes())
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == [3.0]
+    with np.load(last) as data:
+        assert data["T"] == 3.0
+
+
 @pytest.mark.slow
 def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
     """Real-solver end-to-end: hwave.tsweep.run() driving DYNAMIC Eliashberg

@@ -2036,6 +2036,14 @@ Three flags control the run:
   starts fresh and overwrites the existing sweep
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
+When reusing a rung, ``--resume`` compares the leading eigenvalue in its
+file with the summary at the summary's precision (six decimal places)
+and checks the parity match. Seed arrays must be nonempty and finite.
+A dynamic gap's stored ``T``, if present, must match the rung that
+**produced** it. A gap marked ``eigen_converged = false`` cannot seed the
+next rung. If a check fails, the sweep recomputes that rung and all
+subsequent rungs.
+
 The exit status is ``1`` when at least one rung has the status ``error`` in the
 summary, also with ``--keep-going``, or when the input is refused before the
 first rung, and ``0`` otherwise. A rung whose FLEX step did not converge

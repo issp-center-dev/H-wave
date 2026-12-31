@@ -658,6 +658,58 @@ def test_resume_detects_corrupt_seed(monkeypatch, tmp_path, name):
     assert [c["mode"]["param"]["T"] for c in calls2["flex"]] == [0.008, 0.006]
 
 
+@pytest.mark.parametrize("damage", [
+    "short_eig", "short_npz", "bad_crc", "nan_sigma", "inf_gap", "failed_gap",
+    "wrong_T", "bad_T", "summary_re", "summary_im", "summary_match",
+])
+def test_resume_recomputes_damaged_rung_and_suffix(monkeypatch, tmp_path, damage):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008, 0.006])
+    rows = ts.run(base, base_dir=str(tmp_path))
+    out = tmp_path / "sweep" / "001_T0.008" / "output"
+    if damage.startswith("summary_"):
+        key = damage[len("summary_"):]
+        rows[1][key] = {"re": 1.5, "im": np.nan, "match": 0}[key]
+        ts.write_summary(tmp_path / "sweep" / "lambda_vs_T.dat", rows)
+    elif damage == "short_eig":
+        (out / "eigenvalue.dat").write_text("0 0.5")
+    elif damage == "short_npz":
+        path = out / "sigma.npz"
+        path.write_bytes(path.read_bytes()[:80])
+    elif damage == "bad_crc":
+        # Change a payload byte, leaving a readable ZIP directory.
+        import zipfile
+        path = out / "sigma.npz"
+        with zipfile.ZipFile(path) as z:
+            payload = z.read("sigma.npy")
+        raw = bytearray(path.read_bytes())
+        raw[raw.index(payload) + len(payload) - 1] ^= 1
+        path.write_bytes(raw)
+    elif damage == "nan_sigma":
+        np.savez(out / "sigma.npz", sigma=[np.nan])
+    else:
+        fields = {"inf_gap": dict(gap=[np.inf]),
+                  "failed_gap": dict(gap=[1.], eigen_converged=False),
+                  "wrong_T": dict(gap=[1.], T=0.01),
+                  "bad_T": dict(gap=[1.], T=np.nan)}
+        np.savez(out / "gap_dynamic.npz", **fields[damage])
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    repaired = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert [c["mode"]["param"]["T"] for c in calls["flex"]] == [0.008, 0.006]
+    assert "000_T0.01" in calls["flex"][0]["file"]["input"]["sigma_init"]
+    assert [r["re"] for r in repaired] == [0.5] * 3
+
+
+def test_resume_preserves_temperature_at_summary_precision(monkeypatch, tmp_path):
+    """The checkpoint uses %.12g whereas the manifest retains the full T."""
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [1.234567890124, 1.0])
+    ts.run(base, base_dir=str(tmp_path))
+    calls["flex"].clear()
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls["flex"] == []
+
+
 def test_resume_config_mismatch_fails_fast(monkeypatch, tmp_path):
     _install_fake_solvers(monkeypatch, tmp_path)
     base = _cont_base(tmp_path, [0.01, 0.008])
