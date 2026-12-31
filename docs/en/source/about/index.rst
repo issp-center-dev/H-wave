@@ -54,7 +54,7 @@ Copyright
 
 © *2022- The University of Tokyo. All rights reserved.*
 
-This software was developed with the support of "Project for advancement of software usability in materials science" of The Institute for Solid State Physics, The University of Tokyo.
+This software was developed with the support of the "Project for advancement of software usability in materials science" (FY2022) of The Institute for Solid State Physics, The University of Tokyo. The copyright is held by The University of Tokyo.
 
 
 Operating environment
