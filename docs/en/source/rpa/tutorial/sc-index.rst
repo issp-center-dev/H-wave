@@ -37,11 +37,15 @@ The Hamiltonian is:
        \varepsilon_{\alpha\beta}(\mathbf{k})\,
        c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
      + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-     + \sum_{i,\alpha\neq\beta} V_{\alpha\beta}\,
-       n_{i\alpha} n_{i\beta}
+     + \frac{1}{2}\sum_{i,\mathbf{R},\alpha,\beta}
+       V_{\alpha\beta}(\mathbf{R})\,n_{i\alpha} n_{i+\mathbf{R},\beta}
 
-with on-site Coulomb repulsion :math:`U = 0.4` and
-inter-orbital Coulomb interaction :math:`V`.
+The on-site repulsion is :math:`U = 0.4`. The inter-site interaction
+:math:`V` couples molecules both within and between cells. For example,
+``coulombinter.dat`` gives 0.32 between the two molecules in the same
+cell and 0.2048 between copies of the same orbital in adjacent cells
+along :math:`x`. Each bond is listed in both directions, hence the factor
+:math:`1/2`. The on-site terms :math:`V_{\alpha\alpha}(0)` vanish.
 
 This sample is based on the conduction layer model of the organic conductor
 :math:`\beta`\ -(meso-DMBEDT-TTF)\ :math:`_2`\ PF\ :math:`_6`,
@@ -51,8 +55,12 @@ with transfer integrals obtained from extended Huckel calculations. [1]_
 Theory
 ----------------------------
 
-Superconducting susceptibility
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Spin and charge susceptibilities
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The formulas below use the sample's momentum-only pairing vertex with
+``orbital_site = [0, 1]``. See :ref:`sc_bond_site_example` for the effect
+of including the exchange of inter-site interactions.
 
 The RPA charge susceptibility :math:`\hat{X}^c` and spin susceptibility
 :math:`\hat{X}^s` are given by:
@@ -1269,7 +1277,8 @@ At :math:`T = 0.1` with the same parameters, the leading physical eigenvalues ar
 triplet SC state competes with the singlet for :math:`T > 0.05`.
 
 The two molecules of the unit cell are different sites, which the input
-declares with ``orbital_site = [0, 1]``: their in-cell interaction (the
+declares with ``orbital_site = [0, 1]``. With the momentum-only vertex
+(see :ref:`sc_bond_site_example` for a comparison), their in-cell interaction (the
 ``R = 0`` inter-orbital ``CoulombInter`` row) then enters, like every other
 inter-molecule interaction, through its density-density (Hartree) part only,
 as in Ref. [1]_. Without the key it would be treated as an interaction within
@@ -2913,6 +2922,62 @@ each off-site row acts on the bond it was declared on.
    ``bond_max_shells`` cutoff that drops a declared nonzero shell, which was
    silently applied before, is now refused, and so is a nonzero ``R = 0``
    ``CoulombInter`` row of an orbital with itself.
+
+
+.. _sc_bond_site_example:
+
+Comparing the two treatments on the same lattice
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Which pairing channel leads can depend on how exchange is treated.
+Use copies of the two tutorial inputs (``input.toml`` and
+``input_triplet.toml``) with the supplied hopping and interaction files.
+Set ``T = 0.12`` in ``[mode.param]`` and ``solver_mode = "eigenvalue"``
+in ``[eliashberg]``. Keep the :math:`32 \times 32 \times 1` grid,
+``Nmat = 512`` and the default ``g2_tail = true``.
+
+* For the momentum-only vertex, set ``chi0q_mode = "calc"`` in
+  ``[eliashberg]`` and ``coeff_tail = 1.0`` in ``[mode.param]``.
+* For the bond vertex, replace the ``chi0q_mode`` line in the sample with
+  ``bond_channels = true`` and set ``bond_coeff_tail = 1.0`` in
+  ``[eliashberg]``.
+
+Run ``hwave_sc input.toml`` and ``hwave_sc input_triplet.toml`` for each
+row. Both paths compute their own static bubble. Read the real part of
+``leading_eigenvalue`` in each eigenvalue file.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Vertex
+     - ``orbital_site``
+     - :math:`\lambda_S`
+     - :math:`\lambda_T`
+   * - Momentum only
+     - ``[0, 1]``
+     - 0.569726
+     - 0.575253
+   * - Momentum only
+     - omitted
+     - 0.616619
+     - 0.606384
+   * - Bond-resolved
+     - ``[0, 1]``
+     - 0.725880
+     - 0.714125
+
+The first row treats the two molecules as distinct sites. Omitting the
+site labels in the second row makes the momentum-only vertex include the
+exchange of the inter-orbital :math:`R=0` interaction. This change alone
+reverses the order of the channels. The bond vertex includes exchange
+both within and between cells, independently of the site labels.
+Both channels stay below the instability threshold at this temperature.
+
+As a check, moving the second molecule's representative by two cells
+along :math:`x` and updating the hopping and interaction displacements
+leaves the first and third rows unchanged. The second row depends on
+which interactions fall inside the chosen cell. A smaller version of
+this check runs in ``tests/test_tutorial_inputs.py``.
 
 
 What each mode accepts
