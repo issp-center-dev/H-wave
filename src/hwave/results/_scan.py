@@ -1474,9 +1474,8 @@ def _peak(row, channel):
     if low < 0:
         row.note_once(
             "instability_" + channel, "instability", "warning",
-            "static χ_{} < 0 at q = {} (min {:.6g}): past an instability; the "
-            "maximum is not a physical peak".format(
-                channel, peak.meta["min_static_q"], low),
+            "static χ_{} < 0 at q = {} (min {:.6g}): {}".format(
+                channel, peak.meta["min_static_q"], low, peak.meta["note"]),
             _CHI_COLUMNS[channel])
     return peak
 

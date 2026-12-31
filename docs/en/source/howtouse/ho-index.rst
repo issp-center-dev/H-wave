@@ -149,11 +149,10 @@ Basic usage
     FLEX numbers compare directly: for the Hubbard interaction these values
     equal :math:`\chi_0/(1 \mp U\chi_0)`, which is what FLEX stores as its
     spin and charge channels. ``chi_s_total`` and ``chi_c_total`` are the sums
-    over all orbital pairs :math:`(a, b)`, not the trace. The bare bubble
-    :math:`\chi_0 = -(T/N)\sum GG` is positive at the static frequency, and
-    every susceptibility is returned in the sign convention of this
-    definition (no reader flips a sign; past an instability a static value
-    can turn negative, which ``chi_peak`` notes). The values are in inverse units
+    over all orbital pairs :math:`(a, b)`, not the trace. Every susceptibility
+    uses the sign convention of the bare bubble :math:`\chi_0 = -(T/N)\sum GG`.
+    ``chi_peak`` flags a negative static total. The sign alone does not
+    establish an instability. The values are in inverse units
     of the Transfer energies, per (super)cell: with a ``SubShape``, the
     orbitals of the supercell are counted, q runs over the supercell zone,
     and the totals scale with the supercell volume.

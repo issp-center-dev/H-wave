@@ -36,9 +36,10 @@ spin-orbital run with a field along z), the spin-up-row values are still
 returned; :func:`read_spin_charge` then logs a WARNING and sets
 ``meta["su2_note"]``. ``density_block`` gives the four spin blocks.
 
-Sign and units. ``chi0 = -(T/N) sum G G`` is positive at the static
-frequency, and every susceptibility is stored with the same sign. The
-values are in inverse units of the energies of the Transfer file, per
+Sign and units. Every susceptibility uses the sign convention of the
+bare bubble ``chi0 = -(T/N) sum G G``. A finite Matsubara cutoff can make
+even a static density bubble negative. The values are in inverse units
+of the energies of the Transfer file, per
 (super)cell: with a SubShape, the orbitals of a supercell are counted
 (``norb = Geometry norb * prod(SubShape)``, spin excluded) and q runs over
 the supercell zone, so the totals scale with the SubShape volume;
@@ -106,8 +107,12 @@ SU2_TOLERANCE = 1e-8
 SU2_NOTE = ("χ↑↑ ≠ χ↓↓: the spin-up-row χ_s is not 2χ_zz here; use density_block "
             "for the four spin blocks")
 #: the note of a negative static value (:func:`chi_peak`)
-NEGATIVE_NOTE = ("the static χ is negative at some q: the run is past the Stoner "
-                 "(or charge) instability, so the maximum is not a physical peak")
+NEGATIVE_NOTE = ("negative static χ can indicate a Stoner or charge instability. "
+                 "Beyond a pole the maximum is not a physical peak. Check Matsubara "
+                 "convergence and round-off before inferring a pole.")
+_NEGATIVE_ROW_NOTE = ("the spin-up row alone can give a negative value even for "
+                      "a positive definite response. Check all four spin blocks "
+                      "with density_block before inferring an instability.")
 #: the orbital-pair order of the general FLEX files (flex.py
 #: ``FLEX.save_results``: axes (a, c, b, d))
 _PAIR_ORDER = "acbd"
@@ -875,8 +880,8 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
     ``min_static_index``, the position of its first q in the stored order,
     and ``min_static_q``, that q in fractional coordinates (range
     [-1/2, 1/2), as ``q_fractional``). When ``min_static_real`` is negative,
-    ``meta["note"]`` says that the run is past an instability and the
-    maximum is not a physical peak."""
+    ``meta["note"]`` flags a possible instability. The sign alone does not
+    establish a pole, particularly when the two spin rows differ."""
     values, st = _static(sc, channel, "chi_peak")
     bad = np.nonzero(~np.isfinite(values))[0]
     if bad.size:
@@ -893,7 +898,7 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
             "min_static_q": tuple(float(x) for x in sc.q.fractional[j]),
             "static_position": st}
     if meta["min_static_real"] < 0:
-        meta["note"] = NEGATIVE_NOTE
+        meta["note"] = _NEGATIVE_ROW_NOTE if "su2_note" in sc.meta else NEGATIVE_NOTE
     return ChiPeak(channel=channel, q_index=i,
                    q_fractional=tuple(float(x) for x in sc.q.fractional[i]),
                    value=float(real[i]), imag=float(values[i].imag), ties=int(near.size),

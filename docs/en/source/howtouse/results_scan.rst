@@ -669,13 +669,18 @@ Instability
 -----------
 
 ``chi_s_min_static`` and ``chi_c_min_static`` are the smallest static real
-parts over q. When the minimum is negative, the run is past an instability
-of that channel. Its maximum is then not a physical peak, and ``scan`` adds
-one ``instability`` warning per channel. The message names the q of the
-minimum. The rule is an exact ``min < 0``, the same rule as the ``note`` of
-``chi_peak``, with no tolerance. A channel that is identically zero (an
-empty or a full band) can therefore warn on a round-off value such as
--1e-16.
+parts over q. For each channel with a negative minimum, ``scan`` adds one
+``instability`` warning naming the q of the minimum. Like the ``note`` of
+``chi_peak``, this uses an exact ``min < 0``, with no tolerance.
+
+A negative value can signal a pole, but the sign alone does not establish
+one. Check convergence in ``Nmat`` and the high-frequency tail. Even a
+round-off value such as -1e-16 triggers the warning. When the up and down
+spin blocks differ (``su2_broken``), the spin-up row can give a negative
+sum even for a positive definite response. Use ``density_block`` on
+``read_chiq`` to check all four blocks before interpreting the peak. For
+example, the charge response sums both spin rows, whereas ``chi_c_total``
+in the spin-up-row convention sums only the first.
 
 Runs without their input file
 -----------------------------

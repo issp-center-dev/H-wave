@@ -588,6 +588,75 @@ class TestFrozen(unittest.TestCase):
             self.assertTrue(hasattr(results, name))
 
 
+class TestChiPeakWarnings(unittest.TestCase):
+    """A negative static value alone does not locate an RPA pole."""
+
+    @staticmethod
+    def _atom(field, mu, tail):
+        # One site, zero hopping, U = 1, levels +field and -field.
+        toml = copy_fixture("rpa_1orb_reduced")
+        config = tomli.loads(toml.read_text())
+        config["mode"]["param"].update(
+            CellShape=[1, 1, 1], Nmat=512, T=0.2, mu=mu, coeff_tail=tail,
+            coeff_extern=field, matsubara_frequency="center")
+        config["file"]["input"]["interaction"]["Extern"] = "extern.dat"
+        for key, value in (("Transfer", 0), ("CoulombIntra", 1), ("Extern", 1)):
+            (toml.parent / (key.lower() + ".dat")).write_text(
+                f"{key}\n1\n1\n1\n0 0 0 1 1 {value} 0.0\n")
+        _write_toml(toml, config)
+        run_input(toml)
+        return toml
+
+    def test_negative_charge_row_in_field(self):
+        toml = self._atom(0.5, -0.5, 1.0)
+        # The static density response is positive definite. Its up row
+        # sums to a negative value. The physical charge response sums both
+        # rows. Check against the one-site RPA matrix at U = 1.
+        bare, dressed = read_chi0q(toml), read_chiq(toml)
+        a, b = (density_block(bare, s, s)[0, 0, 0, 0].real for s in (0, 1))
+        self.assertTrue(0 < a * b < 1 < b)
+        matrix = np.array([[density_block(dressed, s, t)[0, 0, 0, 0]
+                            for t in (0, 1)] for s in (0, 1)])
+        expected = np.array([[a, -a * b], [-a * b, b]]) / (1 - a * b)
+        np.testing.assert_allclose(matrix, expected, atol=1e-12, rtol=0)
+        self.assertGreater(np.linalg.eigvalsh(matrix).min(), 0)
+        self.assertGreater(matrix.sum().real, 0)
+        peak = chi_peak(read_spin_charge(toml), channel="c")
+        self.assertAlmostEqual(peak.value, matrix[0].sum().real, delta=1e-12)
+        self.assertLess(peak.value, 0)
+        self.assertIn("spin-up row", peak.meta["note"])
+        self.assertIn("density_block", peak.meta["note"])
+        table = results.scan([toml], observables=["chi_c_min_static"])
+        warning, = (p for p in table.problems if p.kind == "instability")
+        self.assertIn(peak.meta["note"], warning.message)
+        self.assertEqual(table.row(0)["chi_c_min_static"], peak.value)
+
+        # Reversing the field swaps the two spin rows. This leaves the
+        # total charge response unchanged and makes the first row positive.
+        flipped = self._atom(-0.5, -0.5, 1.0)
+        other = chi_peak(read_spin_charge(flipped), channel="c")
+        self.assertAlmostEqual(other.value + peak.value, matrix.sum().real, delta=1e-12)
+        self.assertGreater(other.value, 0)
+        self.assertNotIn("note", other.meta)
+
+    def test_negative_bubble_from_cutoff(self):
+        # At zero field chi_c = chi0/(1 + chi0). Both denominators are
+        # positive. Only the Matsubara tail treatment changes.
+        for tail in (0.0, 1.0):
+            with self.subTest(tail=tail):
+                toml = self._atom(0.0, -2.5, tail)
+                x = density_block(read_chi0q(toml), 0, 0)[0, 0, 0, 0].real
+                self.assertLess(abs(x), 1)
+                peak = chi_peak(read_spin_charge(toml), channel="c")
+                self.assertAlmostEqual(peak.value, x / (1 + x), delta=1e-12)
+                if tail:
+                    self.assertGreater(peak.value, 0)
+                    self.assertNotIn("note", peak.meta)
+                else:
+                    self.assertLess(peak.value, 0)
+                    self.assertIn("Matsubara", peak.meta["note"])
+
+
 class TestChiPeakUnstable(unittest.TestCase):
     """``chi_peak`` past the Stoner instability (U = 6)."""
 
