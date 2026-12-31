@@ -144,6 +144,43 @@ def check_momentum_marker(data, file_name):
 _MOMENTUM_SCAN_BLOCK = 1 << 18
 
 
+def _check_wavevector_index(data, file_name, lattice_shape):
+    """Check recorded momenta against the FFT order used by the solvers.
+
+    A 32 x 32 grid and a 64 x 16 grid have the same flattened length.
+    Compare rows, not just the set of points: the payload is used in
+    place. Signed and wrapped representatives of the same q are valid.
+    """
+    if "wavevector_index" not in getattr(data, "files", data):
+        return
+    shape = tuple(int(n) for n in lattice_shape)
+    nvol = shape[0] * shape[1] * shape[2]
+    try:
+        index = np.asarray(data["wavevector_index"])
+    except ValueError as exc:
+        raise ValueError("file '{}': unreadable wavevector_index: {}".format(
+            file_name, exc)) from exc
+    if index.dtype.kind not in "iu" or index.shape != (nvol, 3):
+        raise ValueError(
+            "file '{}': wavevector_index must be an integer ({}, 3) array "
+            "for grid {}, got {} of dtype {}".format(
+                file_name, nvol, shape, index.shape, index.dtype))
+
+    # Bound the working space and avoid casting uint64 to float for %.
+    periods = np.asarray(shape, dtype=np.uint64 if index.dtype.kind == "u" else np.int64)
+    for start in range(0, nvol, _MOMENTUM_SCAN_BLOCK):
+        stop = min(start + _MOMENTUM_SCAN_BLOCK, nvol)
+        expected = np.column_stack(np.unravel_index(np.arange(start, stop), shape))
+        wrong = np.any(index[start:stop] % periods != expected, axis=1)
+        if wrong.any():
+            i = int(wrong.argmax())
+            raise ValueError(
+                "file '{}': wavevector_index row {} is {}, expected {} modulo "
+                "the FFT grid {}. Regenerate the file on the current grid.".format(
+                    file_name, start + i, index[start + i].tolist(),
+                    expected[i].tolist(), shape))
+
+
 def validate_momentum_convention(data, file_name, payload, q_axis,
                                  lattice_shape):
     """Fail closed on momentum-convention mismatches (issue #133).
@@ -159,6 +196,9 @@ def validate_momentum_convention(data, file_name, payload, q_axis,
     regeneration hint, following the sc_vertex_version fail-closed
     precedent of gating on content, not age.
 
+    When present, wavevector_index must follow the current FFT grid in
+    storage order, independently of the sign marker and payload symmetry.
+
     Both the finiteness scan (which runs for marked files too -- a valid
     marker must not authorize NaN/Inf content) and the q/-q comparison
     are CHUNKED: no full-size reversed, normalized, or boolean tensor is
@@ -169,6 +209,7 @@ def validate_momentum_convention(data, file_name, payload, q_axis,
     lattice_shape that grid.
     """
     marked = check_momentum_marker(data, file_name)
+    _check_wavevector_index(data, file_name, lattice_shape)
     arr = np.asarray(payload)
     if arr.size == 0:
         return
