@@ -2656,7 +2656,8 @@ class TestBondGreenExternalGreenFunction(_ApproxTestCase):
             r = tuple(int(i == axis) for i in range(3))
             row = [(r, (0, 1), 0.5), (tuple(-x for x in r), (1, 0), 0.5)]
             with self.subTest(axis=axis):
-                with self.assertRaises(_Reached if accepted else ValueError):
+                with (self.assertRaises(_Reached) if accepted else
+                      self.assertRaisesRegex(ValueError, "sc_vertex_version absent.*CoulombInter")):
                     run(row, cell=(2, 3, 4))
 
     def test_bond_green_matching_grid_and_legacy_file_agree(self):
