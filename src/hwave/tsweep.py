@@ -1328,11 +1328,14 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                 if lead.rpa_past_pole == 1:
                     # hwave_sc's own check (recomputed, or the archive's)
                     row["rpa_past_pole"] = 1
-        except Exception as exc:                   # noqa: BLE001 - record & stop/continue
+        # SystemExit: the input checks FLEX shares with RPA log an error and exit
+        except (Exception, SystemExit) as exc:     # noqa: BLE001 - record & stop/continue
             row["status"] = "error"
             row["error_stage"] = "eliashberg" if row["flex_iter"] >= 0 else "flex"
             logger.error("rung %d T=%g failed at %s: %s",
-                         idx, T, row["error_stage"], exc)
+                         idx, T, row["error_stage"],
+                         "the solver ended with exit status {} (see the error above)".format(exc.code)
+                         if isinstance(exc, SystemExit) else exc)
         _warn_past_pole(row)
         rows.append(row)
         # Atomically checkpoint after every rung so an interruption leaves a
