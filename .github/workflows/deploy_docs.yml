@@ -33,7 +33,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install "sphinx>=7,<10"
+        pip install "sphinx>=7,<10" furo
 
     - name: Build
       run: |
@@ -70,7 +70,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install "sphinx>=7,<10"
+        pip install "sphinx>=7,<10" furo
 
     - name: Build
       run: |
