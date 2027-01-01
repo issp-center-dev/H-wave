@@ -31,6 +31,13 @@ and ``a``, ``b`` are the spin-orbital indices :math:`2\alpha + \sigma` (the orde
 The key ``momentum_convention`` holds the string ``"e_plus_ikR"``: the Hamiltonian in the
 wave-number space is :math:`H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}`.
 
+The keys ``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital`` record the
+``CellShape``, ``SubShape`` and ``enable_spin_orbital`` of the run. UHFk (``initial``) and RPA
+(``green_init``) refuse a file whose ``CellShape`` or ``enable_spin_orbital`` differs. Files written by
+older versions without a sublattice do not have these keys; they are read without this check.
+UHFk can read a file written without a sublattice with any ``SubShape``; RPA reads it only in a
+run without a ``SubShape``.
+
 The output can be used as an initial configuration of the Green's function
 specified by the keyword ``initial`` in ``file.input`` section.
 
@@ -40,11 +47,10 @@ The indices of the data are regarded as those of the sublattice.
 In this case the file also carries the key ``green_convention`` with the value
 ``green_slot_first``, which records the fold-sign convention of the ``green`` key
 so that it can be folded back unambiguously (e.g. when reused as RPA ``green_init``).
-The keys ``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital`` record the
-``CellShape``, ``SubShape`` and ``enable_spin_orbital`` of the run. RPA uses them to read
+UHFk refuses such a file when its ``SubShape`` differs. RPA reads
 ``green_sublattice`` directly when its settings are the same. When its ``SubShape`` differs,
 RPA reads ``green``, and only if the state keeps the translation symmetry of the original
-lattice within :math:`10^{-3}`. A different ``CellShape`` or ``enable_spin_orbital`` is refused.
+lattice within :math:`10^{-3}`.
 
 The following code is an example for reading the data from the output file.
 

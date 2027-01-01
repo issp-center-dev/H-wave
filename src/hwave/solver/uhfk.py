@@ -1659,7 +1659,7 @@ class UHFk(solver_base):
             raise ValueError("{}: shape {} does not match {}".format(key, data.shape, expected))
         return data
 
-    def _sublattice_metadata(self):
+    def _lattice_metadata(self):
         # Array shapes alone cannot distinguish cells with equal volumes.
         return dict(uhfk_cellshape=self.cellshape, uhfk_subshape=self.subshape,
                     uhfk_spin_orbital=self.enable_spin_orbital)
@@ -1680,10 +1680,11 @@ class UHFk(solver_base):
                      # issue #133: UHFk always used the documented e^{+ikR}
                      # sign; the stamp makes that machine-readable
                      momentum_convention = "e_plus_ikR",
-                     **self._sublattice_metadata())
+                     **self._lattice_metadata())
         else:
             np.savez(file_name, green = self.Green,
-                     momentum_convention = "e_plus_ikR")
+                     momentum_convention = "e_plus_ikR",
+                     **self._lattice_metadata())
         logger.info("save_results: save green function to file {}".format(file_name))
 
     @do_profile
@@ -1772,7 +1773,7 @@ class UHFk(solver_base):
             nd0 = norb_orig * ns
 
             np.savez(file_name, trans_mod=tab_r_defl.reshape(lvol,nd0,nd0),
-                     trans_mod_sublattice=tab_r, **self._sublattice_metadata())
+                     trans_mod_sublattice=tab_r, **self._lattice_metadata())
         else:
             np.savez(file_name, trans_mod=tab_r)
         logger.info("save_results: save trans_mod to file {}".format(file_name))

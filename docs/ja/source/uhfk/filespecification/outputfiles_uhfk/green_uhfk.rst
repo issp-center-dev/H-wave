@@ -25,11 +25,14 @@ green
 キー\ ``momentum_convention``\ には文字列\ ``"e_plus_ikR"``\ が格納されます。波数空間のハミルトニアンが
 :math:`H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}`\ であることを表します。
 
+キー\ ``uhfk_cellshape``\ 、\ ``uhfk_subshape``\ 、\ ``uhfk_spin_orbital``\ には、計算に使った\ ``CellShape``\ 、\ ``SubShape``\ 、\ ``enable_spin_orbital``\ が記録されます。UHFk（\ ``initial``\ ）と RPA（\ ``green_init``\ ）は、\ ``CellShape``\ または\ ``enable_spin_orbital``\ が異なるファイルを拒否します。副格子を使わずに以前の版で出力したファイルにはこれらのキーがなく、この確認をせずに読み込みます。
+副格子を使わずに出力したファイルは、UHFk ではどの\ ``SubShape``\ でも読み込めますが、RPA では\ ``SubShape``\ を指定しない計算でのみ読み込めます。
+
 出力ファイルは、``file.input``\ セクションの\ ``initial``\ で指定するグリーン関数の初期データとして使用できます。
 
 副格子を指定している場合は、上記に加えて、副格子を単位としたグリーン関数の値がキー\ ``green_sublattice``\ にバインドされます。並進ベクトルおよび軌道のインデックスは副格子に読み替えます。
 このとき、キー\ ``green_convention``\ に値\ ``green_slot_first``\ がバインドされ、``green``\ キーの折りたたみ符号の規約を記録します。これにより、(例えば RPA の\ ``green_init``\ として再利用する際に)グリーン関数を曖昧さなく折りたたみ戻すことができます。
-キー\ ``uhfk_cellshape``\ 、\ ``uhfk_subshape``\ 、\ ``uhfk_spin_orbital``\ には、計算に使った\ ``CellShape``\ 、\ ``SubShape``\ 、\ ``enable_spin_orbital``\ が記録されます。RPA は、設定が同じ場合は\ ``green_sublattice``\ を直接読み込み、\ ``SubShape``\ が異なる場合は、状態が元の格子の並進対称性を\ :math:`10^{-3}`\ 以内で保っているときに限り\ ``green``\ を読み込みます。\ ``CellShape``\ または\ ``enable_spin_orbital``\ が異なる場合は拒否します。
+\ ``SubShape``\ が異なる場合、UHFk はこのファイルを拒否します。RPA は、設定が同じ場合は\ ``green_sublattice``\ を直接読み込み、\ ``SubShape``\ が異なる場合は、状態が元の格子の並進対称性を\ :math:`10^{-3}`\ 以内で保っているときに限り\ ``green``\ を読み込みます。
    
 以下、データを読み込む例となります。
 

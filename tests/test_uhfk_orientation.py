@@ -457,6 +457,11 @@ _TOTALS = ("Energy_Total", "FreeEnergy_Total")
 #: must still write them.
 _ADDED_KEYS = frozenset({"Sx", "Sy"})
 
+#: The ``green.dat.npz`` members written since a run without a sublattice
+#: records its lattice too (issue #523). Exempted like :data:`_ADDED_KEYS`.
+_ADDED_GREEN = frozenset({"uhfk_cellshape", "uhfk_subshape",
+                          "uhfk_spin_orbital"})
+
 
 def _refixed(case):
     """The ``energy.dat`` members of ``case`` whose formula the fix of issue
@@ -516,6 +521,25 @@ class _OrientationMixin:
                 "read the interaction".format(what, t, energy[key]))
             print("\nRECORDED off-site energy {}: {} = {:.6e}"
                   .format(what, key, energy[key]))
+
+    def _without_added_green(self, run, reference, what, case):
+        """``run`` without the :data:`_ADDED_GREEN` members that
+        ``reference`` lacks, after checking that they name the lattice of
+        ``case``. Both comparisons with the reference revision need this:
+        :meth:`_relative_green_gap` is infinite for differing member names,
+        which would satisfy the anti-vacuity control by itself."""
+        energy, green = run
+        self.assertLessEqual(_ADDED_GREEN, set(green),
+                             "{}: green.dat.npz lacks its lattice".format(what))
+        param = _params(case)["mode"]
+        for key, want in (
+                ("uhfk_cellshape", param["param"]["CellShape"]),
+                ("uhfk_subshape", param["param"]["SubShape"]),
+                ("uhfk_spin_orbital", param["enable_spin_orbital"])):
+            self.assertEqual(green[key].tolist(), want,
+                             "{}: green.dat.npz member {}".format(what, key))
+        added = _ADDED_GREEN - set(reference[1])
+        return energy, {k: v for k, v in green.items() if k not in added}
 
     def _assert_same_run(self, a, b, what, case):
         """Every member of two runs is EXACTLY equal: the key sets, every
@@ -668,7 +692,9 @@ class TestUHFkOrientation(_OrientationMixin, unittest.TestCase):
                 control = _run(reference, reversed_dir, case)
             finally:
                 shutil.rmtree(reversed_dir, ignore_errors=True)
-            self._assert_same_run(mine, theirs, "case {}".format(label), case)
+            what = "case {}".format(label)
+            mine = self._without_added_green(mine, theirs, what, case)
+            self._assert_same_run(mine, theirs, what, case)
             gap = self._relative_energy_gap(mine, control)
             green_gap = self._relative_green_gap(mine, control)
             if case.moves:

@@ -4027,24 +4027,30 @@ class RPA:
         identical array shapes but different orbital and lattice indices.
         """
         member = key + "_sublattice"
-        present = [k for k in fold.UHFK_LATTICE_MARKERS if k in data.files]
-        if member not in data.files:
-            if present:
+        record = fold.recorded_lattice(
+            data, cellshape=self.lattice.cellshape, label=file_name)
+        if record is not None:
+            sub, so = record
+            if so != self.ham_info.enable_spin_orbital:
+                raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
+            if member in data.files:
+                # Not written for this SubShape, and not compared with key.
+                if sub == (1, 1, 1):
+                    raise ValueError("{}: unexpected member {} for the recorded SubShape "
+                                     "[1, 1, 1]".format(file_name, member))
+                return [sub]
+            # "green" written without a sublattice: nothing to compare with.
+            if key != "green" or sub != (1, 1, 1):
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
             return []
-        if not present:
+        if member in data.files:
             found = self._legacy_source_subshapes(data, file_name, key)
             logger.warning(
                 "%s: no UHFk lattice metadata. The arrays fit SubShape = %s with the "
                 "current CellShape and spin-orbital mode.", file_name,
                 ", ".join(str(list(b)) for b in found))
             return found
-
-        sub, so = fold.read_uhfk_lattice(
-            data, cellshape=self.lattice.cellshape, label=file_name)
-        if so != self.ham_info.enable_spin_orbital:
-            raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
-        return [sub]
+        return []
 
     def _legacy_source_subshapes(self, data, file_name, key):
         """The SubShapes that can have written a file without lattice
