@@ -1566,6 +1566,39 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
    ``num_eigenvalues``\ を増やすか\ ``pairing_type``\ を確認してください。
    値が得られないことは、ペアリングが存在しないことを意味しません。
 
+**振動数のカットオフを変えて比較する場合。** 温度を固定して
+\ ``Nmat``\ を増やすと、各重みの分子と分母の両方に高振動数の寄与が
+加わります。例えば、高振動数で偶振動数成分が有限の値を保ち、奇振動数成分が
+減衰する場合、低振動数でのギャップが収束していても奇振動数成分の割合は
+小さくなり得ます。
+
+等間隔で原点に関して対称な格子上の動的ボンドギャップについて、全格子と
+最低振動数の対（\ :math:`\omega_n = \pm\pi T`\ ）で奇振動数成分の割合を
+比較します。計算間で温度と運動量格子をそろえ、同じ固有モードを比較してください。
+
+.. code-block:: python
+
+   import numpy as np
+
+   with np.load("eliashberg_bond_triplet.npz") as data:
+       gap = data["gap"]
+       w = data["iomega"]
+       assert data["scf_converged"] and data["eigen_converged"]
+       np.testing.assert_allclose(w, (2*np.arange(w.size) + 1 - w.size)
+                                  * np.pi * data["T"])
+
+   assert gap.shape[-1] == w.size and w.size % 2 == 0
+   mid = w.size // 2
+   for pairs in (mid, 1):
+       g = gap[..., mid-pairs:mid+pairs]
+       odd = (g - g[..., ::-1]) / 2
+       print(pairs, np.sum(abs(odd)**2) / np.sum(abs(g)**2))
+
+最初の値は\ ``gap_sector_weights``\ の\ ``even_k_odd_w``\ と
+\ ``odd_k_odd_w``\ の和です。次の値は最低振動数の対だけで求めた割合です。
+上記のチャネルの選択には全格子のみを使います。最低振動数の対での割合が
+大きいことだけから、奇振動数ペアリングの不安定性を結論づけることはできません。
+
 .. note::
 
    **シードのない動的 shift-invert 計算（issue #439）。** ターゲット付近の固有値が
