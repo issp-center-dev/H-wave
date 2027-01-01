@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Generate the single-band Onari bond-channel regression fixtures.
 
-By default generate the optional grid comparison at Nmat = 512 in the
-ignored cache. Set HWAVE_ONARI_L32_DIR to change its location. This is the
-same calculation as running the following test from a fresh cache::
+The L = 16 files are committed next to this script. The larger grids are not:
+by default this script writes them to the ignored cache, or to
+HWAVE_ONARI_L32_DIR. This is the same calculation as running the following
+test from a fresh cache::
 
     HWAVE_RUN_SLOW_FIXTURES=1 pytest tests/test_bond_onari_milestone.py -k grid_convergence
 
-The files have a separate name from the old Nmat = 256 ones. At that
-cutoff FLEX can converge to a noncausal solution, even with an excellent
-residual, a static Stoner factor below one and the required conjugation
-symmetry. In particular the committed V = 1.0 and 1.2 arrays fail the
-self-energy sign check. Keep them as fixed inputs for testing the static
-operator only. Use --legacy-16 with an explicit output directory to inspect
-the historical recipe. Its high-V branch may depend on the platform.
+All files use Nmat = 512. At Nmat = 256 and V >= 1.0, FLEX converges to
+noncausal solutions (Im Sigma > 0 at high positive frequencies) with an
+excellent residual, a static Stoner factor below one and the required
+conjugation symmetry. Changing the mixing or the Stoner cap does not help
+there. No file is written unless its self-energy is causal.
 
 Model (single-band square lattice, full C4v point group)
 -------------------------------------------------------
@@ -30,12 +29,11 @@ is self-consistent, so the milestone regenerates it at every V rather than
 freezing one green across the sweep)
 ------------------------------------------------------------------------------
 * ``mode = "FLEX"``, ``calc_scheme = "reduced"``;
-* Square L x L grid, Nmat = 512 for the three grid sizes.
+* Square L x L grid, Nmat = 512.
 * Anderson mixing, depth 8, Mix = 0.2, EPS = 10 and IterationMax = 1500.
 * flex_stoner_cap = 0.98 limits early iterations past the static pole.
   FLEX requires the full interaction at convergence. Check convergence,
   the static pole flag and the sign of Im Sigma on every positive frequency.
-  The historical L = 16 regression inputs used Nmat = 256 without the cap.
 
 Post-processing before writing the fixture
 ------------------------------------------
@@ -51,8 +49,8 @@ check on load.
 
 Usage::
 
-    python3 tests/sc/onari_bond/generate_fixtures.py [outdir] [-L 16|32|48]
-    python3 tests/sc/onari_bond/generate_fixtures.py outdir --legacy-16
+    python3 tests/sc/onari_bond/generate_fixtures.py [outdir] [-L 32|48]
+    python3 tests/sc/onari_bond/generate_fixtures.py outdir -L 16
 """
 import argparse
 import os
@@ -63,14 +61,15 @@ import numpy as np
 U = 4.0
 T = 0.02
 FILLING = 0.7
-NMAT = 256
+NMAT = 512
 NN = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0)]
 
-GRID_NMAT = 512
+COMMITTED_L = 16
+COMMITTED_V = (0.0, 0.05, 0.4, 0.8, 1.0, 1.2)
 GRID_SIZES = (16, 32, 48)
 GRID_V = (0.0, 0.8, 1.2)
-POINTS = [(L, v) for L in GRID_SIZES for v in GRID_V]
-LEGACY_POINTS = [(16, v) for v in (0.0, 0.05, 0.4, 0.8, 1.0, 1.2)]
+COMMITTED_POINTS = [(COMMITTED_L, v) for v in COMMITTED_V]
+POINTS = [(L, v) for L in GRID_SIZES if L != COMMITTED_L for v in GRID_V]
 
 
 def _write_inputs(dirname, V):
@@ -109,6 +108,7 @@ def _flex_input(indir, outdir, L):
                            "CellShape": [L, L, 1], "SubShape": [1, 1, 1],
                            "Nmat": NMAT, "IterationMax": 1500,
                            "Mix": 0.2, "EPS": 10,
+                           "flex_stoner_cap": 0.98,
                            "mixing_scheme": "anderson", "anderson_depth": 8}},
         "file": {"input": {"path_to_input": "",
                            "interaction": {
@@ -134,9 +134,8 @@ def _symmetrize(green_raw, L):
     return out, delta
 
 
-def fixture_name(L, V, *, grid=False):
-    suffix = "_N{}".format(GRID_NMAT) if grid else ""
-    return "green_L{}_V{:.2f}{}.npz".format(L, V, suffix)
+def fixture_name(L, V):
+    return "green_L{}_V{:.2f}_N{}.npz".format(L, V, NMAT)
 
 
 def check_causality(green):
@@ -150,45 +149,42 @@ def check_causality(green):
     omega = (2 * np.arange(nmat // 2) + 1) * np.pi * T
     g = green[0, nmat // 2:, :, 0, 0]
     if not np.all(np.isfinite(g)) or np.any(g == 0):
-        raise ValueError("invalid Green function in the Onari grid comparison")
+        raise ValueError("invalid Green function in the Onari fixture")
     peak = float(np.max(omega[:, None] - (1 / g).imag))
-    if not np.isfinite(peak) or peak > 1e-8:
-        raise ValueError("noncausal Onari grid fixture: max Im Sigma = {:.6g} "
+    if not np.isfinite(peak) or peak >= 0:
+        raise ValueError("noncausal Onari fixture: max Im Sigma = {:.6g} "
                          "at positive frequencies".format(peak))
     return peak
 
 
-def generate(outdir, points=None, *, legacy=False):
-    """Write grid-comparison files, or explicitly reproduce the old recipe."""
+def generate(outdir, points=None):
+    """Write the fixtures of ``points`` (default: the uncommitted grids)."""
     import hwave.qlms as qlms
 
     if points is None:
-        points = LEGACY_POINTS if legacy else POINTS
+        points = POINTS
     os.makedirs(outdir, exist_ok=True)
     for L, V in points:
-        if legacy and L != 16:
-            raise ValueError("legacy fixtures require L = 16")
         with tempfile.TemporaryDirectory(prefix="onari_bond_") as work:
             indir = os.path.join(work, "in")
             _write_inputs(indir, V)
             config = _flex_input(indir, work, L)
             param = config["mode"]["param"]
-            if not legacy:
-                param.update(Nmat=GRID_NMAT, flex_stoner_cap=0.98)
             result = qlms.run(input_dict=config)
             scf_iterations = int(result["scf_iterations"])
-            if not result["scf_converged"] or result.get("rpa_past_pole"):
-                raise ValueError("FLEX failed the convergence or static pole "
-                                 "check at L={} V={}".format(L, V))
+            if not result["scf_converged"]:
+                raise ValueError("FLEX did not converge at L={} V={}".format(L, V))
+            if result.get("rpa_past_pole") is not False:
+                raise ValueError("the static pole check failed or is missing "
+                                 "at L={} V={}".format(L, V))
             with np.load(os.path.join(work, "green.npz")) as data:
                 raw = data["green"]
         green, delta = _symmetrize(raw, L)
-        if not legacy:
-            check_causality(raw)
-            check_causality(green)
-            if not delta < 1e-8:
-                raise ValueError("Green conjugation residual {}".format(delta))
-        path = os.path.join(outdir, fixture_name(L, V, grid=not legacy))
+        check_causality(raw)
+        check_causality(green)
+        if not delta < 1e-8:
+            raise ValueError("Green conjugation residual {}".format(delta))
+        path = os.path.join(outdir, fixture_name(L, V))
         np.savez_compressed(
             path, green=green,
             L=L, V=V, U=U, T=T, filling=FILLING, nmat=param["Nmat"],
@@ -197,7 +193,7 @@ def generate(outdir, points=None, *, legacy=False):
             provenance=("FLEX reduced, anderson(depth=8), Mix=0.2, EPS=10, "
                         "IterationMax=1500; t=1 NN square lattice; "
                         "flex_stoner_cap={}; symmetrized under (k,w)->(-k,-w)"
-                        .format(param.get("flex_stoner_cap"))))
+                        .format(param["flex_stoner_cap"])))
         print("{}  (symmetrization residual {:.2e}, scf_iterations {})".format(
             path, delta, scf_iterations))
 
@@ -206,14 +202,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("outdir", nargs="?", help="output directory")
     parser.add_argument("-L", type=int, choices=GRID_SIZES,
-                        help="restrict to one grid size (default: all)")
-    parser.add_argument("--legacy-16", action="store_true",
-                        help="historical operator inputs, including noncausal states")
+                        help="restrict to one grid size (default: {}); 16 writes "
+                             "the committed points and requires outdir (the "
+                             "directory of this script replaces the committed "
+                             "files)".format(
+                                 ", ".join(str(L) for L in GRID_SIZES
+                                           if L != COMMITTED_L)))
     args = parser.parse_args()
-    if args.legacy_16 and (not args.outdir or args.L not in (None, 16)):
-        parser.error("--legacy-16 requires an output directory and L=16")
+    if args.L == COMMITTED_L and not args.outdir:
+        parser.error("-L {} requires an output directory".format(COMMITTED_L))
     default = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_regenerated")
     outdir = args.outdir or os.environ.get("HWAVE_ONARI_L32_DIR", default)
-    points = LEGACY_POINTS if args.legacy_16 else POINTS
-    selected = [(L, V) for L, V in points if args.L in (None, L)]
-    generate(outdir, selected, legacy=args.legacy_16)
+    generate(outdir, [(L, V) for L, V in COMMITTED_POINTS + POINTS
+                      if L == args.L or (args.L is None and L != COMMITTED_L)])

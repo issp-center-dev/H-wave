@@ -107,9 +107,8 @@ def _small_green():
 
 def _onari_green():
     """The committed L = 16, V = 1.2 FLEX Green function of the milestone."""
-    raw = np.load(os.path.join("tests", "sc", "onari_bond", "green_L16_V1.20.npz"))["green"]
-    nmat = raw.shape[1]
-    return raw[0].reshape(nmat, 16, 16, 1, 1, 1).transpose(4, 5, 1, 2, 3, 0).copy(), 50.0
+    from tests import test_bond_onari_milestone as milestone
+    return milestone._load_green(16, 1.2).copy(), 1.0 / milestone.T
 
 
 class TestStaticBondOperatorMatchesTheReferenceRevision(unittest.TestCase):
@@ -117,6 +116,10 @@ class TestStaticBondOperatorMatchesTheReferenceRevision(unittest.TestCase):
     #: relative bound on every matrix element (scaled by the largest one) and
     #: on the leading eigenvalues: round-off of two summation orders
     RTOL = 1e-12
+    #: the same at Nmat = 512. The reference builds the bubble through
+    #: imaginary time; its round-off grows with Nmat and is 2e-13 of the bubble
+    #: here against a direct sum (6e-16 for this tree), 1.4e-12 in the kernel
+    RTOL_NMAT512 = 1e-11
 
     @classmethod
     def setUpClass(cls):
@@ -147,18 +150,20 @@ class TestStaticBondOperatorMatchesTheReferenceRevision(unittest.TestCase):
         with np.load(out) as d:
             return {k: d[k] for k in d.files}
 
-    def _compare(self, green, beta, U, V, eta, g2_tail):
+    def _compare(self, green, beta, U, V, eta, g2_tail, rtol=RTOL):
         ref = self._reference(green, beta, U, V, eta, g2_tail)
         new = _dense_parts(green, beta, U, V, eta, g2_tail)
         for part in ("full", "pp", "fl"):
             scale = np.abs(ref[part]).max()
             self.assertGreater(scale, 0.0, part)
             err = np.abs(new[part] - ref[part]).max() / scale
-            self.assertLess(err, self.RTOL, (V, eta, part, err))
+            # "pp" does not contain the bubble whose round-off rtol allows for
+            self.assertLess(err, self.RTOL if part == "pp" else rtol,
+                            (V, eta, part, err))
         ev_ref = np.sort_complex(np.linalg.eigvals(ref["full"]))[::-1][:6]
         ev_new = np.sort_complex(np.linalg.eigvals(new["full"]))[::-1][:6]
         np.testing.assert_allclose(ev_new, ev_ref, rtol=0,
-                                   atol=self.RTOL * np.abs(ev_ref).max() * 10,
+                                   atol=rtol * np.abs(ev_ref).max() * 10,
                                    err_msg="{} {}".format(V, eta))
 
     def test_single_band_4x4(self):
@@ -172,7 +177,8 @@ class TestStaticBondOperatorMatchesTheReferenceRevision(unittest.TestCase):
         green, beta = _onari_green()
         for eta in ("triplet", "singlet"):
             with self.subTest(eta=eta):
-                self._compare(green, beta, 4.0, 1.2, eta, False)
+                self._compare(green, beta, 4.0, 1.2, eta, False,
+                              rtol=self.RTOL_NMAT512)
 
 
 if __name__ == "__main__":

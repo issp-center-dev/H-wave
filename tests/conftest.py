@@ -32,7 +32,7 @@ def pytest_configure(config):
         "tests/test_tsweep_e2e.py and tests/test_eliashberg_dynamic.py. "
         "tests/test_bond_onari_milestone.py::TestBondOnariMilestone::"
         "test_grid_convergence_16_to_32 (which regenerates the uncommitted "
-        "FLEX grid fixtures) is a separate, unittest-only case: it does "
+        "FLEX grid fixtures) is a separate case: it does "
         "NOT carry this marker (that module is unittest-discoverable, so "
         "pytest markers do not gate it under `python -m unittest`) and is "
         "opted into solely via HWAVE_RUN_SLOW_FIXTURES=1, e.g.:\n"
