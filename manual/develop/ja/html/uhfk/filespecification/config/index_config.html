@@ -567,6 +567,8 @@ true のとき、<code class="docutils literal notranslate"><span class="pre">Ce
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> を指定してください。UHFk と
 <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">hwave.initial</span> <span class="pre">check</span></code> は、UHFk の格子情報が一部しか
 記録されていない場合や、設定と一致しない場合にエラーを返します。
+UHFk は、<code class="docutils literal notranslate"><span class="pre">hwave.initial</span></code> が作成したファイルに記録された設定も同様に確認します。
+UHFk が副格子を使わずに出力した <code class="docutils literal notranslate"><span class="pre">green</span></code> ファイルは、どの <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> でも読み込めます。
 この格子情報がないファイルも配列の形状が合えば読み込めますが、
 例えば正方格子上の <code class="docutils literal notranslate"><span class="pre">[4,</span> <span class="pre">1,</span> <span class="pre">1]</span></code> と <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">4,</span> <span class="pre">1]</span></code> は形状だけでは
 区別できません。格子情報が一致するだけでは初期状態の由来までは確認できません。</p>

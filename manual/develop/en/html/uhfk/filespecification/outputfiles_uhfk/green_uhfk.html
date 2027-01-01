@@ -371,6 +371,12 @@ from the cell of the annihilation operator, modulo <code class="docutils literal
 and <code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code> are the spin-orbital indices <span class="math notranslate nohighlight">\(2\alpha + \sigma\)</span> (the order of the Transfer file, starting from 0).</p>
 <p>The key <code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code> holds the string <code class="docutils literal notranslate"><span class="pre">&quot;e_plus_ikR&quot;</span></code>: the Hamiltonian in the
 wave-number space is <span class="math notranslate nohighlight">\(H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}\)</span>.</p>
+<p>The keys <code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>, <code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code> record the
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> of the run. UHFk (<code class="docutils literal notranslate"><span class="pre">initial</span></code>) and RPA
+(<code class="docutils literal notranslate"><span class="pre">green_init</span></code>) refuse a file whose <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> or <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> differs. Files written by
+older versions without a sublattice do not have these keys; they are read without this check.
+UHFk can read a file written without a sublattice with any <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>; RPA reads it only in a
+run without a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>.</p>
 <p>The output can be used as an initial configuration of the Green’s function
 specified by the keyword <code class="docutils literal notranslate"><span class="pre">initial</span></code> in <code class="docutils literal notranslate"><span class="pre">file.input</span></code> section.</p>
 <p>When the sublattice is considered,
@@ -379,11 +385,10 @@ The indices of the data are regarded as those of the sublattice.
 In this case the file also carries the key <code class="docutils literal notranslate"><span class="pre">green_convention</span></code> with the value
 <code class="docutils literal notranslate"><span class="pre">green_slot_first</span></code>, which records the fold-sign convention of the <code class="docutils literal notranslate"><span class="pre">green</span></code> key
 so that it can be folded back unambiguously (e.g. when reused as RPA <code class="docutils literal notranslate"><span class="pre">green_init</span></code>).
-The keys <code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>, <code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code> record the
-<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> of the run. RPA uses them to read
+UHFk refuses such a file when its <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> differs. RPA reads
 <code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code> directly when its settings are the same. When its <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> differs,
 RPA reads <code class="docutils literal notranslate"><span class="pre">green</span></code>, and only if the state keeps the translation symmetry of the original
-lattice within <span class="math notranslate nohighlight">\(10^{-3}\)</span>. A different <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> or <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> is refused.</p>
+lattice within <span class="math notranslate nohighlight">\(10^{-3}\)</span>.</p>
 <p>The following code is an example for reading the data from the output file.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"green.dat.npz"</span><span class="p">)</span>

@@ -2259,8 +2259,10 @@ This parameter specifies the filename of the initial Green’s function for RPA 
 <code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code> or <code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code> directly, preserving
 order such as staggered magnetization that the primitive-cell array
 cannot represent (issue #294).</p>
-<p>UHFk sublattice files record these settings as <code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>,
-<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>. RPA rejects a different
+<p>UHFk sublattice files, and <code class="docutils literal notranslate"><span class="pre">green</span></code> files without a sublattice, record
+these settings as <code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>,
+<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>; a file written by
+<code class="docutils literal notranslate"><span class="pre">hwave.initial</span></code> records the same settings. RPA rejects a different
 cell or spin mode. A different <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> requires the primitive
 array to reproduce the full matrix when folded back to the source
 cell. RPA rejects the file when the largest difference exceeds
@@ -2271,6 +2273,10 @@ A smaller difference, such as the asymmetry that a converged
 symmetric state keeps at the level of <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, is dropped with a
 warning. A weak order below this limit is also dropped; keep the
 UHFk <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> to retain it.</p>
+<p>A file written without a sublattice has no full matrix to compare
+with. In a run with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, RPA folds such a file of
+<code class="docutils literal notranslate"><span class="pre">hwave.initial</span></code>, and refuses that of UHFk, which has no
+<code class="docutils literal notranslate"><span class="pre">green_convention</span></code>.</p>
 <p>Older files have a sublattice array but no lattice metadata. RPA then
 finds the <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> for which the sublattice array gives the primitive
 array, assuming the current <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>,

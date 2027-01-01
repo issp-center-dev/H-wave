@@ -326,7 +326,10 @@ and the latter on the output files (such as locations to store).
 
   Reuse the original ``CellShape``, ``SubShape`` and ``enable_spin_orbital``
   settings. UHFk and ``python -m hwave.initial check`` reject incomplete
-  or mismatched UHFk lattice metadata. Archives without these markers
+  or mismatched UHFk lattice metadata. UHFk applies the same check to the
+  settings recorded in a file written by ``hwave.initial``. A ``green``
+  file that UHFk wrote without a sublattice can be read with any ``SubShape``.
+  Archives without these markers
   are still accepted if the array layout fits. Shape alone cannot
   distinguish, for example, ``[4, 1, 1]`` from ``[1, 4, 1]`` on a square
   lattice. Matching lattice metadata alone does not verify seed provenance.
