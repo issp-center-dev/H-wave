@@ -36,16 +36,20 @@ def load_gap(filename):
     return kx, ky, sigma
 
 
-def load_eigenvalues(filename):
+def load_eigenvalues(filename, *, include_gap=False):
     """Load eigenvalues from output file.
 
     Returns (ev_iter, ev_list, match_list). ``match_list[i]`` is True when the
     eigenvector lies (dominantly) in the channel's parity sector (even for
     singlet, odd for triplet) and False when it lies in the opposite-parity
     sector. For older output files without the ``match`` column, ``match_list``
-    is ``None`` (the sector is unknown and must not be inferred).
+    is ``None`` (the sector is unknown and must not be inferred). With
+    ``include_gap=True``, append the real part of the written gap's eigenvalue.
     """
     ev_iter = None
+    leader = None
+    eigen_failed = False
+    iteration_ok = None
     ev_list = []
     match_list = []
     n_rows = 0
@@ -54,8 +58,12 @@ def load_eigenvalues(filename):
         in_eigenvalue_section = False
         for line in f:
             line = line.strip()
-            if line.startswith("# Iteration eigenvalue"):
-                continue
+            if line.startswith("# leading_eigenvalue = "):
+                leader = float(line.split()[3])
+            elif line.startswith("# iteration_converged = "):
+                iteration_ok = line.endswith("= true")
+            elif line == "# eigen_converged = false":
+                eigen_failed = True
             elif line.startswith("# Eigenvalue analysis"):
                 in_eigenvalue_section = True
                 continue
@@ -76,7 +84,22 @@ def load_eigenvalues(filename):
     # or partially annotated (e.g. hand-edited) column is treated as legacy so
     # unknown-sector rows are never misclassified as opposite-parity.
     has_match = n_rows > 0 and n_with_match == n_rows
-    return ev_iter, ev_list, (match_list if has_match else None)
+    result = ev_iter, ev_list, (match_list if has_match else None)
+    if not include_gap:
+        return result
+
+    # In "both" mode the writer prefers the eigen-analysis gap even if
+    # iteration converged to another state. Never infer a leader from the
+    # spectrum, which can contain modes of the opposite parity.
+    if eigen_failed:
+        leader = ev_iter if iteration_ok else None
+    elif leader is None and iteration_ok is None:
+        leader = ev_iter  # iteration-only or legacy output
+    if leader is None or not np.isfinite(leader):
+        raise ValueError(f"{filename}: no converged gap eigenvalue")
+    if eigen_failed:
+        print(f"{filename}: eigenvalue analysis failed, using the converged iteration gap")
+    return result + (leader,)
 
 
 def drop_repeated_leader(ev_list, match_list):
@@ -216,22 +239,24 @@ def plot_eigenvalue_spectrum(ev_singlet, match_singlet, ev_triplet, match_triple
 def main():
     # Load singlet results
     kx_s, ky_s, sigma_s = load_gap("output/gap.dat")
-    ev_iter_s, ev_list_s, match_s = load_eigenvalues("output/eigenvalue.dat")
+    ev_iter_s, ev_list_s, match_s, gap_s = load_eigenvalues(
+        "output/eigenvalue.dat", include_gap=True)
 
     # Load triplet results
     kx_t, ky_t, sigma_t = load_gap("output/gap_triplet.dat")
-    ev_iter_t, ev_list_t, match_t = load_eigenvalues("output/eigenvalue_triplet.dat")
+    ev_iter_t, ev_list_t, match_t, gap_t = load_eigenvalues(
+        "output/eigenvalue_triplet.dat", include_gap=True)
 
     N = 32
 
     # Fig 1: Singlet gap function
     plot_gap_kspace(kx_s, ky_s, sigma_s,
-                    f"Singlet gap ($\\lambda = {ev_iter_s:.4f}$)",
+                    f"Singlet gap ($\\lambda = {gap_s:.4f}$)",
                     "gap_singlet.png", N)
 
     # Fig 2: Triplet gap function
     plot_gap_kspace(kx_t, ky_t, sigma_t,
-                    f"Triplet gap ($\\lambda = {ev_iter_t:.4f}$)",
+                    f"Triplet gap ($\\lambda = {gap_t:.4f}$)",
                     "gap_triplet.png", N)
 
     # Fig 3: Eigenvalue spectrum comparison
@@ -242,10 +267,10 @@ def main():
                              "eigenvalue_spectrum.png")
 
     # Print summary
-    print(f"\nSinglet: lambda_iter = {ev_iter_s:.6f}")
+    print(f"\nSinglet: lambda_gap = {gap_s:.6f}")
     print(f"  |sigma_01|/|sigma_00| = "
           f"{np.max(np.abs(sigma_s[(0,1)]))/np.max(np.abs(sigma_s[(0,0)])):.2f}")
-    print(f"Triplet: lambda_iter = {ev_iter_t:.6f}")
+    print(f"Triplet: lambda_gap = {gap_t:.6f}")
     print(f"  |sigma_00|/|sigma_01| = "
           f"{np.max(np.abs(sigma_t[(0,0)]))/np.max(np.abs(sigma_t[(0,1)])):.2f}")
 
