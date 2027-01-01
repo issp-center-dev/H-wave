@@ -305,7 +305,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. 謝辞</a></li>
 <li class="toctree-l1 current has-children current-page"><a class="current reference internal" href="#">11. Appendix</a><input aria-label="Toggle navigation of 11. Appendix" checked="" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="stdface.html">11.1. StdFaceを用いた相互作用ファイルの作成</a></li>
-<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html">11.2. エラーメッセージ一覧</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html">11.2. トラブルシューティング: エラーと警告のメッセージ</a></li>
 </ul>
 </li>
 </ul>
@@ -355,7 +355,49 @@
 <li class="toctree-l2"><a class="reference internal" href="stdface.html#id2">11.1.2. StdFaceライブラリの使用</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="message/msg-index.html">11.2. エラーメッセージ一覧</a></li>
+<li class="toctree-l1"><a class="reference internal" href="message/msg-index.html">11.2. トラブルシューティング: エラーと警告のメッセージ</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-reading">11.2.1. 失敗の現れ方</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-toml">11.2.2. パラメータファイル</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#uhfruhfk">11.2.3. 電子数、スピン、温度（UHFr、UHFk）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#uhfkrpaflex">11.2.4. 格子（UHFk、RPA、FLEX）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-files">11.2.5. 相互作用と構造のファイル</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#uhfr-def">UHFr（.def ファイル）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#uhfkrpaflex-wannier90">UHFk、RPA、FLEX（構造のファイルと Wannier90 形式のファイル）</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-initial">11.2.6. 初期状態と再開のファイル（UHFr、UHFk）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-convergence">11.2.7. 収束と結果（UHFr、UHFk）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#rpa">11.2.8. RPA</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id7">パラメータ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id8">相互作用の入力</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id9">別の実行から再利用するファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id10">計算の途中</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#flex">11.2.9. FLEX</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id11">収束と解の質</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id12">パラメータと適用範囲</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id13">再開のファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#gpu">メモリ、GPU、追加のパッケージ</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#rpaflexhwave-sc">11.2.10. ボンド分解のチャネル（RPA、FLEX、hwave_sc）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#hwave-sc">11.2.11. hwave_sc（エリアシュベルグ方程式）</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id14">設定</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#rpa-flex">先行する RPA または FLEX の実行のファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#id15">固有値</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#hwave-tsweep">11.2.12. hwave_tsweep（温度の掃引）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#troubleshooting-tools">11.2.13. ツール</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#hwave-results-python">hwave.results（Python から結果を読む）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#python-m-hwave-initial-uhfk">python -m hwave.initial（UHFk の初期状態）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="message/msg-index.html#hwave-dos-hwave-sigma-split">hwave_dos と hwave_sigma_split</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="message/msg-index.html#python">11.2.14. Python インターフェースのメッセージ</a></li>
+</ul>
+</li>
 </ul>
 </div>
 </section>
