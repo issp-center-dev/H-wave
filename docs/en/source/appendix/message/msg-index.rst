@@ -20,7 +20,7 @@ H-wave reports a problem in one of three forms.
 
      2027-01-01 10:58:48,790 ERROR qlms.uhfk: CellShape is missing. abort
 
-and the program ends with exit status 1. The name before the colon (``qlms``, ``qlms.uhfk``, ``qlms.read_input``, ``qlms.wan90``, ...) is the part of the program that found the problem. No result file is written unless the entry below says otherwise.
+  and the program ends with exit status 1. The name before the colon (``qlms``, ``qlms.uhfk``, ``qlms.read_input``, ``qlms.wan90``, ...) is the part of the program that found the problem. No result file is written unless the entry below says otherwise.
 
 - **A Python traceback.** The last line carries the message, for example
 
@@ -28,7 +28,7 @@ and the program ends with exit status 1. The name before the colon (``qlms``, ``
 
      ValueError: [file.output] values must be file names (strings); got energy = 3
 
-The lines above it show where in the program the check is; they are not needed to correct the input. The exit status is 1.
+  The lines above it show where in the program the check is; they are not needed to correct the input. The exit status is 1.
 
 - **A log line with** ``WARNING``. The calculation continues and the exit status
   is not affected. A warning names something that the program ignored, replaced
@@ -1046,7 +1046,7 @@ During the calculation
 FLEX
 ----
 
-The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. A refusal in FLEX is a Python traceback (exit status 1), and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
+The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. A refusal in FLEX is a Python traceback or, for the checks that FLEX shares with RPA (for example the range of ``T`` and ``Ncond``), an ``ERROR`` line. Both end with exit status 1, and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
 
 Convergence and the quality of the solution
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1099,9 +1099,9 @@ Convergence and the quality of the solution
 
 - ``FLEX iteration`` *n*\ ``: the self-energy settled while flex_stoner_cap was still scaling the interaction (multiplied by`` *factor*\ ``). This is not a solution of the model; the run stops and is reported as not converged.``
 
-  **Cause :** ``flex_stoner_cap`` weakens the interaction whenever the Stoner factor exceeds the cap, and the iteration became stationary while it was still doing so.
+  **Cause :** ``flex_stoner_cap`` weakens the interaction whenever the largest Stoner factor is 1 or more, and the iteration became stationary while it was still doing so.
 
-  **What to do :** Raise ``flex_stoner_cap`` towards 1. If the message returns, there is no solution below the RPA pole at these parameters.
+  **What to do :** Raise ``flex_stoner_cap`` towards 1. If the message returns even with a value close to 1, there may be no solution below the RPA pole at these parameters.
 
   **Program :** FLEX [warning]
 
@@ -1154,7 +1154,7 @@ Parameters and scope
 
   ``matsubara_frequency is restricted or reordered, but FLEX does not apply it to its outputs; the option is ignored.``
 
-  **Cause :** A key is present that has no effect in this run. FLEX always writes all Matsubara frequencies.
+  **Cause :** A key is present that has no effect in this run. FLEX does not apply ``matsubara_frequency`` to its output files.
 
   **What to do :** Remove the key, or enable the option it belongs to.
 
@@ -1218,9 +1218,9 @@ Parameters and scope
 
   ``longitudinal_bond_pairing (``\ *channel*\ ``): the eigen-solver did not converge; the eigenvalue is recorded as NaN with eigen_converged = false (the FLEX outputs are unaffected).``
 
-  **Cause :** The pairing step after the FLEX iteration failed for one channel. The FLEX outputs are valid and the exit status is unchanged.
+  **Cause :** The pairing step after the FLEX iteration failed. The FLEX outputs are not affected and the exit status is unchanged. In the case of the first message, no pairing file is written for the named channels.
 
-  **What to do :** Read ``eigen_converged`` of each channel before using its eigenvalue. See :ref:`troubleshooting_sc` for the eigenvalue solver.
+  **What to do :** After the first message, correct the cause named in *detail* and run again; pairing files of these channels in the output directory are from an earlier run. After the second, do not use the eigenvalue: ``eigen_converged = false`` marks it in the output. See :ref:`troubleshooting_sc` for the eigenvalue solver.
 
   **Program :** FLEX [error or warning]
 
@@ -1321,7 +1321,7 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 
   **Cause :** At the given wave vector the RPA denominator of the named channel (spin or charge) is close to zero: the system is at or beyond an instability, and the dressed interaction is not meaningful there.
 
-  **What to do :** Reduce the interaction or raise the temperature. In FLEX, ``flex_guard_policy = "warn"`` lets the iteration pass through such a point, but the final state is still examined (see :ref:`flex_near_instability`).
+  **What to do :** Reduce the interaction or raise the temperature. In FLEX, ``flex_guard_policy = "warn"`` lets the iteration pass through a nearly singular point, but the final state is still examined (see :ref:`flex_near_instability`).
 
   **Program :** RPA, FLEX, hwave_sc [error]
 
@@ -1398,7 +1398,7 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 hwave_sc (Eliashberg equation)
 ------------------------------
 
-A refusal of ``hwave_sc`` is a Python traceback with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
+A refusal of ``hwave_sc`` is usually a Python traceback; a missing input file is reported as an ``ERROR`` line. Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
 
 Configuration
 ^^^^^^^^^^^^^
@@ -1409,7 +1409,7 @@ Configuration
 
   ``[mode.param]`` *key*\ ``: hwave_sc looks up`` *name* ``with this exact case and misses the key, but the chi0q calculation of chi0q_mode = "calc" ignores case and may use it. Write`` *name* ``only.``
 
-  **Cause :** The first line introduces a list of keys of ``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that have an unknown name, are in the wrong table, or (``T``, ``Nmat``, ``filling``, ``mu``, ``coeff_tail``) are written in a case that ``hwave_sc`` does not look up. The run continues **without** these keys, that is, with their default values.
+  **Cause :** The first line introduces a list of keys of ``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that have an unknown name, are in the wrong table, or (``T``, ``Nmat``, ``filling``, ``mu``, ``coeff_tail``) are written in a case that ``hwave_sc`` does not look up. The run continues **without** these keys, that is, with their default values; ``T`` and ``filling`` have no default, and the run stops if they are missing.
 
   **What to do :** Correct every listed key and run again; a result obtained after this warning was computed with other settings than the file suggests.
 
@@ -1447,7 +1447,7 @@ Configuration
 
   **Cause :** ``hwave_sc`` needs ``SubShape = [1, 1, 1]`` written explicitly (an omitted ``SubShape`` means the whole ``CellShape``), and the filling given as ``filling``.
 
-  **What to do :** Add ``SubShape = [1, 1, 1]`` and ``filling`` to ``[mode.param]``.
+  **What to do :** Write ``SubShape = [1, 1, 1]`` and ``filling`` in ``[mode.param]``. If ``Ncond`` is present, replace it by the equivalent ``filling``; RPA and FLEX refuse a file that has both.
 
   **Program :** hwave_sc [error]
 

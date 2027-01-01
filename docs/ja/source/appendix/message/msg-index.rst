@@ -20,7 +20,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
      2027-01-01 10:58:48,790 ERROR qlms.uhfk: CellShape is missing. abort
 
-プログラムは終了ステータス 1 で終わる。コロンの前の名前（\ ``qlms``\ 、\ ``qlms.uhfk``\ 、\ ``qlms.read_input``\ 、\ ``qlms.wan90`` など）は、問題を見つけたプログラムの部分を表す。下の項目に断りがない限り、結果のファイルは書かれない。
+  プログラムは終了ステータス 1 で終わる。コロンの前の名前（\ ``qlms``\ 、\ ``qlms.uhfk``\ 、\ ``qlms.read_input``\ 、\ ``qlms.wan90`` など）は、問題を見つけたプログラムの部分を表す。下の項目に断りがない限り、結果のファイルは書かれない。
 
 - **Python のトレースバック。** 最後の行がメッセージである。たとえば
 
@@ -28,7 +28,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
      ValueError: [file.output] values must be file names (strings); got energy = 3
 
-それより上の行は、検査がプログラムのどこにあるかを示すもので、入力を直すためには読まなくてよい。終了ステータスは 1 である。
+  それより上の行は、検査がプログラムのどこにあるかを示すもので、入力を直すためには読まなくてよい。終了ステータスは 1 である。
 
 - ``WARNING`` **のログ行。** 計算は続き、終了ステータスは変わらない。警告は、プログラムが
   無視したもの、置き換えたもの、確かめられなかったものを述べている。したがって、結果が
@@ -522,7 +522,7 @@ UHFk、RPA、FLEX（構造のファイルと Wannier90 形式のファイル）
 
   **原因 :** ``CoulombIntra`` には 1 つの軌道のハバード項（R = 0、a = b）だけを、\ ``CoulombInter`` には異なる軌道またはサイトの間の相互作用だけを書く。項目が誤ったファイルにある。
 
-  **対処 :** その項目をもう一方のファイルに移す。2 つ目のメッセージは、オンサイトで同じ軌道の ``CoulombInter`` の行をどう書き直すか（\ ``CoulombIntra`` とオンサイトエネルギーのずれ）を説明している。
+  **対処 :** その項目をもう一方のファイルに移す。2 つ目のメッセージは、オンサイトで同じ軌道の ``CoulombInter`` の行をどう書き直すか（\ ``CoulombIntra`` とオンサイトエネルギーのシフト）を説明している。
 
   **プログラム :** UHFk, RPA, FLEX, hwave_sc [エラー]
 
@@ -895,7 +895,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   **原因 :** ``calc_type = "ring+ladder"`` は、横（スピン反転）のチャネルをオンサイトの相互作用だけで扱う。
 
-  **対処 :** ``calc_type = "ring"`` を使う。適用できる場合は ``transverse_bond_channels = true`` を使う（\ :ref:`Ch:Config_rpa` を参照）。
+  **対処 :** ``calc_type = "ring"`` を使うか、適用できる場合は ``transverse_bond_channels = true`` を使う（\ :ref:`Ch:Config_rpa` を参照）。
 
   **プログラム :** RPA [エラー]
 
@@ -960,7 +960,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   **原因 :** ``chi0q_init`` のファイルが、別の格子（\ ``CellShape``\ 、\ ``SubShape``\ ）、別の軌道の数、または別の ``calc_scheme`` （\ ``reduced`` は 4 軸、\ ``general`` は 6 軸）で計算されている。
 
-  **対処 :** ファイルを書いた実行の設定を使うか、\ ``chi0q_init`` を消す。松原振動数の数は比べられないので、\ ``Nmat`` と ``T`` がファイルのものと同じであることを自分で確かめる。
+  **対処 :** ファイルを書いた実行の設定を使うか、\ ``chi0q_init`` を消す。松原振動数の数は比較されないので、\ ``Nmat`` と ``T`` がファイルのものと同じであることを自分で確かめる。
 
   **プログラム :** RPA [エラー]
 
@@ -1002,7 +1002,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   ``file '``\ *file*\ ``' holds sparse-IR node data (frequency_grid=sparse_ir_nodes); chi0q_init requires a uniform-grid file. Re-run FLEX with [mode.param] write_densified = true.``
 
-  **原因 :** ファイルが、RPA では読めない圧縮形の FLEX の出力である。
+  **原因 :** ファイルが、RPA では読めないコンパクト形式の FLEX の出力である。
 
   **対処 :** メッセージに示されたオプションを付けて、FLEX を実行し直す。
 
@@ -1044,7 +1044,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 FLEX
 ----
 
-:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。FLEX が入力を拒否するときは Python のトレースバックになり（終了ステータス 1）、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と\ ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
+:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。FLEX が入力を拒否するときは Python のトレースバックになる。ただし、RPA と共通の検査（たとえば ``T`` や ``Ncond`` の範囲）では ``ERROR`` のログ行になる。どちらも終了ステータスは 1 で、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
 
 収束と解の質
 ^^^^^^^^^^^^
@@ -1081,7 +1081,7 @@ FLEX
 
 - ``FLEX: the final self-energy is not causal: the largest eigenvalue of (Sigma - Sigma^dag)/2i at positive Matsubara frequencies is`` *value* ``(max|Sigma| =`` *scale*\ ``), and it must not be positive.``
 
-  **原因 :** 残差がどれだけ小さくても、結果は因果律を破っている。物理的な解ではない。ファイルはすべて書かれる。
+  **原因 :** 結果は因果律を破っており、残差がどれだけ小さくても物理的な解ではない。ファイルはすべて書かれる。
 
   **対処 :** そのファイルを使わない。より高い温度で因果律を満たした実行の自己エネルギーから始め（\ ``sigma_init``\ ）、温度を段階的に下げる。
 
@@ -1097,9 +1097,9 @@ FLEX
 
 - ``FLEX iteration`` *n*\ ``: the self-energy settled while flex_stoner_cap was still scaling the interaction (multiplied by`` *factor*\ ``). This is not a solution of the model; the run stops and is reported as not converged.``
 
-  **原因 :** ``flex_stoner_cap`` は、ストーナー因子が上限を超えるたびに相互作用を弱める。それが続いている間に、反復が定常になった。
+  **原因 :** ``flex_stoner_cap`` は、最大のストーナー因子が 1 以上になるたびに相互作用を弱める。それが続いている間に、反復が定常になった。
 
-  **対処 :** ``flex_stoner_cap`` を 1 に近づける。それでもこのメッセージが出るなら、このパラメータでは RPA の極より下に解がない。
+  **対処 :** ``flex_stoner_cap`` を 1 に近づける。1 に近い値でもこのメッセージが出るなら、このパラメータでは RPA の極より下に解がない可能性がある。
 
   **プログラム :** FLEX [警告]
 
@@ -1152,7 +1152,7 @@ FLEX
 
   ``matsubara_frequency is restricted or reordered, but FLEX does not apply it to its outputs; the option is ignored.``
 
-  **原因 :** この実行では効果のないキーがある。FLEX は常にすべての松原振動数を書く。
+  **原因 :** この実行では効果のないキーがある。FLEX は ``matsubara_frequency`` を出力ファイルに適用しない。
 
   **対処 :** そのキーを消すか、それが属するオプションを有効にする。
 
@@ -1216,9 +1216,9 @@ FLEX
 
   ``longitudinal_bond_pairing (``\ *channel*\ ``): the eigen-solver did not converge; the eigenvalue is recorded as NaN with eigen_converged = false (the FLEX outputs are unaffected).``
 
-  **原因 :** FLEX の反復の後の対形成の計算が、あるチャネルで失敗した。FLEX の出力は有効で、終了ステータスは変わらない。
+  **原因 :** FLEX の反復の後の対形成の計算が失敗した。FLEX の出力には影響せず、終了ステータスは変わらない。1 つ目のメッセージの場合、示されたチャネルの対形成のファイルは書かれない。
 
-  **対処 :** 固有値を使う前に、チャネルごとの ``eigen_converged`` を確かめる。固有値ソルバーについては :ref:`troubleshooting_sc` を参照。
+  **対処 :** 1 つ目のメッセージが出たら、\ *detail* に示された原因を直して実行し直す。出力ディレクトリにこれらのチャネルの対形成のファイルがあれば、以前の実行のものである。2 つ目のメッセージが出たら、その固有値を使わない。出力には ``eigen_converged = false`` と記録されている。固有値ソルバーについては :ref:`troubleshooting_sc` を参照。
 
   **プログラム :** FLEX [エラーまたは警告]
 
@@ -1319,7 +1319,7 @@ FLEX
 
   **原因 :** 示された波数で、示されたチャネル（スピンまたは電荷）の RPA の分母が 0 に近い。系は不安定点の上か、それを越えたところにあり、そこでの有効相互作用には意味がない。
 
-  **対処 :** 相互作用を弱くするか、温度を上げる。FLEX では、\ ``flex_guard_policy = "warn"`` とすると反復がそのような点を通り抜けられるが、最終的な状態はやはり検査される（\ :ref:`flex_near_instability` を参照）。
+  **対処 :** 相互作用を弱くするか、温度を上げる。FLEX では、\ ``flex_guard_policy = "warn"`` とすると反復が特異に近い点を通り抜けられるが、最終的な状態はやはり検査される（\ :ref:`flex_near_instability` を参照）。
 
   **プログラム :** RPA, FLEX, hwave_sc [エラー]
 
@@ -1327,7 +1327,7 @@ FLEX
 
   ``so_bond_topology: max_shells=``\ *n* ``would drop bond shell(s) used by nonzero interaction records:`` *shells*\ ``. Use max_shells >=`` *m*\ ``, or remove those declarations.``
 
-  **原因 :** 殻の打ち切り（\ ``longitudinal_bond_max_shells``\ 、\ ``transverse_bond_max_shells``\ 、または ``[eliashberg]`` の ``bond_max_shells``\ ）が、入力ファイルで 0 でない値で宣言された相互作用を落とすことになる。
+  **原因 :** シェルの打ち切り（\ ``longitudinal_bond_max_shells``\ 、\ ``transverse_bond_max_shells``\ 、または ``[eliashberg]`` の ``bond_max_shells``\ ）が、入力ファイルで 0 でない値で宣言された相互作用を落とすことになる。
 
   **対処 :** 打ち切りを大きくするか外す。または、相互作用のファイルからその項目を消す。
 
@@ -1396,7 +1396,7 @@ FLEX
 hwave_sc（エリアシュベルグ方程式）
 ----------------------------------
 
-``hwave_sc`` が入力を拒否するときは、Python のトレースバックと終了ステータス 1 になる。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
+``hwave_sc`` が入力を拒否するときは、通常は Python のトレースバックになる。入力ファイルが見つからないときは ``ERROR`` のログ行になる。どちらも終了ステータスは 1 である。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
 
 設定
 ^^^^
@@ -1407,7 +1407,7 @@ hwave_sc（エリアシュベルグ方程式）
 
   ``[mode.param]`` *key*\ ``: hwave_sc looks up`` *name* ``with this exact case and misses the key, but the chi0q calculation of chi0q_mode = "calc" ignores case and may use it. Write`` *name* ``only.``
 
-  **原因 :** 最初の行に続いて、\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]`` のキーのうち、名前が知られていないもの、誤ったテーブルにあるもの、\ ``hwave_sc`` が参照しない大文字・小文字で書かれたもの（\ ``T``\ 、\ ``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ ）が並ぶ。実行は、これらのキーが **ない** ものとして、つまり既定値で続く。
+  **原因 :** 最初の行に続いて、\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]`` のキーのうち、名前が知られていないもの、誤ったテーブルにあるもの、\ ``hwave_sc`` が参照しない大文字・小文字で書かれたもの（\ ``T``\ 、\ ``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ ）が並ぶ。実行は、これらのキーが **ない** ものとして、つまり既定値で続く。ただし ``T`` と ``filling`` には既定値がなく、これらがなければ実行は止まる。
 
   **対処 :** 並んだキーをすべて直して実行し直す。この警告の後に得られた結果は、ファイルに書いたつもりの設定とは違う設定で計算されている。
 
@@ -1445,7 +1445,7 @@ hwave_sc（エリアシュベルグ方程式）
 
   **原因 :** ``hwave_sc`` には、明示的に書いた ``SubShape = [1, 1, 1]`` （\ ``SubShape`` を省くと ``CellShape`` 全体を意味する）と、\ ``filling`` による占有の指定が要る。
 
-  **対処 :** ``[mode.param]`` に ``SubShape = [1, 1, 1]`` と ``filling`` を書く。
+  **対処 :** ``[mode.param]`` に ``SubShape = [1, 1, 1]`` と ``filling`` を書く。\ ``Ncond`` があれば、等価な ``filling`` に置き換える。両方を書いたファイルは RPA と FLEX が拒否する。
 
   **プログラム :** hwave_sc [エラー]
 
@@ -1579,7 +1579,7 @@ hwave_sc（エリアシュベルグ方程式）
 
   **原因 :** ソルバーは、保証できる固有値を見つけられなかった。出力ファイルは、固有値を ``NaN``\ 、\ ``eigen_converged = false`` として書かれ、終了ステータスは 3 になる。収束していない値が、収束したものとして報告されることはない。
 
-  **対処 :** メッセージの最後の助言に従う。反復の代わりに ``solver_mode = "eigenvalue"``\ 、\ ``spectral_shift = "auto"``\ 、別の ``init_gap``\ 、またはより大きい ``max_iter`` や ``num_eigenvalues`` （\ :ref:`sc_eigen_convergence` を参照）。
+  **対処 :** メッセージの最後の助言に従う。反復の代わりに ``solver_mode = "eigenvalue"``\ 、\ ``spectral_shift = "auto"``\ 、別の ``init_gap``\ 、またはより大きい ``max_iter`` や ``num_eigenvalues`` を試す（\ :ref:`sc_eigen_convergence` を参照）。
 
   **プログラム :** hwave_sc [エラー]
 
@@ -1615,7 +1615,7 @@ hwave_sc（エリアシュベルグ方程式）
 
   **原因 :** 開始ベクトルが合わない。\ ``init_gap`` のパリティが ``pairing_type`` と逆であるか、\ ``seed_eigenvector`` のファイルが別の格子の実行のものである。
 
-  **対処 :** パリティの合う ``init_gap`` を選ぶ。種のベクトルについては :ref:`sc_seed_eigenvector` を参照。
+  **対処 :** パリティの合う ``init_gap`` を選ぶ。シード固有ベクトルについては :ref:`sc_seed_eigenvector` を参照。
 
   **プログラム :** hwave_sc [エラー]
 
@@ -1736,7 +1736,7 @@ hwave.results（Python から結果を読む）
 
   ``output`` *key*\ ``: file`` *path* ``does not exist; outputs were resolved against`` *dir* ``(base directory source:`` *source*\ ``)``
 
-  **原因 :** 求めた出力がパラメータファイルの ``[file.output]`` に書かれていないか、ファイルがパラメータファイルの示す場所にない。相対パスは、H-wave を起動したディレクトリから解決される。
+  **原因 :** 指定した出力がパラメータファイルの ``[file.output]`` に書かれていないか、ファイルがパラメータファイルの示す場所にない。相対パスは、H-wave を起動したディレクトリから解決される。
 
   **対処 :** その出力を ``[file.output]`` に加えて実行し直す。H-wave を別のディレクトリから起動した場合は ``base_dir=`` を渡す。
 
@@ -1744,7 +1744,7 @@ hwave.results（Python から結果を読む）
 
 - ``this reader needs the input file of the run; the run at`` *dir* ``was opened without one``
 
-  **原因 :** 実行が、出力ディレクトリだけから開かれている。その方法で読めるのは、エネルギーと収束の状態だけである。ほかの読み手には、格子とパラメータが要る。
+  **原因 :** 実行が、出力ディレクトリだけから開かれている。その方法で読めるのは、エネルギーと収束の状態だけである。ほかの読み込み関数には、格子とパラメータが要る。
 
   **対処 :** ``open_run(パラメータファイル)`` で実行を開く。
 
@@ -1764,7 +1764,7 @@ hwave.results（Python から結果を読む）
 
   *file* ``has no eigen_converged marker: it was written before the eigen reporting contract, and its value may not be an eigenvalue``
 
-  **原因 :** ファイルが古いバージョンの H-wave で書かれていて、読み手が必要とする規約を記録していない。
+  **原因 :** ファイルが古いバージョンの H-wave で書かれていて、読み込み関数が必要とする規約を記録していない。
 
   **対処 :** ヒントにある場合は ``legacy=True`` を渡し、\ ``meta`` に並ぶ仮定を読む。そうでなければファイルを計算し直す。
 
@@ -1774,7 +1774,7 @@ hwave.results（Python から結果を読む）
 
   *file* ``is a compact pair-space archive, which holds no full orbital legs;`` *hint*
 
-  **原因 :** ファイルが、\ ``hwave.results`` では読めない圧縮形の FLEX の出力である。
+  **原因 :** ファイルが、\ ``hwave.results`` では読めないコンパクト形式の FLEX の出力である。
 
   **対処 :** ``write_densified = true`` （1 つ目）または ``[file.output] chi_full = true`` （2 つ目）を付けて FLEX を実行する。
 
@@ -1917,7 +1917,7 @@ Python インターフェースのメッセージ
 
 - ``Get_param: key must be mod or ham or output.``
 
-  **原因 :** 入力の読み手の ``get_param`` が、知られていない名前で呼ばれた。
+  **原因 :** 入力の読み込みクラスの ``get_param`` が、知られていない名前で呼ばれた。
 
   **プログラム :** UHFr, UHFk [エラー]
 
