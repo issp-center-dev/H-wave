@@ -1593,8 +1593,10 @@ TOML形式
      ``trans_mod_sublattice``\ を直接読み込み、元の単位胞の配列では
      表せない交替磁化などの秩序を保持します（issue #294）。
 
-     UHFk は副格子を用いた場合、これらの設定を\ ``uhfk_cellshape``\ 、
-     ``uhfk_subshape``\ 、\ ``uhfk_spin_orbital``\ としてファイルに記録します。
+     UHFk は、副格子を用いた場合のファイルと、副格子を用いない場合の
+     ``green``\ ファイルに、これらの設定を\ ``uhfk_cellshape``\ 、
+     ``uhfk_subshape``\ 、\ ``uhfk_spin_orbital``\ として記録します。
+     ``hwave.initial``\ が作成したファイルにも同じ設定が記録されています。
      RPA は格子サイズまたはスピン軌道モードが異なる入力を拒否します。
      ``SubShape``\ を変更する場合、元の単位胞の配列を UHFk の副格子に
      再度折りたたんで全行列要素を照合します。差の最大値が行列の

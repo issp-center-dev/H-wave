@@ -22,6 +22,7 @@ runs ``_make_ham`` with a single block (no projection).
 Tests must be run from the repository root.
 """
 
+import json
 import os
 import tempfile
 import unittest
@@ -892,6 +893,71 @@ class TestSublatticeMeanField(unittest.TestCase):
                 np.savez(path, **{k: v for k, v in good.items() if k != missing})
                 with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "UHFk"):
                     r._read_green(path)
+
+    def test_primitive_file_records_its_cell(self):
+        """green.npz of a run without a SubShape (#523)."""
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, CELL)
+            u.Green = _green(CELL, 2, "free").reshape(-1, 2, 2, 2, 2)
+            path = os.path.join(d, _write_uhfk_files(u, d)["green_init"])
+            r = _rpa(fin, CELL)
+            with np.load(path) as data:
+                good = dict(data)
+            got = r._read_green(path)
+            np.savez(path, **{k: v for k, v in good.items() if not k.startswith("uhfk_")})
+            np.testing.assert_array_equal(got, r._read_green(path))
+            for key, value, error in (
+                    ("uhfk_cellshape", CELL[::-1], "CellShape"),
+                    ("uhfk_spin_orbital", True, "spin-orbital")):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
+                    np.savez(path, **{**good, key: value})
+                    r._read_green(path)
+
+    def test_seed_lattice(self):
+        """The settings recorded by hwave.initial (#522) are used like those
+        of UHFk."""
+        def as_seed(path):
+            with np.load(path) as data:
+                m = dict(data)
+            for marker, key in (("uhfk_cellshape", "cellshape"), ("uhfk_subshape", "subshape"),
+                                ("uhfk_spin_orbital", "spin_orbital")):
+                m[key] = np.array(json.dumps(np.asarray(m.pop(marker)).tolist()))
+            np.savez(path, initial_state_schema=np.array("1"), **m)
+
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            # No sublattice: 4x3 and 3x4 have arrays of the same shape.
+            u = _uhfk(fin, CELL)
+            u.Green = _green(CELL, 2, "free").reshape(-1, 2, 2, 2, 2)
+            path = os.path.join(d, _write_uhfk_files(u, d)["green_init"])
+            want = _rpa(fin, CELL)._read_green(path)
+            as_seed(path)
+            np.testing.assert_array_equal(_rpa(fin, CELL)._read_green(path), want)
+            with self.assertRaisesRegex(ValueError, "CellShape"):
+                _rpa(fin, CELL[::-1])._read_green(path)
+
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            symmetric = u._reshape_green(_green(SUB_CELL, 2, "mixing").reshape(-1, 2, 2, 2, 2))
+            ordered = _green(u.shape, u.norb, "mixing").reshape(symmetric.shape)
+            for name, green in (("symmetric", symmetric), ("ordered", ordered)):
+                u.Green = green
+                _write_uhfk_files(u, d)
+                as_seed(path)
+                with self.subTest(state=name):
+                    # the full matrix, and no search for the SubShape
+                    r = _rpa(fin, SUB_CELL, (2, 1, 1))
+                    with self.assertNoLogs(sol_rpa.logger, "WARNING"):
+                        got = r._read_green(path)
+                    np.testing.assert_array_equal(got, green.reshape(got.shape))
+                for target in ((1, 2, 1), (1, 1, 1)):
+                    r = _rpa(fin, SUB_CELL, target)
+                    with self.subTest(state=name, target=target):
+                        if name == "symmetric":
+                            r._read_green(path)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "SubShape"):
+                                r._read_green(path)
 
 
 class TestEpsilonKUsesTheBand(unittest.TestCase):

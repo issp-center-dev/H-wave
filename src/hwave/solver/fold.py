@@ -10,6 +10,7 @@ dense R-space array (a Green function or a Hamiltonian), in either slot
 convention; ``UHFk._reshape_green`` / ``UHFk._deflate_green`` call them.
 """
 import itertools
+import json
 import logging
 
 import numpy as np
@@ -316,7 +317,7 @@ def fold_layout(green, *, cellshape, subshape, norb_orig, ns,
     return np.ascontiguousarray(out, dtype=np.complex128)
 
 
-#: Members that describe the lattice of a UHFk sublattice file.
+#: Members that describe the lattice of a UHFk file.
 UHFK_LATTICE_MARKERS = ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital")
 
 
@@ -341,18 +342,59 @@ def read_uhfk_lattice(data, *, cellshape, label):
     return tuple(int(b) for b in sub), bool(so)
 
 
+#: The members of a ``hwave.initial`` file with the same three settings, in
+#: the order of :data:`UHFK_LATTICE_MARKERS`; each holds its value as JSON.
+_SEED_LATTICE_MEMBERS = ("cellshape", "subshape", "spin_orbital")
+
+
+def _seed_lattice(data, label):
+    """The lattice settings of a ``hwave.initial`` file under the names of
+    :data:`UHFK_LATTICE_MARKERS`."""
+    out = {}
+    for marker, key in zip(UHFK_LATTICE_MARKERS, _SEED_LATTICE_MEMBERS):
+        if key not in data:
+            raise ValueError("{}: provenance member {!r} is missing".format(label, key))
+        try:
+            out[marker] = json.loads(str(np.asarray(data[key])[()]))
+        except ValueError as exc:
+            raise ValueError("{}: provenance member {!r} is not JSON: {}".format(
+                label, key, exc)) from None
+    return out
+
+
+def recorded_lattice(data, *, cellshape, label):
+    """The SubShape and spin-orbital flag recorded in a file, or None.
+
+    The record is that of :data:`UHFK_LATTICE_MARKERS`, or, without them,
+    the provenance of a ``hwave.initial`` file (issue #522). It is validated
+    by :func:`read_uhfk_lattice`; a partial record is an error.
+    """
+    if not any(key in data for key in UHFK_LATTICE_MARKERS):
+        if "initial_state_schema" not in data:
+            return None
+        data = _seed_lattice(data, label)
+    return read_uhfk_lattice(data, cellshape=cellshape, label=label)
+
+
 def check_uhfk_restart_lattice(data, *, cellshape, subshape, enable_spin_orbital,
                                label):
     """Check a UHFk restart against its recorded layout, if present.
 
-    Return False for an archive without UHFk lattice markers. A partial
-    record is an error. Even equal-volume sublattices can index different
-    sites, and falling back to the primitive view can lose order.
+    Return False for an archive without a record (:func:`recorded_lattice`).
+    Even equal-volume sublattices can index different sites, and falling back
+    to the primitive view can lose order. A UHFk file written without a
+    sublattice loses nothing when it is folded, so it fits any SubShape.
     """
-    if not any(key in data for key in UHFK_LATTICE_MARKERS):
+    record = recorded_lattice(data, cellshape=cellshape, label=label)
+    if record is None:
         return False
-    sub, so = read_uhfk_lattice(data, cellshape=cellshape, label=label)
-    if sub != tuple(subshape):
+    sub, so = record
+    full = "green_sublattice" in data
+    if sub != (1, 1, 1) and not full:
+        raise ValueError("{}: green_sublattice is missing for the recorded SubShape {}".format(
+            label, list(sub)))
+    primitive = sub == (1, 1, 1) and not full and "uhfk_subshape" in data
+    if sub != tuple(subshape) and not primitive:
         raise ValueError("{}: UHFk SubShape {} does not match {}".format(
             label, list(sub), [int(n) for n in subshape]))
     if so != enable_spin_orbital:

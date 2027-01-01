@@ -581,6 +581,86 @@ class TestCheck(_Tmp):
                     self.assertIn(word, records.output[0])
                 self.assert_refused(toml, path, "SubShape", "[4, 1, 1]", str(list(sub)))
 
+    def run_refused(self, toml, *words):
+        with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+            with self.assertRaises(SystemExit) as exc:
+                _run_hwave(toml)
+        self.assertEqual(exc.exception.code, 1)
+        for word in words:
+            self.assertIn(word, records.output[0])
+
+    def test_solver_checks_the_lattice_of_a_seed(self):
+        """A seed records its lattice as provenance, which the solver reads
+        too (#522)."""
+        _, seed = self.written_neel()
+        for sub in ((4, 1, 1), (1, 1, 1)):
+            with self.subTest(subshape=sub):
+                toml = self.square(subshape=sub)
+                _set_run(toml, initial=str(seed))
+                self.run_refused(toml, "SubShape", "[2, 2, 1]", str(list(sub)))
+        toml, _ = self.written_neel()
+        good = _load(seed)
+        for key, value, message in (
+                ("cellshape", "[2, 8, 1]", "CellShape"),
+                ("spin_orbital", "true", "enable_spin_orbital"),
+                ("subshape", "[2, 2", "not JSON"), ("subshape", None, "missing")):
+            with self.subTest(key=key, value=value):
+                m = {k: v for k, v in good.items() if k != key}
+                if value is not None:
+                    m[key] = np.array(value)
+                _save(seed, m)
+                _set_run(toml, initial=str(seed))
+                self.run_refused(toml, message)
+        # the primitive view may have lost the order
+        _save(seed, {k: v for k, v in good.items() if k != "green_sublattice"})
+        self.run_refused(toml, "green_sublattice is missing")
+        self.assert_refused(toml, seed, "green_sublattice is missing")
+
+    def test_primitive_seed_needs_its_subshape(self):
+        """The solver and ``check`` agree: the exact SubShape of the seed."""
+        ferro = _user(_spec([_e(cz=1.0)], ("0", "0", "0"), (1, 1, 1)))
+        seed = self.write(self.square(subshape=(1, 1, 1)), ferro)
+        toml = self.square(subshape=(2, 1, 1))
+        _set_run(toml, initial=str(seed))
+        self.run_refused(toml, "SubShape", "[1, 1, 1]", "[2, 1, 1]")
+        self.assert_refused(toml, seed, "subshape")
+
+    def test_primitive_file_records_its_cell(self):
+        """Without a sublattice the cell is recorded as well (#523): 4x3 and
+        3x4 have arrays of the same shape."""
+        from hwave.initial.writer import check_initial_state
+
+        def square(cell, sub=(1, 1, 1)):
+            toml = self.square(subshape=sub)
+            _edit(toml, lambda d: d["mode"]["param"].update(CellShape=list(cell)))
+            return toml
+
+        src = square((4, 3, 1))
+        _set_run(src, initial=None, mix=1.0)
+        _run_hwave(src)
+        path = os.path.join(os.path.dirname(src), "output", "green.npz")
+        saved = _load(path)
+        toml = square((3, 4, 1))
+        _set_run(toml, initial=path)
+        self.run_refused(toml, "green.npz", "CellShape", "[4 3 1]", "[3, 4, 1]")
+        self.assert_refused(toml, path, "CellShape")
+
+        # a file without the members is read as before
+        old = os.path.join(os.path.dirname(path), "old.npz")
+        _save(old, {k: v for k, v in saved.items() if not k.startswith("uhfk_")})
+        _set_run(toml, initial=old)
+        _run_hwave(toml)
+
+        # folding a primitive file loses nothing: any SubShape may read it
+        for sub in ((1, 1, 1), (2, 1, 1)):
+            with self.subTest(subshape=sub):
+                toml = square((4, 3, 1), sub)
+                _set_run(toml, initial=path)
+                check_initial_state(toml)
+                _run_hwave(toml)
+                again = _load(os.path.join(os.path.dirname(toml), "output", "green.npz"))
+                np.testing.assert_allclose(again["green"], saved["green"], rtol=0, atol=1e-14)
+
     def test_restart_metadata_checked_before_use(self):
         toml, seed = self.written_neel()
         g = _load(seed)["green_sublattice"]

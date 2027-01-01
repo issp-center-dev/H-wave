@@ -2003,8 +2003,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      order such as staggered magnetization that the primitive-cell array
      cannot represent (issue #294).
 
-     UHFk sublattice files record these settings as ``uhfk_cellshape``,
-     ``uhfk_subshape`` and ``uhfk_spin_orbital``. RPA rejects a different
+     UHFk sublattice files, and ``green`` files without a sublattice, record
+     these settings as ``uhfk_cellshape``,
+     ``uhfk_subshape`` and ``uhfk_spin_orbital``; a file written by
+     ``hwave.initial`` records the same settings. RPA rejects a different
      cell or spin mode. A different ``SubShape`` requires the primitive
      array to reproduce the full matrix when folded back to the source
      cell. RPA rejects the file when the largest difference exceeds

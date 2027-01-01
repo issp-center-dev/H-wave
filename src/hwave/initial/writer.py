@@ -950,7 +950,7 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
                 norb_orig=problem.norb_orig, ns=problem.ns)
         except ValueError as exc:
             raise InitialStateError("{}: green: shape: {}".format(path, exc)) from None
-        if "green_convention" not in members:
+        if "green_convention" not in members and not lattice_checked:
             warnings.append("green: no green_convention marker; the solver folds it with "
                             "the offset on the first slot")
     elif not sub and "green" in members:
