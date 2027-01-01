@@ -58,6 +58,14 @@ under <span class="math notranslate nohighlight">\(q \to -q\)</span> (for which 
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_unit</span></code> and <code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>:</p>
 <p>These arrays refer to the information of the wave number vectors. See <a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html#subsec-eigen-uhfk-dat"><span class="std std-ref">Output files of UHFk</span></a> for details.</p>
+<p>When reusing <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> with <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> or <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, keep the
+original momentum grid and row order. If present, <code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>
+must list the current FFT grid in C order (last axis fastest), modulo
+each grid dimension. For a sublattice use the grid <strong>after</strong> folding.
+For example, a <span class="math notranslate nohighlight">\(32 \times 32\)</span> grid and a <span class="math notranslate nohighlight">\(64 \times 16\)</span>
+grid have the same number of points but different momenta. Regenerate
+the file after changing the grid. With older files that lack the index
+the solver cannot check the row order.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">index_convention</span></code>:</p>
 <p>A string marker (always <code class="docutils literal notranslate"><span class="pre">&quot;spin_block&quot;</span></code>) recording that the spin-orbital axes are ordered as spin*norb+orb (spin-block), distinct from UHFk’s interleaved 2*orb+spin output. A <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> file lacking this marker (for example a file written by 1.0.x) is rejected when reloaded in spin-orbital mode. The order of the axes itself is the same as in 1.0.x; what changed is the order of the indices in the Transfer file (see <a class="reference internal" href="../inputfiles/interaction.html#rpa-so-index-migration"><span class="std std-ref">the migration of RPA spin-orbital input</span></a>).</p>

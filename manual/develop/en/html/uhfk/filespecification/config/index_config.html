@@ -325,6 +325,17 @@ This parameter specifies the filename of the initial configuration
 of the one-body Green’s function.
 The input file is in NumPy binary format that corresponds to the output format of
 <code class="docutils literal notranslate"><span class="pre">green</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section.</p>
+<p>For a primitive cell, the NPZ archive must contain <code class="docutils literal notranslate"><span class="pre">green</span></code>.
+For a sublattice, UHFk uses <code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code> when present.
+Otherwise it folds <code class="docutils literal notranslate"><span class="pre">green</span></code> into the sublattice. If the required data
+are missing, the run stops. To start from zero, omit <code class="docutils literal notranslate"><span class="pre">initial</span></code> and
+set <code class="docutils literal notranslate"><span class="pre">initial_mode</span> <span class="pre">=</span> <span class="pre">&quot;zero&quot;</span></code>.</p>
+<p>Reuse the original <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>
+settings. UHFk and <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">hwave.initial</span> <span class="pre">check</span></code> reject incomplete
+or mismatched UHFk lattice metadata. Archives without these markers
+are still accepted if the array layout fits. Shape alone cannot
+distinguish, for example, <code class="docutils literal notranslate"><span class="pre">[4,</span> <span class="pre">1,</span> <span class="pre">1]</span></code> from <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">4,</span> <span class="pre">1]</span></code> on a square
+lattice. Matching lattice metadata alone does not verify seed provenance.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">initial_mode</span></code></p>
 <p><strong>Type :</strong>

@@ -64,18 +64,25 @@ The Hamiltonian is:</p>
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
     c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
-  + \sum_{i,\alpha\neq\beta} V_{\alpha\beta}\,
-    n_{i\alpha} n_{i\beta}\]</div>
-<p>with on-site Coulomb repulsion <span class="math notranslate nohighlight">\(U = 0.4\)</span> and
-inter-orbital Coulomb interaction <span class="math notranslate nohighlight">\(V\)</span>.</p>
+  + \frac{1}{2}\sum_{i,\mathbf{R},\alpha,\beta}
+    V_{\alpha\beta}(\mathbf{R})\,n_{i\alpha} n_{i+\mathbf{R},\beta}\]</div>
+<p>The on-site repulsion is <span class="math notranslate nohighlight">\(U = 0.4\)</span>. The inter-site interaction
+<span class="math notranslate nohighlight">\(V\)</span> couples molecules both within and between cells. For example,
+<code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code> gives 0.32 between the two molecules in the same
+cell and 0.2048 between copies of the same orbital in adjacent cells
+along <span class="math notranslate nohighlight">\(x\)</span>. Each bond is listed in both directions, hence the factor
+<span class="math notranslate nohighlight">\(1/2\)</span>. The on-site terms <span class="math notranslate nohighlight">\(V_{\alpha\alpha}(0)\)</span> vanish.</p>
 <p>This sample is based on the conduction layer model of the organic conductor
 <span class="math notranslate nohighlight">\(\beta\)</span>-(meso-DMBEDT-TTF)<span class="math notranslate nohighlight">\(_2\)</span>PF<span class="math notranslate nohighlight">\(_6\)</span>,
 with transfer integrals obtained from extended Huckel calculations. <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
 </section>
 <section id="theory">
 <h2><span class="section-number">6.2.3. </span>Theory<a class="headerlink" href="#theory" title="Link to this heading">¶</a></h2>
-<section id="superconducting-susceptibility">
-<h3>Superconducting susceptibility<a class="headerlink" href="#superconducting-susceptibility" title="Link to this heading">¶</a></h3>
+<section id="spin-and-charge-susceptibilities">
+<h3>Spin and charge susceptibilities<a class="headerlink" href="#spin-and-charge-susceptibilities" title="Link to this heading">¶</a></h3>
+<p>The formulas below use the sample’s momentum-only pairing vertex with
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">1]</span></code>. See <a class="reference internal" href="#sc-bond-site-example"><span class="std std-ref">Comparing the two treatments on the same lattice</span></a> for the effect
+of including the exchange of inter-site interactions.</p>
 <p>The RPA charge susceptibility <span class="math notranslate nohighlight">\(\hat{X}^c\)</span> and spin susceptibility
 <span class="math notranslate nohighlight">\(\hat{X}^s\)</span> are given by:</p>
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-1">
@@ -705,7 +712,12 @@ which uses the same susceptibility and writes <code class="docutils literal notr
 <section id="gap-function">
 <h3>Gap function<a class="headerlink" href="#gap-function" title="Link to this heading">¶</a></h3>
 <p>The following figures show the gap function <span class="math notranslate nohighlight">\(\Sigma_{\alpha\beta}(\mathbf{k})\)</span>
-in momentum space obtained from the self-consistent iteration.</p>
+in momentum space. With the sample’s <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>, the gap file
+and its plot use the leading eigenvector from the converged eigenvalue
+analysis. The title gives the real part of <code class="docutils literal notranslate"><span class="pre">leading_eigenvalue</span></code>. If this
+analysis fails but the iteration converges, the script warns and uses
+the iteration result saved in the gap file. If neither method converges,
+the script stops before plotting.</p>
 <p><strong>Singlet channel</strong> (<span class="math notranslate nohighlight">\(\lambda \approx 0.96\)</span>):</p>
 <figure class="align-center" id="id18">
 <a class="reference internal image-reference" href="../../_images/gap_singlet.png"><img alt="../../_images/gap_singlet.png" src="../../_images/gap_singlet.png" style="width: 90%;" />
@@ -1344,7 +1356,8 @@ At <span class="math notranslate nohighlight">\(T = 0.1\)</span> with the same p
 (singlet): the triplet leads narrowly, in line with Ref. <a class="footnote-reference brackets" href="#id2" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>, where the
 triplet SC state competes with the singlet for <span class="math notranslate nohighlight">\(T &gt; 0.05\)</span>.</p>
 <p>The two molecules of the unit cell are different sites, which the input
-declares with <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">1]</span></code>: their in-cell interaction (the
+declares with <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">1]</span></code>. With the momentum-only vertex
+(see <a class="reference internal" href="#sc-bond-site-example"><span class="std std-ref">Comparing the two treatments on the same lattice</span></a> for a comparison), their in-cell interaction (the
 <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code> inter-orbital <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> row) then enters, like every other
 inter-molecule interaction, through its density-density (Hartree) part only,
 as in Ref. <a class="footnote-reference brackets" href="#id2" id="id4" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>. Without the key it would be treated as an interaction within
@@ -2916,6 +2929,62 @@ them out entirely. Results for input with off-site <code class="docutils literal
 silently applied before, is now refused, and so is a nonzero <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code>
 <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> row of an orbital with itself.</p>
 </div>
+<section id="comparing-the-two-treatments-on-the-same-lattice">
+<span id="sc-bond-site-example"></span><h3>Comparing the two treatments on the same lattice<a class="headerlink" href="#comparing-the-two-treatments-on-the-same-lattice" title="Link to this heading">¶</a></h3>
+<p>Which pairing channel leads can depend on how exchange is treated.
+Use copies of the two tutorial inputs (<code class="docutils literal notranslate"><span class="pre">input.toml</span></code> and
+<code class="docutils literal notranslate"><span class="pre">input_triplet.toml</span></code>) with the supplied hopping and interaction files.
+Set <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">=</span> <span class="pre">0.12</span></code> in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> and <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>
+in <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>. Keep the <span class="math notranslate nohighlight">\(32 \times 32 \times 1\)</span> grid,
+<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code> and the default <code class="docutils literal notranslate"><span class="pre">g2_tail</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+<ul class="simple">
+<li><p>For the momentum-only vertex, set <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">1.0</span></code> in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>.</p></li>
+<li><p>For the bond vertex, replace the <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> line in the sample with
+<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> and set <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span> <span class="pre">=</span> <span class="pre">1.0</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>.</p></li>
+</ul>
+<p>Run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input_triplet.toml</span></code> for each
+row. Both paths compute their own static bubble. Read the real part of
+<code class="docutils literal notranslate"><span class="pre">leading_eigenvalue</span></code> in each eigenvalue file.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Vertex</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">orbital_site</span></code></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_S\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_T\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Momentum only</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code></p></td>
+<td><p>0.569726</p></td>
+<td><p>0.575253</p></td>
+</tr>
+<tr class="row-odd"><td><p>Momentum only</p></td>
+<td><p>omitted</p></td>
+<td><p>0.616619</p></td>
+<td><p>0.606384</p></td>
+</tr>
+<tr class="row-even"><td><p>Bond-resolved</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code></p></td>
+<td><p>0.725880</p></td>
+<td><p>0.714125</p></td>
+</tr>
+</tbody>
+</table>
+<p>The first row treats the two molecules as distinct sites. Omitting the
+site labels in the second row makes the momentum-only vertex include the
+exchange of the inter-orbital <span class="math notranslate nohighlight">\(R=0\)</span> interaction. This change alone
+reverses the order of the channels. The bond vertex includes exchange
+both within and between cells, independently of the site labels.
+Both channels stay below the instability threshold at this temperature.</p>
+<p>As a check, moving the second molecule’s representative by two cells
+along <span class="math notranslate nohighlight">\(x\)</span> and updating the hopping and interaction displacements
+leaves the first and third rows unchanged. The second row depends on
+which interactions fall inside the chosen cell. A smaller version of
+this check runs in <code class="docutils literal notranslate"><span class="pre">tests/test_tutorial_inputs.py</span></code>.</p>
+</section>
 </section>
 <section id="what-each-mode-accepts">
 <h2><span class="section-number">6.2.14. </span>What each mode accepts<a class="headerlink" href="#what-each-mode-accepts" title="Link to this heading">¶</a></h2>
