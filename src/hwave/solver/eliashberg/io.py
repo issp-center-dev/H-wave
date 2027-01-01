@@ -2465,8 +2465,16 @@ def _check_uniform_green_grid(data_g, green_path, nmat_g, run_beta):
             green_path, run_beta)
 
 
+#: for a Green function that no H-wave FLEX run wrote
+_UNSTAMPED_GREEN_HINT = (
+    "If another program wrote the file and its Green function belongs to the "
+    "interactions of this run, each off-site row placed on the same bond as the "
+    "Transfer row with the same (R, a, b), add the member sc_vertex_version = {} "
+    "to the file.".format(PLACEMENT_VERSION))
+
+
 def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green", *,
-                    run_beta=None):
+                    run_beta=None, interactions=None):
     """Load an external ``[eliashberg] bond_green`` archive.
 
     The file sets the frequency count, but its grid must agree with the
@@ -2474,7 +2482,10 @@ def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green", *,
     ``green`` array of shape ``(nblock, nfreq, nvol, norb, norb)`` -- what
     ``flex.save_results`` writes -- with ``nvol = Nx*Ny*Nz`` and the same
     ``norb`` as the model; anything else raises rather than being reshaped
-    into silent nonsense.
+    into silent nonsense. With ``interactions`` (the run's raw declaration
+    tables) a file without the placement stamp of issue #232 is refused when
+    an off-site row is not symmetric under ``R -> -R``, as on the ordinary
+    FLEX path (issue #524).
 
     Returns ``(green, nfreq)`` with ``green`` in the sc.py layout
     ``(norb, norb, Nx, Ny, Nz, nfreq)``.
@@ -2490,6 +2501,10 @@ def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green", *,
             "{} file {} has no 'green' array (keys: {}); the expected format "
             "is the H-wave green.npz written by the FLEX/UHF solvers."
             .format(label, green_path, list(data_g.files)))
+    if interactions is not None:
+        check_placement_stamp(
+            data_g, green_path, interactions, grid=(Nx, Ny, Nz),
+            what="{} file".format(label), unstamped_hint=_UNSTAMPED_GREEN_HINT)
     green_raw = data_g["green"]
     if green_raw.ndim != 5:
         raise ValueError(

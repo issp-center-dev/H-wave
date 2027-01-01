@@ -848,7 +848,7 @@ def _vertex_bond(run):
     green_carrier = _build_bond_green(
         run.eigenvalues, run.eigenvectors, run.mu, run.beta, run.nmat,
         bond_coeff_tail_requested, run.bond_green,
-        spin_orbital_mode=False)
+        spin_orbital_mode=False, interactions=run.interactions)
     run.green_kw = green_carrier.full_sc
     if run.bond_green is not None:
         nmat_green = run.green_kw.shape[-1]

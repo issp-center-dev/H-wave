@@ -2514,6 +2514,10 @@ def _numeric_rows(path):
     return rows
 
 
+class _Reached(Exception):
+    """The run got past the checks of the external Green function."""
+
+
 class TestBondGreenExternalGreenFunction(_ApproxTestCase):
 
     def setUp(self):
@@ -2606,6 +2610,54 @@ class TestBondGreenExternalGreenFunction(_ApproxTestCase):
                                        side_effect=AssertionError("built operator")):
                     with self.assertRaisesRegex(ValueError, error):
                         sc.calc_eliashberg(inp)
+
+    def test_bond_green_checks_the_bond_placement(self):
+        """Issue #524: a file without the placement stamp (#232) is refused
+        when an off-site row is not symmetric under R -> -R, as on the
+        ordinary FLEX path."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        # inter-orbital V on the bond (R, 0, 1) only, with the Hermitian
+        # partner (-R, 1, 0)
+        one_sided = [((1, 0, 0), (0, 1), 0.5), ((-1, 0, 0), (1, 0), 0.5)]
+        mirrored = one_sided + [((-1, 0, 0), (0, 1), 0.5), ((1, 0, 0), (1, 0), 0.5)]
+        gpath = os.path.join(self.tmp_path, "green.npz")
+
+        def run(entries, cell=(4, 4, 1), **members):
+            _write_w90(ci, 2, entries)
+            inp = _two_orbital_input(self.tmp_path, ci, bond_channels=True,
+                                     bond_green=gpath)
+            inp["mode"]["param"]["CellShape"] = list(cell)
+            _bare_green_npz(gpath, inp)
+            with np.load(gpath) as data:
+                green = data["green"]
+            np.savez(gpath, green=green, **members)
+            with mock.patch.object(sc_static, "_build_bond_operator",
+                                   side_effect=_Reached):
+                sc.calc_eliashberg(inp)
+
+        for members, stamp in (({}, "absent"),
+                               ({"sc_vertex_version": np.int64(2)}, "2")):
+            with self.subTest(stamp=stamp):
+                with self.assertRaisesRegex(
+                        ValueError, r"bond_green file .*sc_vertex_version {}\)"
+                                    r".*CoulombInter".format(stamp)) as cm:
+                    run(one_sided, **members)
+                # the way out for a file of another program
+                self.assertEqual("another program" in str(cm.exception),
+                                 stamp == "absent")
+                with self.assertRaises(_Reached):
+                    run(mirrored, **members)
+        with self.assertRaises(_Reached):
+            run(one_sided, sc_vertex_version=np.int64(3))
+
+        # compared on the grid of the run: a step along an axis of two sites
+        # is its own reverse
+        for axis, accepted in ((0, True), (1, False), (2, False)):
+            r = tuple(int(i == axis) for i in range(3))
+            row = [(r, (0, 1), 0.5), (tuple(-x for x in r), (1, 0), 0.5)]
+            with self.subTest(axis=axis):
+                with self.assertRaises(_Reached if accepted else ValueError):
+                    run(row, cell=(2, 3, 4))
 
     def test_bond_green_matching_grid_and_legacy_file_agree(self):
         """The file sets Nmat even if the configured count differs."""

@@ -1202,20 +1202,30 @@ def placement_sensitive_types(interactions, grid=None):
             and _offsite_mirror_asymmetry(interactions[t], grid=grid) > 0.0]
 
 
-def check_placement_stamp(data, path, interactions, grid=None, what="FLEX file"):
+def check_placement_stamp(data, path, interactions, grid=None, what="FLEX file", unstamped_hint=""):
     """Refuse a FLEX artifact written before the bond-placement correction
     of issue #232 (``sc_vertex_version`` absent or below
     :data:`PLACEMENT_VERSION`) when the declaration is placement-sensitive;
-    accept it otherwise."""
+    accept it otherwise. ``unstamped_hint``, for an input that another
+    program may have written, tells what to do with a file without a stamp."""
     ver = _decode_version_stamp(data, "sc_vertex_version", path)
     if ver is not None and ver >= PLACEMENT_VERSION:
         return
     sensitive = placement_sensitive_types(interactions, grid)
     if sensitive:
+        rows = ("{} declare(s) off-site rows that are not symmetric under "
+                "R -> -R".format(", ".join(sensitive)))
+        if ver is None and unstamped_hint:
+            # the writer may be any program: nothing is known about the placement
+            raise ValueError(
+                "{} '{}' carries no placement stamp (sc_vertex_version absent), and {}: an "
+                "H-wave file without the stamp was written before the bond-placement "
+                "correction of issue #232 and has such a row on the bond opposite its "
+                "Transfer row; regenerate it with the current code. {}".format(
+                    what, path, rows, unstamped_hint))
         raise ValueError(
             "{} '{}' was written before the bond-placement correction of issue #232 "
             "(sc_vertex_version {}), which put an off-site row on the bond opposite its "
-            "Transfer row, and {} declare(s) off-site rows that are not symmetric under "
-            "R -> -R, so the file describes a different Hamiltonian; regenerate it with "
-            "the current code.".format(what, path, "absent" if ver is None else ver,
-                                       ", ".join(sensitive)))
+            "Transfer row, and {}, so the file describes a different Hamiltonian; "
+            "regenerate it with the current code.".format(
+                what, path, "absent" if ver is None else ver, rows))

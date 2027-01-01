@@ -2932,6 +2932,14 @@ each off-site row acts on the bond it was declared on.
   ``beta`` are accepted with a warning, so check the temperature yourself.
   If present, ``freq_index`` must enumerate the full centered grid in order
   and ``momentum_convention`` must be ``e_plus_ikR``.
+  When the interactions have an off-site part that is not symmetric under
+  :math:`R \to -R` on the lattice of the run (displacements are compared
+  modulo ``CellShape``), the file must also carry ``sc_vertex_version``
+  of 3 or later, which a FLEX ``green.npz`` has: an older
+  FLEX run put such a row on the opposite bond. Run FLEX again for an old
+  file. Add this member to a file of another program only if its Green
+  function belongs to the interactions of the run, with each off-site row
+  on the bond of the Transfer row with the same ``(R, a, b)``.
 - **Keys.** ``bond_max_shells`` keeps that many off-site shells (ordered by
   bond length; shell 0 is the on-site point) and refuses a cutoff that would
   drop a declared nonzero coefficient (declared-zero shells may be cut).
