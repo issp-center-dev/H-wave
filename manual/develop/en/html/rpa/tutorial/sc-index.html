@@ -1,40 +1,353 @@
-<!DOCTYPE html>
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="6.3. File specifications" href="../filespecification/fi-index.html"><link rel="prev" title="6.1. Tutorial" href="tu-index.html">
+        <link rel="prefetch" href="../../_static/Hwave_logo.png" as="image">
+        <link rel="prefetch" href="../../_static/Hwave_logo.png" as="image">
 
-<html lang="en" data-content_root="../../">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
+        <title>6.2. Tutorial: Eliashberg equation solver - H-wave Users Guide 2.0.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=c053f535" />
+    
+    
 
-    <title>6.2. Tutorial: Eliashberg equation solver &#8212; H-wave Users Guide 2.0.0 documentation</title>
-    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
-    <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
-    <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
-    <script src="../../_static/documentation_options.js?v=51b770b3"></script>
-    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
-    <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" />
-    <link rel="next" title="6.3. File specifications" href="../filespecification/fi-index.html" />
-    <link rel="prev" title="6.1. Tutorial" href="tu-index.html" />
-   
-  <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
+
+<style>
+  body {
+    --color-code-background: #f0f0f0;
+  --color-code-foreground: black;
+  --color-brand-primary: #1a5276;
+  --color-brand-content: #1a5276;
+  --color-background-primary: #f5f3ef;
+  --color-background-secondary: #eae7e0;
+  --color-background-border: #d5d0c8;
+  --color-admonition-background: #e8e4dc;
+  --color-foreground-primary: #2c2c2c;
+  --color-foreground-secondary: #504e4a;
   
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
 
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">H-wave Users Guide 2.0.0 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo only-light" src="../../_static/Hwave_logo.png" alt="Light Logo"/>
+    <img class="sidebar-logo only-dark" src="../../_static/Hwave_logo.png" alt="Dark Logo"/>
+  </div>
   
   
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a><input aria-label="Toggle navigation of 2. Basic usage" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/initial_states.html">2.1. Candidate initial states (preview)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_scan.html">2.2. Tables of observables across runs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_plots.html">2.5. Plotting results</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a><input aria-label="Toggle navigation of 4. Coordinate-space UHF (UHFr)" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../uhfr/tutorial/tu-index.html">4.1. Tutorial</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../uhfr/filespecification/fi-index.html">4.2. File specifications</a><input aria-label="Toggle navigation of 4.2. File specifications" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../uhfr/filespecification/config/index_config.html">4.2.1. Parameter file</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/index_inputfiles.html">4.2.2. Input files for UHFr</a><input aria-label="Toggle navigation of 4.2.2. Input files for UHFr" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Trans_file.html">Trans file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/InterAll_file.html">InterAll file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/CoulombIntra_file.html">CoulombIntra file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/CoulombInter_file.html">CoulombInter file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Hund_file.html">Hund file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/PairHop_file.html">PairHop file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Exchange_file.html">Exchange file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Ising_file.html">Ising file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/PairLift_file.html">PairLift file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Initial_file.html">Initial file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/OneBodyG_file.html">OneBodyG file</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/index_outputfiles.html">4.2.3. Output files for UHFr</a><input aria-label="Toggle navigation of 4.2.3. Output files for UHFr" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/energy.html">Energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/eigen.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/green.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/scf_status.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a><input aria-label="Toggle navigation of 5. Wave-number space UHF (UHFk)" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../uhfk/tutorial/tu-index.html">5.1. Tutorial</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../uhfk/filespecification/fi-index.html">5.2. File specifications</a><input aria-label="Toggle navigation of 5.2. File specifications" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../uhfk/filespecification/config/index_config.html">5.2.1. Parameter files</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. Input files for UHFk</a><input aria-label="Toggle navigation of 5.2.2. Input files for UHFk" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/geometry.html">Geometry input file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/interaction.html">Interaction definition files</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/index_outputfiles_uhfk.html">5.2.3. Output files of UHFk</a><input aria-label="Toggle navigation of 5.2.3. Output files of UHFk" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/energy_uhfk.html">energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/green_uhfk.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../rpa-index.html">6. Random Phase Approximation (RPA)</a><input aria-label="Toggle navigation of 6. Random Phase Approximation (RPA)" checked="" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../filespecification/fi-index.html">6.3. File specifications</a><input aria-label="Toggle navigation of 6.3. File specifications" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../filespecification/config/index_config.html">6.3.1. Parameter files</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../filespecification/inputfiles/index_inputfiles.html">6.3.2. Input files for RPA</a><input aria-label="Toggle navigation of 6.3.2. Input files for RPA" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/inputfiles/geometry.html">Geometry input file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/inputfiles/interaction.html">Interaction definition files</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../filespecification/outputfiles/index_outputfiles.html">6.3.3. Output files of RPA</a><input aria-label="Toggle navigation of 6.3.3. Output files of RPA" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html">chiq and chi0q</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#data-format-of-chi0q">Data format of chi0q</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#data-format-of-chiq">Data format of chiq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#bond-resolved-dynamic-eliashberg-pairing-outputs">Bond-resolved dynamic Eliashberg pairing outputs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#example-for-reading-data">Example for reading data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../filespecification/outputfiles/scf_status_flex.html">scf_status (FLEX)</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a><input aria-label="Toggle navigation of 7. Fluctuation Exchange Approximation (FLEX)" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../flex/tutorial/tu-index.html">7.1. Tutorial: FLEX solver</a></li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a><input aria-label="Toggle navigation of 8. Algorithms" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/uhf.html">8.1. Unrestricted Hartree-Fock method</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/rpa.html">8.2. Random Phase Approximation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/eliashberg.html">8.3. Linearized Eliashberg equation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/rpa_flex_equivalence.html">8.4. RPA and FLEX: support and equivalence</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a><input aria-label="Toggle navigation of 11. Appendix" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../appendix/stdface.html">11.1. Generation of interaction files using StdFace library</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../appendix/message/msg-index.html">11.2. List of error messages</a></li>
+</ul>
+</li>
+</ul>
 
-  </head><body>
-  
+</div>
+</div>
 
-    <div class="document">
-      <div class="documentwrapper">
-        <div class="bodywrapper">
-          
-
-          <div class="body" role="main">
-            
-  <section id="tutorial-eliashberg-equation-solver">
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../_sources/rpa/tutorial/sc-index.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="tutorial-eliashberg-equation-solver">
 <h1><span class="section-number">6.2. </span>Tutorial: Eliashberg equation solver<a class="headerlink" href="#tutorial-eliashberg-equation-solver" title="Link to this heading">¶</a></h1>
 <p>This tutorial demonstrates how to use <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>,
 the linearized Eliashberg equation solver included in H-wave.
@@ -59,6 +372,7 @@ linearized Eliashberg equation.</p></li>
 <p>This tutorial uses a <strong>two-orbital tight-binding model</strong> on a
 two-dimensional square lattice at 3/4 filling.
 The Hamiltonian is:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-0">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-0">
 <span class="eqno">(6.1)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-0" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
@@ -66,6 +380,7 @@ The Hamiltonian is:</p>
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
   + \frac{1}{2}\sum_{i,\mathbf{R},\alpha,\beta}
     V_{\alpha\beta}(\mathbf{R})\,n_{i\alpha} n_{i+\mathbf{R},\beta}\]</div>
+</div>
 <p>The on-site repulsion is <span class="math notranslate nohighlight">\(U = 0.4\)</span>. The inter-site interaction
 <span class="math notranslate nohighlight">\(V\)</span> couples molecules both within and between cells. For example,
 <code class="docutils literal notranslate"><span class="pre">coulombinter.dat</span></code> gives 0.32 between the two molecules in the same
@@ -85,10 +400,14 @@ with transfer integrals obtained from extended Huckel calculations. <a class="fo
 of including the exchange of inter-site interactions.</p>
 <p>The RPA charge susceptibility <span class="math notranslate nohighlight">\(\hat{X}^c\)</span> and spin susceptibility
 <span class="math notranslate nohighlight">\(\hat{X}^s\)</span> are given by:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-1">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-1">
 <span class="eqno">(6.2)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-1" title="Link to this equation">¶</a></span>\[\hat{X}^c = (\hat{I} + \hat{X}^{(0)} (\hat{U} + 2\hat{V}))^{-1} \hat{X}^{(0)}\]</div>
+</div>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-2">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-2">
 <span class="eqno">(6.3)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-2" title="Link to this equation">¶</a></span>\[\hat{X}^s = (\hat{I} - \hat{X}^{(0)} \hat{U})^{-1} \hat{X}^{(0)}\]</div>
+</div>
 <p>where <span class="math notranslate nohighlight">\(\hat{X}^{(0)}\)</span> is the bare susceptibility,
 <span class="math notranslate nohighlight">\(\hat{U}\)</span> the on-site interaction matrix,
 and <span class="math notranslate nohighlight">\(\hat{V}\)</span> the inter-site interaction matrix.</p>
@@ -96,6 +415,7 @@ and <span class="math notranslate nohighlight">\(\hat{V}\)</span> the inter-site
 <section id="linearized-eliashberg-equation">
 <h3>Linearized Eliashberg equation<a class="headerlink" href="#linearized-eliashberg-equation" title="Link to this heading">¶</a></h3>
 <p>The linearized Eliashberg equation for singlet superconductivity reads:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-3">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-3">
 <span class="eqno">(6.4)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-3" title="Link to this equation">¶</a></span>\[\lambda_S \Sigma^a_{\alpha\sigma;\beta\bar{\sigma}}(\mathbf{k})
 = -\frac{T}{N_L} \sum_{\mathbf{k}',n',\alpha',\beta'}
@@ -103,16 +423,21 @@ P^S_{\alpha\sigma;\beta\bar{\sigma}}(\mathbf{k} - \mathbf{k}')
 G^{(0)}_{\alpha\alpha'}(\mathbf{k}', i\varepsilon_{n'})
 G^{(0)}_{\beta\beta'}(-\mathbf{k}', -i\varepsilon_{n'})
 \Sigma^a_{\alpha'\sigma;\beta'\bar{\sigma}}(\mathbf{k}')\]</div>
+</div>
 <p>The pairing interaction for the singlet channel is:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-4">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-4">
 <span class="eqno">(6.5)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-4" title="Link to this equation">¶</a></span>\[\hat{P}^S = \hat{U} + \hat{V}
 + \frac{3}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
+</div>
 <p>For the triplet channel:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-5">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-5">
 <span class="eqno">(6.6)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-5" title="Link to this equation">¶</a></span>\[\hat{P}^T = \hat{V}
 - \frac{1}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
+</div>
 <p>For a physical mode in the chosen pairing channel, the linearized
 self-consistency condition <span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span> requires
 <span class="math notranslate nohighlight">\(\lambda = 1\)</span> at the transition. A value <span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span> signals
@@ -780,6 +1105,7 @@ Both solvers can agree for a given kernel while that kernel still
 depends on the number of Matsubara frequencies. At <span class="math notranslate nohighlight">\(T = 0.1\)</span>
 on the same <span class="math notranslate nohighlight">\(32 \times 32 \times 1\)</span> grid, doubling <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> from
 512 to 1024 moves the triplet eigenvalue across <span class="math notranslate nohighlight">\(+1\)</span>.</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
@@ -821,6 +1147,7 @@ on the same <span class="math notranslate nohighlight">\(32 \times 32 \times 1\)
 </tr>
 </tbody>
 </table>
+</div>
 <p>To reproduce each row, set <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> in
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> in <strong>both</strong> input files. Regenerate the static
 susceptibility with <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>, then run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> on
@@ -1312,8 +1639,10 @@ the gap under one application of <span class="math notranslate nohighlight">\(K\
 changes sign between different parts of the Fermi surface.</p>
 <p>For example, consider two Fermi pockets with equal weights and a constant
 gap on each. For repulsive scattering only between pockets, take</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-6">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
 <span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[K(\Delta_1,\Delta_2) = -g(\Delta_2,\Delta_1), \qquad g &gt; 0.\]</div>
+</div>
 <p>The same-sign gap <span class="math notranslate nohighlight">\((1,1)\)</span> has eigenvalue <span class="math notranslate nohighlight">\(-g\)</span>. The
 sign-changing gap <span class="math notranslate nohighlight">\((1,-1)\)</span> has eigenvalue <span class="math notranslate nohighlight">\(+g\)</span> and satisfies
 <span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span> at <span class="math notranslate nohighlight">\(g = 1\)</span>.</p>
@@ -1444,12 +1773,14 @@ frequency (the Nakano–Kuroki Eq. 9 static approximation) and the gap
 <span class="math notranslate nohighlight">\(\Sigma(\mathbf{k})\)</span> carries no frequency dependence. Setting
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section instead solves the
 <strong>full frequency-dependent</strong> linearized Eliashberg equation,</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-7">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
 <span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
 = -\frac{T}{N_L} \sum_{\mathbf{k}', n'}
   V_{\alpha\beta}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
   [G G](\mathbf{k}', i\omega_{n'})\,
   \phi(\mathbf{k}', i\omega_{n'}),\]</div>
+</div>
 <p>keeping the full fermionic Matsubara axis of the gap
 <span class="math notranslate nohighlight">\(\phi(\mathbf{k}, i\omega_n)\)</span> together with a frequency-dependent pairing
 vertex <span class="math notranslate nohighlight">\(V(\mathbf{q}, i\omega_l)\)</span>. The vertex is applied as an
@@ -1784,6 +2115,7 @@ unprojected dynamic eigenvalue calculations in both channels (issue
 <span id="sc-channel-decomposition"></span><h3>Channel decomposition (diagnostic)<a class="headerlink" href="#channel-decomposition-diagnostic" title="Link to this heading">¶</a></h3>
 <p>The pairing vertex is a sum of a spin-fluctuation, a charge-fluctuation, and an
 instantaneous bare term. For the singlet and triplet channels,</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-8">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
 <span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
     - \tfrac{1}{2}\, \hat C\, \chi_{\mathrm c}\, \hat C
@@ -1791,6 +2123,7 @@ instantaneous bare term. For the singlet and triplet channels,</p>
 V^{\mathrm t} &amp;= -\tfrac{1}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
     - \tfrac{1}{2}\, \hat C\, \chi_{\mathrm c}\, \hat C
     + \tfrac{1}{2}(\hat C - \hat S),\end{split}\]</div>
+</div>
 <p>both of which are linear in the spin (<span class="math notranslate nohighlight">\(\chi_{\mathrm s}\)</span>) and charge
 (<span class="math notranslate nohighlight">\(\chi_{\mathrm c}\)</span>) susceptibilities (only the coefficients and the bare
 term differ). The decomposition therefore applies to either <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>.
@@ -2380,6 +2713,7 @@ four-leg tensor: <span class="math notranslate nohighlight">\(\chi_s\)</span>, <
 <span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span> form, the pair bubble) and <span class="math notranslate nohighlight">\(T_2 = T_4 /
 N_{\mathrm{orb}}^2\)</span> (one gap vector, or the Green function), the stages of the
 uniform-grid solve for archives in the full or reduced layout are</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 25.0%" />
@@ -2420,10 +2754,12 @@ vectors: <span class="math notranslate nohighlight">\(2\,T_4 + (1 + s + E)\,T_2\
 </tr>
 </tbody>
 </table>
+</div>
 <p>For a <strong>compact</strong> archive (<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>,
 <a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>), let <span class="math notranslate nohighlight">\(U = 16\, |P|^2 N_k N_{\mathrm{mat}}\)</span>
 be the bytes of one compact vertex. The uniform-grid stages change as follows.
 The gap size <span class="math notranslate nohighlight">\(T_2\)</span> and solver vector count <span class="math notranslate nohighlight">\(E\)</span> stay the same.</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 25.0%" />
@@ -2459,6 +2795,7 @@ during conversion</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 <p>For compact IR runs, the susceptibility and vertex buffers use
 <span class="math notranslate nohighlight">\(|P|^2\)</span> elements per momentum and frequency or time node, including
 the fit and refit stages. The two Green functions, seed, solver vectors
@@ -2980,6 +3317,7 @@ in <code class="docutils literal notranslate"><span class="pre">[eliashberg]</sp
 <p>Run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input_triplet.toml</span></code> for each
 row. Both paths compute their own static bubble. Read the real part of
 <code class="docutils literal notranslate"><span class="pre">leading_eigenvalue</span></code> in each eigenvalue file.</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Vertex</p></th>
@@ -3006,6 +3344,7 @@ row. Both paths compute their own static bubble. Read the real part of
 </tr>
 </tbody>
 </table>
+</div>
 <p>The first row treats the two molecules as distinct sites. Omitting the
 site labels in the second row makes the momentum-only vertex include the
 exchange of the inter-orbital <span class="math notranslate nohighlight">\(R=0\)</span> interaction. This change alone
@@ -3024,6 +3363,7 @@ this check runs in <code class="docutils literal notranslate"><span class="pre">
 <p>Consolidated from the constraints the solvers actually enforce. Every cell below
 was checked by running the combination.</p>
 <p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code> (FLEX)</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 26.0%" />
@@ -3069,7 +3409,9 @@ channels are refused (see <a class="reference internal" href="../../flex/tutoria
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">calc_type</span></code></p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 26.0%" />
@@ -3093,6 +3435,7 @@ channels are refused (see <a class="reference internal" href="../../flex/tutoria
 </tr>
 </tbody>
 </table>
+</div>
 <p>For a paramagnetic system no susceptibility content is lost by omitting the
 separate transverse channel: SU(2) symmetry makes the transverse and
 longitudinal spin susceptibilities equal, and the <code class="docutils literal notranslate"><span class="pre">3/2</span> <span class="pre">*</span> <span class="pre">chi_s</span></code> factor in the
@@ -3102,6 +3445,7 @@ and stores an additional <code class="docutils literal notranslate"><span class=
 paramagnetic case.) The ladder channel becomes distinct only once the spins are
 split.</p>
 <p>Interactions reaching the Eliashberg vertex</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 30.0%" />
@@ -3127,9 +3471,11 @@ susceptibility to dress them. <code class="docutils literal notranslate"><span c
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">PairLift</span></code> contributes <code class="docutils literal notranslate"><span class="pre">S</span> <span class="pre">=</span> <span class="pre">C</span> <span class="pre">=</span> <span class="pre">0</span></code> to the particle-hole vertex and is inert
 on every route (ignored with a warning).</p>
 <p>Interaction rows in spin-orbital mode (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>)</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 28.0%" />
@@ -3178,6 +3524,7 @@ or <code class="docutils literal notranslate"><span class="pre">PairLift</span><
 </tr>
 </tbody>
 </table>
+</div>
 <p>Spin-orbital FLEX accepts the bond-resolved channels
 (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, <a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>);
 the dynamic bond path of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads its bond archive
@@ -3311,10 +3658,12 @@ set: there is only one gap.</p>
 same <span class="math notranslate nohighlight">\(\Gamma\)</span> that spin-orbital RPA and FLEX use, which is why
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span></code> must stay <code class="docutils literal notranslate"><span class="pre">true</span></code> – and the
 spinful susceptibility <span class="math notranslate nohighlight">\(\chi\)</span>:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-9">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
 <span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
 \qquad
 \chi = \left[1 + \chi_0 \Gamma\right]^{-1} \chi_0 ,\]</div>
+</div>
 <p>at zero bosonic frequency. For <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> <span class="math notranslate nohighlight">\(\chi\)</span> is the
 RPA expression on the right; for <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> it is the susceptibility stored
 by the FLEX run. <span class="math notranslate nohighlight">\(\chi\)</span> carries the charge, longitudinal and
@@ -3342,10 +3691,12 @@ antisymmetric to round-off.</p>
 <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">spin_block</span></code>), not the interleaved order of the
 Transfer file. For each orbital pair <span class="math notranslate nohighlight">\((a, b)\)</span> the <span class="math notranslate nohighlight">\(2\times 2\)</span>
 spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \Delta_{(s,a),(t,b)}\)</span> is decomposed as</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-10">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
 <span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
 \left[\psi_{ab}(\mathbf{k}) + \mathbf{d}_{ab}(\mathbf{k})\cdot
 \boldsymbol{\sigma}\right] i\sigma_y ,\]</div>
+</div>
 <p>that is
 <span class="math notranslate nohighlight">\(\psi = (\Delta_{\uparrow\downarrow} - \Delta_{\downarrow\uparrow})/2\)</span>,
 <span class="math notranslate nohighlight">\(d_x = (\Delta_{\downarrow\downarrow} - \Delta_{\uparrow\uparrow})/2\)</span>,
@@ -3353,6 +3704,7 @@ spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \De
 <span class="math notranslate nohighlight">\(d_z = (\Delta_{\uparrow\downarrow} + \Delta_{\downarrow\uparrow})/2\)</span>.
 <span class="math notranslate nohighlight">\(\psi\)</span> is the spin-singlet and <span class="math notranslate nohighlight">\(\mathbf{d}\)</span> the spin-triplet
 component. The four spin weights are</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-11">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
 <span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
 \qquad
@@ -3360,6 +3712,7 @@ w_{d_j} = \frac{1}{W}\sum_{\mathbf{k},a,b} |d_{ab,j}(\mathbf{k})|^2 ,
 \qquad
 W = \sum_{\mathbf{k},a,b}
 \left(|\psi_{ab}(\mathbf{k})|^2 + |\mathbf{d}_{ab}(\mathbf{k})|^2\right),\]</div>
+</div>
 <p>so that <span class="math notranslate nohighlight">\(w_\psi + w_{d_x} + w_{d_y} + w_{d_z} = 1\)</span>. Without spin-orbit
 coupling a pure singlet gives <span class="math notranslate nohighlight">\(w_\psi = 1\)</span> and a pure triplet
 <span class="math notranslate nohighlight">\(w_{d_x} + w_{d_y} + w_{d_z} = 1\)</span>; spin-orbit coupling mixes them. The
@@ -3390,6 +3743,7 @@ on the eigenvector the solver returns; only the sum is meaningful.)</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> (the gap file name with its extension replaced by <code class="docutils literal notranslate"><span class="pre">.npz</span></code>)
 holds the gap at full precision:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 30.0%" />
@@ -3425,6 +3779,7 @@ the <code class="docutils literal notranslate"><span class="pre">match</span></c
 </tr>
 </tbody>
 </table>
+</div>
 </li>
 </ul>
 </section>
@@ -3547,12 +3902,14 @@ index, which is the axis of the Transfer spin labels and of Extern’s
 axis. With the spin blocks <span class="math notranslate nohighlight">\(D_{st}\)</span> of the gap,
 <span class="math notranslate nohighlight">\(\psi = (D_{\uparrow\downarrow} - D_{\downarrow\uparrow})/2\)</span> and
 <span class="math notranslate nohighlight">\(d_z = (D_{\uparrow\downarrow} + D_{\downarrow\uparrow})/2\)</span>,</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-12">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
 <span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
 w_{\downarrow\downarrow} = \frac{\sum |D_{\downarrow\downarrow}|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{singlet} = \frac{2\sum |\psi|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{triplet} = \frac{2\sum |d_z|^2}{W_\text{tot}},\qquad
 W_\text{tot} = \sum |\Delta|^2 ,\]</div>
+</div>
 <p>summed over the orbital pairs, k (and the Matsubara frequencies of a dynamic
 run). The four weights sum to 1. They refine the weights above:
 <span class="math notranslate nohighlight">\(w^{S_z=0}_\text{singlet} = w_\psi\)</span>,
@@ -3647,6 +4004,7 @@ producer of this version.</p>
 cannot be converted. Rerun the run that writes it, with this version and the
 same input, and with the <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> key (or <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> key) that
 writes the file:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 24.0%" />
@@ -3686,6 +4044,7 @@ that already ends in it); <code class="docutils literal notranslate"><span class
 </tr>
 </tbody>
 </table>
+</div>
 <p>In the messages of the table below, <code class="docutils literal notranslate"><span class="pre">&lt;producer&gt;</span></code> is the run named here.</p>
 <p>The check then runs in two steps.</p>
 <ol class="arabic">
@@ -3712,6 +4071,7 @@ member’s stored size is the header plus the data the header declares
 (a truncated member is refused). Only the header and the zip directory
 are read.</p></li>
 </ul>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 20.0%" />
@@ -3754,6 +4114,7 @@ files (<a class="reference internal" href="../../flex/tutorial/tu-index.html#fle
 </tr>
 </tbody>
 </table>
+</div>
 <p>For a sidecar block the header is read from the sidecar file, whose
 name must be a file name without a directory part, in the archive’s
 directory, carrying the archive’s <code class="docutils literal notranslate"><span class="pre">archive_nonce</span></code>, and whose size must equal both the recorded
@@ -3908,6 +4269,7 @@ converged ones.) A run at fixed <code class="docutils literal notranslate"><span
 limit: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> needs archives of a run at given <code class="docutils literal notranslate"><span class="pre">filling</span></code>.</p>
 <p><strong>Troubleshooting.</strong> Every refusal is one line naming the file and the
 producer:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 30.0%" />
@@ -4214,6 +4576,7 @@ density did not close. Rerun the producer.</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 </section>
 <section id="refused-combinations">
 <h3>Refused combinations<a class="headerlink" href="#refused-combinations" title="Link to this heading">¶</a></h3>
@@ -4410,11 +4773,13 @@ assumed: each row enters with its own spin structure, so <code class="docutils l
 Zeeman field need none of the approximations of the non-spin-orbital bond
 kernel (its singlet/triplet combination and the <code class="docutils literal notranslate"><span class="pre">J_Exchange</span> <span class="pre">!=</span> <span class="pre">J_Hund</span> <span class="pre">-</span> <span class="pre">2</span>
 <span class="pre">J_Ising</span></code> WARNING do not apply here). The pairing vertex is</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-13">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
 <span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
     \;-\; \Gamma_B\,\chi_B\,\Gamma_B ,
 \qquad
 \chi_B = \left[1 + \bar\chi_B \Gamma_B\right]^{-1} \bar\chi_B ,\]</div>
+</div>
 <p>at zero bosonic frequency, with <span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span> the exchange image of
 <span class="math notranslate nohighlight">\(\Gamma_B\)</span> (equal to it; the solver checks this, so the first term is
 <span class="math notranslate nohighlight">\(\Gamma_B/2\)</span>, as on site) and <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> the bond-resolved
@@ -4569,6 +4934,7 @@ path).</p>
 the on-site table above and the provenance of <a class="reference internal" href="#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a>
 (with <code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span> <span class="pre">&quot;so_bond&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">delta_r</span></code>, <code class="docutils literal notranslate"><span class="pre">reverse</span></code>,
 <code class="docutils literal notranslate"><span class="pre">slot_convention</span></code> and <code class="docutils literal notranslate"><span class="pre">max_shells</span></code>), and in addition:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 30.0%" />
@@ -4608,6 +4974,7 @@ vertex in the packed layout)</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 <p>The listing members <code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenvectors</span></code>,
 <code class="docutils literal notranslate"><span class="pre">eigenvector_spin_weights</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenvalue_match</span></code> and <code class="docutils literal notranslate"><span class="pre">pp_sectors</span></code> are
 written exactly when the eigenvalue listing is not empty: never in
@@ -4807,6 +5174,7 @@ of the bare-band WARNING of <em>What is exact</em>:</p>
 <p><strong>Outputs.</strong> <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> carries the lines of <em>Outputs</em> above, with
 <code class="docutils literal notranslate"><span class="pre">approximation</span> <span class="pre">=</span> <span class="pre">static</span> <span class="pre">RPA-ladder</span> <span class="pre">bond</span> <span class="pre">dressing</span> <span class="pre">on</span> <span class="pre">a</span> <span class="pre">borrowed</span> <span class="pre">Green</span>
 <span class="pre">function</span></code>, and in addition:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 30.0%" />
@@ -4837,6 +5205,7 @@ bare-band path</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> records the Green function it consumed: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>
 is the digest of the Green function used by the kernel (after the
 projection, when one was applied); <code class="docutils literal notranslate"><span class="pre">fp_green_source</span></code> is the file’s
@@ -4860,6 +5229,7 @@ the order of the checks. <code class="docutils literal notranslate"><span class=
 structure check are listed in <a class="reference internal" href="#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a> (for example
 <code class="docutils literal notranslate"><span class="pre">marker</span> <span class="pre">spin_orbital</span> <span class="pre">is</span> <span class="pre">missing</span></code> for the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of a
 non-spin-orbital FLEX run).</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 40.0%" />
@@ -5030,6 +5400,7 @@ Rerun the FLEX.</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 </section>
 <section id="switching-a-non-spin-orbital-bond-configuration">
 <h4>Switching a non-spin-orbital bond configuration<a class="headerlink" href="#switching-a-non-spin-orbital-bond-configuration" title="Link to this heading">¶</a></h4>
@@ -5255,9 +5626,11 @@ fermionic Matsubara frequency as well,
 <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>,
 <span class="math notranslate nohighlight">\(n = 0, \ldots, N_\mathrm{mat} - 1\)</span>, and the pairing vertex is used at
 every bosonic frequency <span class="math notranslate nohighlight">\(\nu_m = (2m - N_\mathrm{mat})\pi T\)</span>:</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-14">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
 <span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
 \Gamma\,\chi(\mathbf{q}, i\nu_m)\,\Gamma .\]</div>
+</div>
 <p>The bare part <span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span> does not depend on frequency. The
 fluctuation part is read at <span class="math notranslate nohighlight">\(+\mathbf{q}\)</span> and at the same bosonic index
 as <span class="math notranslate nohighlight">\(\chi\)</span>. This is the orientation that exact diagonalization fixes at
@@ -5448,6 +5821,7 @@ positive <span class="math notranslate nohighlight">\(\omega_n\)</span>). Its fi
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">frequency=dynamic</span> <span class="pre">index=...</span> <span class="pre">iomega_n=...</span> <span class="pre">eigenvalue=...</span> <span class="pre">T=...</span></code>,
 followed by the spin-orbital comment lines of the static solver.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -5517,6 +5891,7 @@ and <code class="docutils literal notranslate"><span class="pre">eigen_converged
 </tr>
 </tbody>
 </table>
+</div>
 </li>
 </ul>
 <p><strong>Largest-magnitude selection.</strong> Without <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> the Arnoldi
@@ -5562,6 +5937,7 @@ smaller of the node’s and the room under the job’s cgroup memory limit, see
 <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> only the input is held at <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies; the
 vertex, the pair bubble and the solve scale with the number of nodes. The
 table is for the uniform grid.</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 47.1%" />
@@ -5589,6 +5965,7 @@ table is for the uniform grid.</p>
 </tr>
 </tbody>
 </table>
+</div>
 <p>For the first row (<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>, a
 10-core CPU, <code class="docutils literal notranslate"><span class="pre">fft_workers</span> <span class="pre">=</span> <span class="pre">-1</span></code>) the whole run took 81 s, 68 s of them in
 the Arnoldi solve, and the measured peak resident memory was 7.8 GiB against
@@ -5640,17 +6017,21 @@ the gap equation of <a class="reference internal" href="#sc-spin-orbital-dynamic
 <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, so off-site rows (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) are
 treated exactly on their bonds at every Matsubara frequency. The pairing
 vertex is, at every bosonic frequency,</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-15">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
 <span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
 \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B ,\]</div>
+</div>
 <p>with the bond vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and its exchanged form
 <span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span> of the static path, and the kernel is</p>
+<div class="math-wrapper docutils container" id="equation-rpa-tutorial-sc-index-16">
 <div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-16">
 <span class="eqno">(6.17)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-16" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
 \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
 \sum_{\mathbf{k}' n' BC}
 V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
 e^{-i\mathbf{k}'\cdot\mathbf{R}_\alpha}\,F_{BC}(\mathbf{k}', i\omega_{n'}) ,\]</div>
+</div>
 <p>where <span class="math notranslate nohighlight">\(F = G\,\Delta\,G^{T}\)</span> is the pair amplitude,
 <span class="math notranslate nohighlight">\(F_{BC}(k) = \sum_{B'C'} G_{BB'}(k)\,\Delta_{B'C'}(k)\,G_{CC'}(-k)\)</span>.
 The gap is solved in the antisymmetric space
@@ -5783,6 +6164,7 @@ set <code class="docutils literal notranslate"><span class="pre">longitudinal_bo
 key is not set, FLEX itself chooses <code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code> for a large archive). Estimated peaks,
 for <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code> and <span class="math notranslate nohighlight">\(B = 5\)</span>
 channels (nearest neighbours of the square lattice):</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 40.0%" />
@@ -5820,6 +6202,7 @@ channels (nearest neighbours of the square lattice):</p>
 </tr>
 </tbody>
 </table>
+</div>
 </section>
 <section id="id17">
 <h4>Validation<a class="headerlink" href="#id17" title="Link to this heading">¶</a></h4>
@@ -5865,113 +6248,187 @@ pairing instabilities using the appropriate vertex.</p></li>
 </section>
 </section>
 
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../filespecification/fi-index.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"><span class="section-number">6.3. </span>File specifications</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="tu-index.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"><span class="section-number">6.1. </span>Tutorial</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022-, The University of Tokyo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">6.2. Tutorial: Eliashberg equation solver</a><ul>
+<li><a class="reference internal" href="#overview-of-the-workflow">6.2.1. Overview of the workflow</a></li>
+<li><a class="reference internal" href="#model">6.2.2. Model</a></li>
+<li><a class="reference internal" href="#theory">6.2.3. Theory</a><ul>
+<li><a class="reference internal" href="#spin-and-charge-susceptibilities">Spin and charge susceptibilities</a></li>
+<li><a class="reference internal" href="#linearized-eliashberg-equation">Linearized Eliashberg equation</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#prepare-input-files">6.2.4. Prepare input files</a><ul>
+<li><a class="reference internal" href="#parameter-file">Parameter file</a><ul>
+<li><a class="reference internal" href="#mode-param-section"><code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> section</a></li>
+<li><a class="reference internal" href="#file-section"><code class="docutils literal notranslate"><span class="pre">[file]</span></code> section</a></li>
+<li><a class="reference internal" href="#eliashberg-section"><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#interaction-definition-files">Interaction definition files</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#step-1-run-rpa-calculation">6.2.5. Step 1: Run RPA calculation</a></li>
+<li><a class="reference internal" href="#step-2-run-eliashberg-solver">6.2.6. Step 2: Run Eliashberg solver</a></li>
+<li><a class="reference internal" href="#results">6.2.7. Results</a><ul>
+<li><a class="reference internal" href="#gap-function">Gap function</a></li>
+<li><a class="reference internal" href="#eigenvalue-spectrum">Eigenvalue spectrum</a></li>
+<li><a class="reference internal" href="#plotting-script">Plotting script</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#output-files">6.2.8. Output files</a><ul>
+<li><a class="reference internal" href="#gap-dat"><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code></a></li>
+<li><a class="reference internal" href="#eigenvalue-dat"><code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code></a></li>
+<li><a class="reference internal" href="#eigen-solver-convergence-eigen-converged">Eigen-solver convergence (<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>)</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#physical-interpretation">6.2.9. Physical interpretation</a><ul>
+<li><a class="reference internal" href="#singlet-vs-triplet-comparison">Singlet vs. triplet comparison</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#compact-flex-archives-same-site-pair-space">6.2.10. Compact FLEX archives (same-site pair space)</a></li>
+<li><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">6.2.11. Dynamic (frequency-dependent) Eliashberg equation</a><ul>
+<li><a class="reference internal" href="#flex-prerequisite">FLEX prerequisite</a></li>
+<li><a class="reference internal" href="#outputs">Outputs</a></li>
+<li><a class="reference internal" href="#channel-parity-selection">Channel-parity selection</a></li>
+<li><a class="reference internal" href="#pairing-channels-of-the-dynamic-solver">Pairing channels of the dynamic solver</a></li>
+<li><a class="reference internal" href="#channel-decomposition-diagnostic">Channel decomposition (diagnostic)</a></li>
+<li><a class="reference internal" href="#eigenvector-continuation-seed-eigenvector">Eigenvector continuation (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>)</a></li>
+<li><a class="reference internal" href="#temperature-continuation-hwave-tsweep">Temperature continuation (<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>)</a><ul>
+<li><a class="reference internal" href="#the-continuation-section">The <code class="docutils literal notranslate"><span class="pre">[continuation]</span></code> section</a></li>
+<li><a class="reference internal" href="#running-the-sweep">Running the sweep</a></li>
+<li><a class="reference internal" href="#summary-file">Summary file</a></li>
+<li><a class="reference internal" href="#example">Example</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#memory-note">Memory note</a></li>
+<li><a class="reference internal" href="#several-runs-on-one-node">Several runs on one node</a></li>
+<li><a class="reference internal" href="#performance-note">Performance note</a></li>
+<li><a class="reference internal" href="#ir-basis-sparse-ir-compression-of-the-matsubara-axis">IR-basis (sparse-ir) compression of the Matsubara axis</a></li>
+<li><a class="reference internal" href="#gpu-execution-cupy">GPU execution (CuPy)</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#supported-interactions">6.2.12. Supported interactions</a></li>
+<li><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">6.2.13. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a><ul>
+<li><a class="reference internal" href="#comparing-the-two-treatments-on-the-same-lattice">Comparing the two treatments on the same lattice</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#what-each-mode-accepts">6.2.14. What each mode accepts</a></li>
+<li><a class="reference internal" href="#spin-structure">6.2.15. Spin structure</a></li>
+<li><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">6.2.16. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a><ul>
+<li><a class="reference internal" href="#scope">Scope</a></li>
+<li><a class="reference internal" href="#pairing-vertex">Pairing vertex</a></li>
+<li><a class="reference internal" href="#pauli-projection">Pauli projection</a></li>
+<li><a class="reference internal" href="#gap-convention-and-spin-decomposition">Gap convention and spin decomposition</a></li>
+<li><a class="reference internal" href="#id6">Outputs</a></li>
+<li><a class="reference internal" href="#reading-the-outputs-of-a-spin-orbital-flex-run">Reading the outputs of a spin-orbital FLEX run</a></li>
+<li><a class="reference internal" href="#spin-polarized-states-zeeman-field">Spin-polarized states (Zeeman field)</a></li>
+<li><a class="reference internal" href="#archive-checks-exact-state-point-reuse-only">Archive checks: exact state-point reuse only</a></li>
+<li><a class="reference internal" href="#refused-combinations">Refused combinations</a></li>
+<li><a class="reference internal" href="#practical-advice">Practical advice</a></li>
+<li><a class="reference internal" href="#validation">Validation</a></li>
+<li><a class="reference internal" href="#relation-to-the-non-spin-orbital-singlet-and-triplet">Relation to the non-spin-orbital singlet and triplet</a></li>
+<li><a class="reference internal" href="#bond-resolved-spin-orbital-pairing-bond-channels">Bond-resolved spin-orbital pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a><ul>
+<li><a class="reference internal" href="#what-is-exact">What is exact</a></li>
+<li><a class="reference internal" href="#keys">Keys</a></li>
+<li><a class="reference internal" href="#layout">Layout</a></li>
+<li><a class="reference internal" href="#id7">Outputs</a></li>
+<li><a class="reference internal" href="#id8">Scope</a></li>
+<li><a class="reference internal" href="#a-flex-green-function-bond-green">A FLEX Green function (<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>)</a></li>
+<li><a class="reference internal" href="#switching-a-non-spin-orbital-bond-configuration">Switching a non-spin-orbital bond configuration</a></li>
+<li><a class="reference internal" href="#memory">Memory</a></li>
+<li><a class="reference internal" href="#id9">Validation</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#frequency-resolved-gap-frequency-dynamic">Frequency-resolved gap (<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>)</a><ul>
+<li><a class="reference internal" href="#id10">Scope</a></li>
+<li><a class="reference internal" href="#id11">Refused combinations</a></li>
+<li><a class="reference internal" href="#ir-basis">IR basis</a></li>
+<li><a class="reference internal" href="#initial-gap">Initial gap</a></li>
+<li><a class="reference internal" href="#id12">Outputs</a></li>
+<li><a class="reference internal" href="#memory-and-time">Memory and time</a></li>
+<li><a class="reference internal" href="#gpu">GPU</a></li>
+<li><a class="reference internal" href="#id13">Validation</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#bond-resolved-frequency-dependent-pairing-bond-channels-with-frequency-dynamic">Bond-resolved frequency-dependent pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>)</a><ul>
+<li><a class="reference internal" href="#id14">Keys</a></li>
+<li><a class="reference internal" href="#id15">Outputs</a></li>
+<li><a class="reference internal" href="#id16">Memory</a></li>
+<li><a class="reference internal" href="#id17">Validation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#tips">6.2.17. Tips</a></li>
+</ul>
+</li>
+</ul>
 
           </div>
-          
         </div>
       </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="Main">
-        <div class="sphinxsidebarwrapper">
-<p class="logo">
-  <a href="../../index.html">
-    <img class="logo" src="../../_static/Hwave_logo.png" alt="Logo" />
-    
-  </a>
-</p>
-
-
-
-
-
-
-
-
-<h3>Navigation</h3>
-<ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. What is H-wave?</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../rpa-index.html">6. Random Phase Approximation (RPA)</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="tu-index.html">6.1. Tutorial</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">6.2. Tutorial: Eliashberg equation solver</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#overview-of-the-workflow">6.2.1. Overview of the workflow</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#model">6.2.2. Model</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#theory">6.2.3. Theory</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#prepare-input-files">6.2.4. Prepare input files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#step-1-run-rpa-calculation">6.2.5. Step 1: Run RPA calculation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#step-2-run-eliashberg-solver">6.2.6. Step 2: Run Eliashberg solver</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#results">6.2.7. Results</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#output-files">6.2.8. Output files</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#physical-interpretation">6.2.9. Physical interpretation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#compact-flex-archives-same-site-pair-space">6.2.10. Compact FLEX archives (same-site pair space)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">6.2.11. Dynamic (frequency-dependent) Eliashberg equation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#supported-interactions">6.2.12. Supported interactions</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">6.2.13. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#what-each-mode-accepts">6.2.14. What each mode accepts</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-structure">6.2.15. Spin structure</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">6.2.16. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">6.2.17. Tips</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">6.3. File specifications</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="../../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. Algorithms</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a></li>
-</ul>
-
-<div class="relations">
-<h3>Related Topics</h3>
-<ul>
-  <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../rpa-index.html"><span class="section-number">6. </span>Random Phase Approximation (RPA)</a><ul>
-      <li>Previous: <a href="tu-index.html" title="previous chapter"><span class="section-number">6.1. </span>Tutorial</a></li>
-      <li>Next: <a href="../filespecification/fi-index.html" title="next chapter"><span class="section-number">6.3. </span>File specifications</a></li>
-  </ul></li>
-  </ul></li>
-</ul>
-</div>
-<search id="searchbox" style="display: none" role="search">
-  <h3 id="searchlabel">Quick search</h3>
-    <div class="searchformwrapper">
-    <form class="search" action="../../search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
-      <input type="submit" value="Go" />
-    </form>
-    </div>
-</search>
-<script>document.getElementById('searchbox').style.display = "block"</script>
-
-
-
-
-
-
-
-
-        </div>
-      </div>
-      <div class="clearer"></div>
-    </div>
-    <div class="footer">
-      &#169;2022-, The University of Tokyo.
       
-      |
-      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
-      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
       
-      |
-      <a href="../../_sources/rpa/tutorial/sc-index.rst.txt"
-          rel="nofollow">Page source</a>
-    </div>
-
-    
-
-    
-  </body>
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=79f5c508"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    </body>
 </html>

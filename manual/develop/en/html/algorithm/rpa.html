@@ -1,40 +1,353 @@
-<!DOCTYPE html>
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="8.3. Linearized Eliashberg equation" href="eliashberg.html"><link rel="prev" title="8.1. Unrestricted Hartree-Fock method" href="uhf.html">
+        <link rel="prefetch" href="../_static/Hwave_logo.png" as="image">
+        <link rel="prefetch" href="../_static/Hwave_logo.png" as="image">
 
-<html lang="en" data-content_root="../">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
+        <title>8.2. Random Phase Approximation - H-wave Users Guide 2.0.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=c053f535" />
+    
+    
 
-    <title>8.2. Random Phase Approximation &#8212; H-wave Users Guide 2.0.0 documentation</title>
-    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
-    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
-    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
-    <script src="../_static/documentation_options.js?v=51b770b3"></script>
-    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
-    <link rel="index" title="Index" href="../genindex.html" />
-    <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="8.3. Linearized Eliashberg equation" href="eliashberg.html" />
-    <link rel="prev" title="8.1. Unrestricted Hartree-Fock method" href="uhf.html" />
-   
-  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+
+<style>
+  body {
+    --color-code-background: #f0f0f0;
+  --color-code-foreground: black;
+  --color-brand-primary: #1a5276;
+  --color-brand-content: #1a5276;
+  --color-background-primary: #f5f3ef;
+  --color-background-secondary: #eae7e0;
+  --color-background-border: #d5d0c8;
+  --color-admonition-background: #e8e4dc;
+  --color-foreground-primary: #2c2c2c;
+  --color-foreground-secondary: #504e4a;
   
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
 
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">H-wave Users Guide 2.0.0 documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo only-light" src="../_static/Hwave_logo.png" alt="Light Logo"/>
+    <img class="sidebar-logo only-dark" src="../_static/Hwave_logo.png" alt="Dark Logo"/>
+  </div>
   
   
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../howtouse/ho-index.html">2. Basic usage</a><input aria-label="Toggle navigation of 2. Basic usage" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../howtouse/initial_states.html">2.1. Candidate initial states (preview)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../howtouse/results_scan.html">2.2. Tables of observables across runs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../howtouse/results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../howtouse/results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../howtouse/results_plots.html">2.5. Plotting results</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a><input aria-label="Toggle navigation of 4. Coordinate-space UHF (UHFr)" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../uhfr/tutorial/tu-index.html">4.1. Tutorial</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../uhfr/filespecification/fi-index.html">4.2. File specifications</a><input aria-label="Toggle navigation of 4.2. File specifications" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../uhfr/filespecification/config/index_config.html">4.2.1. Parameter file</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../uhfr/filespecification/inputfiles/index_inputfiles.html">4.2.2. Input files for UHFr</a><input aria-label="Toggle navigation of 4.2.2. Input files for UHFr" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/Trans_file.html">Trans file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/InterAll_file.html">InterAll file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/CoulombIntra_file.html">CoulombIntra file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/CoulombInter_file.html">CoulombInter file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/Hund_file.html">Hund file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/PairHop_file.html">PairHop file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/Exchange_file.html">Exchange file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/Ising_file.html">Ising file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/PairLift_file.html">PairLift file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/Initial_file.html">Initial file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/inputfiles/OneBodyG_file.html">OneBodyG file</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../uhfr/filespecification/outputfiles/index_outputfiles.html">4.2.3. Output files for UHFr</a><input aria-label="Toggle navigation of 4.2.3. Output files for UHFr" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/outputfiles/energy.html">Energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/outputfiles/eigen.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/outputfiles/green.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfr/filespecification/outputfiles/scf_status.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a><input aria-label="Toggle navigation of 5. Wave-number space UHF (UHFk)" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../uhfk/tutorial/tu-index.html">5.1. Tutorial</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../uhfk/filespecification/fi-index.html">5.2. File specifications</a><input aria-label="Toggle navigation of 5.2. File specifications" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../uhfk/filespecification/config/index_config.html">5.2.1. Parameter files</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. Input files for UHFk</a><input aria-label="Toggle navigation of 5.2.2. Input files for UHFk" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/geometry.html">Geometry input file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/interaction.html">Interaction definition files</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../uhfk/filespecification/outputfiles_uhfk/index_outputfiles_uhfk.html">5.2.3. Output files of UHFk</a><input aria-label="Toggle navigation of 5.2.3. Output files of UHFk" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/outputfiles_uhfk/energy_uhfk.html">energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/outputfiles_uhfk/green_uhfk.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a><input aria-label="Toggle navigation of 6. Random Phase Approximation (RPA)" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../rpa/tutorial/tu-index.html">6.1. Tutorial</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rpa/tutorial/sc-index.html">6.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../rpa/filespecification/fi-index.html">6.3. File specifications</a><input aria-label="Toggle navigation of 6.3. File specifications" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../rpa/filespecification/config/index_config.html">6.3.1. Parameter files</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../rpa/filespecification/inputfiles/index_inputfiles.html">6.3.2. Input files for RPA</a><input aria-label="Toggle navigation of 6.3.2. Input files for RPA" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/inputfiles/geometry.html">Geometry input file</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/inputfiles/interaction.html">Interaction definition files</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../rpa/filespecification/outputfiles/index_outputfiles.html">6.3.3. Output files of RPA</a><input aria-label="Toggle navigation of 6.3.3. Output files of RPA" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html">chiq and chi0q</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#data-format-of-chi0q">Data format of chi0q</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#data-format-of-chiq">Data format of chiq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#bond-resolved-dynamic-eliashberg-pairing-outputs">Bond-resolved dynamic Eliashberg pairing outputs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#example-for-reading-data">Example for reading data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html">scf_status (FLEX)</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a><input aria-label="Toggle navigation of 7. Fluctuation Exchange Approximation (FLEX)" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../flex/tutorial/tu-index.html">7.1. Tutorial: FLEX solver</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="al-index.html">8. Algorithms</a><input aria-label="Toggle navigation of 8. Algorithms" checked="" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="uhf.html">8.1. Unrestricted Hartree-Fock method</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">8.2. Random Phase Approximation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">8.3. Linearized Eliashberg equation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rpa_flex_equivalence.html">8.4. RPA and FLEX: support and equivalence</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. Acknowledgments</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../appendix/app-index.html">11. Appendix</a><input aria-label="Toggle navigation of 11. Appendix" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../appendix/stdface.html">11.1. Generation of interaction files using StdFace library</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../appendix/message/msg-index.html">11.2. List of error messages</a></li>
+</ul>
+</li>
+</ul>
 
-  </head><body>
-  
+</div>
+</div>
 
-    <div class="document">
-      <div class="documentwrapper">
-        <div class="bodywrapper">
-          
-
-          <div class="body" role="main">
-            
-  <section id="random-phase-approximation">
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../_sources/algorithm/rpa.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="random-phase-approximation">
 <span id="algorithm-rpa-sec"></span><h1><span class="section-number">8.2. </span>Random Phase Approximation<a class="headerlink" href="#random-phase-approximation" title="Link to this heading">¶</a></h1>
 <p>The random phase approximation (RPA) is a method to detect the response to the fluctuations of
 one-body operators by the effect of electron correlations, starting from the non-interacting
@@ -51,6 +364,7 @@ solver each accept, and how closely the two agree where both run.</p>
 </div>
 <p>In the following, the algorithm is described.
 In the RPA mode of H-wave, the Hamiltonian given below will be considered:</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-0">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-0">
 <span class="eqno">(8.11)<a class="headerlink" href="#equation-algorithm-rpa-0" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  {\cal H}&amp;={\cal H}_0+{\cal H}_{\rm int},\\
@@ -60,6 +374,7 @@ In the RPA mode of H-wave, the Hamiltonian given below will be considered:</p>
  {\cal H}_{\rm int}&amp;=\frac{1}{2}\sum_{ij}\sum_{\alpha, \alpha', \beta, \beta'}W_{ij}^{\beta\beta',\alpha\alpha'}
   c_{i\alpha}^{\dagger}c_{i\alpha'}c_{j\beta'}^{\dagger}c_{j\beta}
 \end{aligned}\end{split}\]</div>
+</div>
 <p>The input table lists each interaction in both of its orderings: an on-site
 Coulomb term, for instance, fills the up-down slot and the down-up slot alike.
 Since the sum above runs over all four indices without restriction, it counts
@@ -69,12 +384,14 @@ given in the same way, satisfying
 present already, no separate Hermitian conjugate is added to
 <span class="math notranslate nohighlight">\({\cal H}_0\)</span>.</p>
 <p>Applying the Fourier transformation</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-1">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-1">
 <span class="eqno">(8.12)<a class="headerlink" href="#equation-algorithm-rpa-1" title="Link to this equation">¶</a></span>\[\begin{aligned}
 c_{i\alpha}
 =\frac{1}{\sqrt{N_L}}\sum_{\bf{k}}
 e^{i \bf{k}\cdot \bf{r}_{i}}c_{\bf{k},\alpha}^{\mathstrut},
 \end{aligned}\]</div>
+</div>
 <p>the Hamiltonian is rewritten in the following form</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -100,6 +417,7 @@ files written since this fix carry <code class="docutils literal notranslate"><s
 content is <span class="math notranslate nohighlight">\({\bf q}\)</span>-even (for which the two conventions
 coincide).</p>
 </div>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-2">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-2">
 <span class="eqno">(8.13)<a class="headerlink" href="#equation-algorithm-rpa-2" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  {\cal H}&amp;=\sum_{{\bf k}\alpha\beta}
@@ -112,10 +430,12 @@ coincide).</p>
   c_{{\bf k}'-{\bf q},\beta'}^{\dagger}
   c_{{\bf k}',\beta}^{\mathstrut}
 \end{aligned}\end{split}\]</div>
+</div>
 <p>In the random phase approximation, the density fluctuation by the effect of electron correlation
 is detected with respect to <span class="math notranslate nohighlight">\({\cal H}_0\)</span>.
 The one-body part is diagonalized to build the Green’s functions, and the
 interaction term is expressed in that basis by the exact change of basis</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-3">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-3">
 <span class="eqno">(8.14)<a class="headerlink" href="#equation-algorithm-rpa-3" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
 &amp;W^{\beta\beta',\alpha\alpha'}_{\bf{q}}c_{\bf{k}+\bf{q},\alpha}^{\dagger}c_{\bf{k},\alpha'}^{\mathstrut}
@@ -127,26 +447,34 @@ u_{\alpha' \gamma_2, \bf{k}} d_{\bf{k},\gamma_2}^{\mathstrut}
 u_{\beta' \gamma_1', \bf{k}'-\bf{q}}^* d_{\bf{k}'-\bf{q},\gamma_1'}^{\dagger}
 u_{\beta  \gamma_2', \bf{k}'}d_{\bf{k}',\gamma_2'}^{\mathstrut}.
 \end{aligned}\end{split}\]</div>
+</div>
 <p>Each bilinear carries two independent band indices.</p>
 <p>Here,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-4">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-4">
 <span class="eqno">(8.15)<a class="headerlink" href="#equation-algorithm-rpa-4" title="Link to this equation">¶</a></span>\[\begin{aligned}
 c_{\bf{k},\alpha} = \sum_{\gamma} u_{\alpha \gamma, \bf{k}} d_{\bf{k}, \gamma}
 \end{aligned}\]</div>
+</div>
 <p>and <span class="math notranslate nohighlight">\(d_{\bf{k}, \gamma}\)</span> denotes the annihilation operator that diagonalizes <span class="math notranslate nohighlight">\({\cal H}_0\)</span>. (<span class="math notranslate nohighlight">\(\gamma\)</span> refers to the index of the eigenvalue.)
 Then, the irreducible one-body Green’s function is written as</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-5">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-5">
 <span class="eqno">(8.16)<a class="headerlink" href="#equation-algorithm-rpa-5" title="Link to this equation">¶</a></span>\[\begin{aligned}
  G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n})=
   \frac{u^{\alpha\gamma}({\bf k})u^{*\beta\gamma}({\bf k})}{i\epsilon_{n}-\xi^{\gamma}({\bf k})+\mu}.
 \end{aligned}\]</div>
+</div>
 <p>The full one-body Green’s function is the sum of these band contributions,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-6">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-6">
 <span class="eqno">(8.17)<a class="headerlink" href="#equation-algorithm-rpa-6" title="Link to this equation">¶</a></span>\[\begin{aligned}
  G^{(0)\alpha\beta}({\bf k}, i\epsilon_{n})
   = \sum_{\gamma=1}^{n_{\rm orb}} G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n}),
 \end{aligned}\]</div>
+</div>
 <p>and the irreducible susceptibility is the particle-hole bubble built from it,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-7">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-7">
 <span class="eqno">(8.18)<a class="headerlink" href="#equation-algorithm-rpa-7" title="Link to this equation">¶</a></span>\[\begin{aligned}
  X^{(0)\alpha\alpha', \beta\beta'}({\bf q},i\omega_m)=
@@ -155,6 +483,7 @@ Then, the irreducible one-body Green’s function is written as</p>
   G^{(0)\alpha\beta}({\bf k}+{\bf q}, i\omega_m+ i\epsilon_{n})
   G^{(0)\beta'\alpha'}({\bf k}, i\epsilon_{n}).
 \end{aligned}\]</div>
+</div>
 <p>where the sum over <span class="math notranslate nohighlight">\(n\)</span> runs over all Matsubara frequencies; for the finite grid used in
 the calculation see <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> in the parameter list.</p>
 <p>The two band sums it contains are independent: the particle and the hole of
@@ -164,6 +493,7 @@ appears, so the interaction is kept in the orbital basis throughout and the
 diagonalization is used only to construct the Green’s functions.</p>
 <p>By using the irreducible susceptibility, the susceptibility matrix from the RPA
 is obtained as follows:</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-8">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-8">
 <span class="eqno">(8.19)<a class="headerlink" href="#equation-algorithm-rpa-8" title="Link to this equation">¶</a></span>\[\begin{aligned}
 X^{\alpha\alpha', \beta\beta'}(q)&amp;=
@@ -173,22 +503,27 @@ X^{(0)\alpha\alpha', \beta_1\beta_1'}(q)
 W^{\alpha_1\alpha_1', \beta_1\beta_1'}_{\bf q}
 X^{\alpha_1 \alpha_1' , \beta \beta'}(q),
 \end{aligned}\]</div>
+</div>
 <p>Combining indices such as <span class="math notranslate nohighlight">\(\alpha\alpha^\prime\)</span> into one index, they are expressed
 in the matrix form. Then finally it leads to the expression:</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-9">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-9">
 <span class="eqno">(8.20)<a class="headerlink" href="#equation-algorithm-rpa-9" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  \hat{X}(q)&amp;=\hat{X}^{(0)}(q)-\hat{X}^{(0)}(q)\hat{W}(q)\hat{X}(q)\nonumber\\
  &amp;=\left[\hat{I}+\hat{X}^{(0)}(q)\hat{W}(q)\right]^{-1}\hat{X}^{(0)}(q).
 \end{aligned}\end{split}\]</div>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><strong>How the interaction enters the RPA equation.</strong> The vertex follows
 from matching momenta, not from the positions of the index pairs.</p>
 <p>The two pair slots of the bare susceptibility carry the bilinears</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-10">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-10">
 <span class="eqno">(8.21)<a class="headerlink" href="#equation-algorithm-rpa-10" title="Link to this equation">¶</a></span>\[X^{(0)\alpha\alpha',\beta\beta'}(q) \;\sim\;
 \Big\langle \big(c^{\dagger}_{\alpha'}c^{\mathstrut}_{\alpha}\big)(-q)\;;\;
 \big(c^{\dagger}_{\beta}c^{\mathstrut}_{\beta'}\big)(q)\Big\rangle ,\]</div>
+</div>
 <p>which is what the Green-function product <span class="math notranslate nohighlight">\(G^{\alpha\beta}(k+q)
 G^{\beta'\alpha'}(k)\)</span> above encodes: the left pair is the response at
 <span class="math notranslate nohighlight">\(-{\bf q}\)</span>, the right pair the field at <span class="math notranslate nohighlight">\(+{\bf q}\)</span>. In the
@@ -204,9 +539,11 @@ bilinear <span class="math notranslate nohighlight">\(c^{\dagger}_{\alpha_1'}c^{
 <span class="math notranslate nohighlight">\(X\)</span> by the first pair (<span class="math notranslate nohighlight">\(\beta\beta' = \alpha_1\alpha_1'\)</span>),
 which gives the vertex <span class="math notranslate nohighlight">\(W^{\alpha_1\alpha_1',\beta_1\beta_1'}_{\bf q}\)</span>
 above. As a matrix,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-11">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-11">
 <span class="eqno">(8.22)<a class="headerlink" href="#equation-algorithm-rpa-11" title="Link to this equation">¶</a></span>\[\hat{W}(q)_{(\beta\beta'),(\alpha\alpha')}
 = W^{\alpha\alpha',\,\beta\beta'}_{\bf q},\]</div>
+</div>
 <p>the interaction tensor with its two pairs exchanged and nothing
 reordered inside a pair. Exchanging the two bilinears of the
 Hamiltonian (and relabeling <span class="math notranslate nohighlight">\({\bf q} \to -{\bf q}\)</span>) gives the
@@ -257,13 +594,16 @@ the susceptibility ( <span class="math notranslate nohighlight">\(X^{(0)\alpha\a
 given by <span class="math notranslate nohighlight">\(N_{\rm orb}^4 N_{\rm spin}^4 N_k N_{\omega}\)</span>, where the memory cost and computational complexity increase as the size increases.
 As explained below, the size of the multidimensional array of susceptibilities can be reduced by separating orbits and spins:
 for the two-body interactions handled in H-wave’s RPA mode, separating orbits and spins results in</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-12">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-12">
 <span class="eqno">(8.23)<a class="headerlink" href="#equation-algorithm-rpa-12" title="Link to this equation">¶</a></span>\[\begin{aligned}
 &amp; W^{\beta\sigma_1\sigma_1',\alpha\sigma\sigma'}_{\bf{q}}c_{\bf{k}+\bf{q},\alpha \sigma}^{\dagger}c_{\bf{k},\alpha \sigma'}^{\mathstrut}
 c_{\bf{k}'-\bf{q},\beta\sigma_1'}^{\dagger} c_{\bf{k}',\beta\sigma_1}^{\mathstrut}.
 \end{aligned}\]</div>
+</div>
 <p>Since the scattering keeps the orbital index, the irreducible
 susceptibility becomes</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-13">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-13">
 <span class="eqno">(8.24)<a class="headerlink" href="#equation-algorithm-rpa-13" title="Link to this equation">¶</a></span>\[\begin{aligned}
  X^{(0)\alpha, \beta}_{\sigma\sigma'\sigma_1\sigma_1'}({\bf q},i\omega_m)=
@@ -272,8 +612,10 @@ susceptibility becomes</p>
   G^{(0)\alpha\beta}_{\sigma\sigma_1'}({\bf k}+{\bf q}, i\omega_m+ i\epsilon_{n})
   G^{(0)\beta\alpha}_{\sigma_1\sigma'}({\bf k}, i\epsilon_{n}).
 \end{aligned}\]</div>
+</div>
 <p>The array size can be reduced to <span class="math notranslate nohighlight">\(N_{\rm orb}^2 N_{\rm spin}^4 N_k N_{\omega}\)</span>.
 Then susceptibility matrix by RPA is obtained as follows:</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-14">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-14">
 <span class="eqno">(8.25)<a class="headerlink" href="#equation-algorithm-rpa-14" title="Link to this equation">¶</a></span>\[\begin{aligned}
 X^{\alpha, \beta}_{\sigma\sigma'\sigma_1\sigma_1'}(q)&amp;=
@@ -284,6 +626,7 @@ X^{(0)\alpha, \alpha_2}_{\sigma\sigma'\sigma_2\sigma_2'}(q)
 W^{\alpha_3\sigma_3\sigma_3', \alpha_2\sigma_2'\sigma_2}_{\bf q}
 X^{\alpha_3, \beta}_{\sigma_3\sigma_3',\sigma_1\sigma_1'}(q).
 \end{aligned}\]</div>
+</div>
 <p>As in the generalised-orbital case, the vertex matches the field
 bilinear <span class="math notranslate nohighlight">\(c^{\dagger}_{\alpha_2\sigma_2'}c^{\mathstrut}_{\alpha_2\sigma_2}\)</span>
 of <span class="math notranslate nohighlight">\(X^{(0)}\)</span> (at <span class="math notranslate nohighlight">\(+{\bf q}\)</span>) with the second pair of the
@@ -294,11 +637,13 @@ editions wrote <span class="math notranslate nohighlight">\(W^{\alpha_2,\alpha_3
 the two pairs in the opposite roles).
 If <span class="math notranslate nohighlight">\(\alpha\sigma\sigma'\)</span> is regarded as a single index,
 it can be put into matrix form and, as in the case of generalised orbitals, can be used as a</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-15">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-15">
 <span class="eqno">(8.26)<a class="headerlink" href="#equation-algorithm-rpa-15" title="Link to this equation">¶</a></span>\[\begin{split}\begin{aligned}
  \hat{X}(q)&amp;=\hat{X}^{(0)}(q)-\hat{X}^{(0)}(q)\hat{W}(q)\hat{X}(q)\nonumber\\
  &amp;=\left[\hat{I}+\hat{X}^{(0)}(q)\hat{W}(q)\right]^{-1}\hat{X}^{(0)}(q).
 \end{aligned}\end{split}\]</div>
+</div>
 <p>The above formula is the general formula for the RPA method.</p>
 <p>It is noted that the vertex correction may be taken into account as a means to consider
 higher order correlations. See, for example, reference <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a> for the details.</p>
@@ -368,12 +713,14 @@ H-wave can compute the transverse susceptibility
 <span class="math notranslate nohighlight">\(\chi_{+-}(\mathbf{q})\)</span>, which describes spin-flip correlations.
 Writing it with the bilinears themselves avoids the ambiguity of the
 <span class="math notranslate nohighlight">\(S^{\pm}\)</span> labels: the stored array holds</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-16">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-16">
 <span class="eqno">(8.27)<a class="headerlink" href="#equation-algorithm-rpa-16" title="Link to this equation">¶</a></span>\[\chi_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}) =
 \Big\langle \big(c^{\dagger}_{\gamma\downarrow}
 c^{\mathstrut}_{\alpha\uparrow}\big)(-\mathbf{q}) \;;\;
 \big(c^{\dagger}_{\beta\uparrow}
 c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle ,\]</div>
+</div>
 <p>with the same index-pair convention as the longitudinal susceptibility.</p>
 <section id="which-array-holds-which-channel">
 <span id="rpa-which-array"></span><h3>Which array holds which channel<a class="headerlink" href="#which-array-holds-which-channel" title="Link to this heading">¶</a></h3>
@@ -427,9 +774,11 @@ all, not a choice of approximation for the longitudinal one.</p>
 <p>In an SU(2)-symmetric paramagnet the transverse response follows from the
 longitudinal one by symmetry, <span class="math notranslate nohighlight">\(\chi_{+-} = 2\chi_{zz}\)</span>, with
 <span class="math notranslate nohighlight">\(\chi_{zz}\)</span> formed from the longitudinal result –</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-17">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-17">
 <span class="eqno">(8.28)<a class="headerlink" href="#equation-algorithm-rpa-17" title="Link to this equation">¶</a></span>\[\chi_{zz} = \frac{1}{4}\sum_{\sigma\sigma'}\sigma\sigma'\,
 \chi^{\sigma\sigma'} ,\qquad \sigma,\sigma' = \pm 1 ,\]</div>
+</div>
 <p>where <span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}\)</span> are the spin-diagonal-pair slots – and
 not read off the spin-off-diagonal slots, which are empty when the
 one-body term carries no spin index.  Where the
@@ -473,15 +822,19 @@ most negative frequency.  The percentages are
 wavevector where <span class="math notranslate nohighlight">\(\chi_{+-}\)</span> itself peaks.</p>
 </div>
 <p>The transverse bare susceptibility is</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-18">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-18">
 <span class="eqno">(8.29)<a class="headerlink" href="#equation-algorithm-rpa-18" title="Link to this equation">¶</a></span>\[X^{(0)}_{+-,\alpha\gamma;\beta\delta}(\mathbf{q}, i\omega_m)
 = -\frac{T}{N_L} \sum_{\mathbf{k},n}
   G^{(0)}_{\alpha\beta,\uparrow}(\mathbf{k}+\mathbf{q}, i\omega_m + i\epsilon_{n})\,
   G^{(0)}_{\delta\gamma,\downarrow}(\mathbf{k}, i\epsilon_{n})\]</div>
+</div>
 <p>The transverse vertex <span class="math notranslate nohighlight">\(W_{+-}\)</span> is obtained by crossing the
 Hartree (Fock exchange) vertex from the longitudinal channel:</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-19">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-19">
 <span class="eqno">(8.30)<a class="headerlink" href="#equation-algorithm-rpa-19" title="Link to this equation">¶</a></span>\[W_{+-} = W^{\rm spin-flip} - \left[W^{\rm cross-spin}\right]^{\rm crossed}\]</div>
+</div>
 <p>The interaction tensor enters this assembly in the HAMILTONIAN convention:
 the index-pair conversion the ring solve applies (see the note in the
 previous section) must NOT be applied here, because the crossing above
@@ -512,6 +865,7 @@ blocks of the interaction tensor: the <strong>cross-spin</strong> block
 contribute: a same-spin interaction cannot connect the up and down propagators
 of the transverse loop, so it produces self-energy but no vertex.</p>
 <p>For on-site interactions the components are</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 29.3%" />
@@ -555,6 +909,7 @@ of the transverse loop, so it produces self-energy but no vertex.</p>
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">Hund</span></code> and <code class="docutils literal notranslate"><span class="pre">PairLift</span></code> vanish not because the coupling is weak but because
 their components lie outside the two blocks the vertex uses.</p>
 <p>On the <code class="docutils literal notranslate"><span class="pre">Ising</span></code> normalization: all Wannier90-like k-space solvers read the
@@ -617,10 +972,12 @@ is tracked separately.</p>
 (spin-free, spin-diag, and the Sz-conserving spin-orbital case), the
 transverse RPA susceptibility is obtained from the self-contained vertex
 <span class="math notranslate nohighlight">\(W_{+-}\)</span> above as</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-20">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-20">
 <span class="eqno">(8.31)<a class="headerlink" href="#equation-algorithm-rpa-20" title="Link to this equation">¶</a></span>\[\hat{X}_{+-}(\mathbf{q})
 = \left[\hat{I} + \hat{X}^{(0)}_{+-}(\mathbf{q})\, \hat{W}_{+-}\right]^{-1}
   \hat{X}^{(0)}_{+-}(\mathbf{q})\]</div>
+</div>
 <p>The genuinely spin-mixing spin-orbital case is handled differently; see
 the note below.</p>
 <p>To enable the transverse channel calculation, set <code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>
@@ -742,11 +1099,13 @@ run instead with <code class="docutils literal notranslate"><span class="pre">ch
 <span id="flex-second-order-kernel"></span><h3>Second order of the general FLEX path<a class="headerlink" href="#second-order-of-the-general-flex-path" title="Link to this heading">¶</a></h3>
 <p>In <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code> with <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> the fluctuation
 self-energy is built from the effective interaction</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-21">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-21">
 <span class="eqno">(8.32)<a class="headerlink" href="#equation-algorithm-rpa-21" title="Link to this equation">¶</a></span>\[V_{\rm eff}(\mathbf{q}, i\nu)
 = \tfrac{3}{2}\hat{U}^s \left[\chi_s - \bar\chi\right] \hat{U}^s
 + \tfrac{1}{2}\hat{U}^c \left[\chi_c - \bar\chi\right] \hat{U}^c
 + W^{(2)},\]</div>
+</div>
 <p>where <span class="math notranslate nohighlight">\(\bar\chi\)</span> is the bare bubble and <span class="math notranslate nohighlight">\(\hat{U}^s\)</span>,
 <span class="math notranslate nohighlight">\(\hat{U}^c\)</span> are the spin and charge vertices of the ring. Written
 this way the first two terms are the ring series from THIRD order on, and
@@ -780,20 +1139,24 @@ it was not conserving.)</p>
 antisymmetrise it,
 <span class="math notranslate nohighlight">\(\Gamma_{pq,rs} = V_{pq,rs} - V_{pq,sr}\)</span>. The exact second-order
 (skeleton) self-energy is</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-22">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-22">
 <span class="eqno">(8.33)<a class="headerlink" href="#equation-algorithm-rpa-22" title="Link to this equation">¶</a></span>\[\Sigma^{(2)}_{pp'}(\tau) = -\tfrac{1}{2} \sum_{qrs\,q'r's'}
 \Gamma_{pq,rs}\,\Gamma_{r's',p'q'}\;
 G_{rr'}(\tau)\,G_{ss'}(\tau)\,G_{q'q}(-\tau).\]</div>
+</div>
 <p>Every diagram of that sum whose two particle-hole lines close on ONE site
 is representable by a vertex that depends on the transferred momentum
 <span class="math notranslate nohighlight">\(\mathbf{q}\)</span> alone, and is therefore carried exactly by
 <span class="math notranslate nohighlight">\(W^{(2)}\)</span>.</p>
 <p><em>On-site vertices.</em> Fixing the external spin and summing all three
 internal spins <span class="math notranslate nohighlight">\(\sigma = (\sigma_s, \sigma_r, \sigma_q)\)</span> gives</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-23">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-23">
 <span class="eqno">(8.34)<a class="headerlink" href="#equation-algorithm-rpa-23" title="Link to this equation">¶</a></span>\[W^{(2),\,\rm on}(\mathbf{q}, i\nu)
 = \tfrac{1}{2} \sum_{\sigma}
   A^{\sigma}_{\rm on}\; \bar\chi(\mathbf{q}, i\nu)\; B^{\sigma}_{\rm on},\]</div>
+</div>
 <p>with <span class="math notranslate nohighlight">\(A^{\sigma}_{\rm on}\)</span> and <span class="math notranslate nohighlight">\(B^{\sigma}_{\rm on}\)</span> the
 slices of the on-site <span class="math notranslate nohighlight">\(\Gamma\)</span> that carry the two vertices, and
 <span class="math notranslate nohighlight">\(\tfrac{1}{2}\)</span> the skeleton symmetry factor. For a single-band
@@ -805,8 +1168,10 @@ an off-site <code class="docutils literal notranslate"><span class="pre">PairLif
 With <span class="math notranslate nohighlight">\(v^{\sigma\sigma'}_{\alpha\beta}(\mathbf{q})\)</span> their Fourier
 transform, the corresponding factors live on the density slots of the
 pair basis and are</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-24">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-24">
 <span class="eqno">(8.35)<a class="headerlink" href="#equation-algorithm-rpa-24" title="Link to this equation">¶</a></span>\[A_v^{\sigma} = B_v^{\sigma} = -\,v(\mathbf{q}),\]</div>
+</div>
 <p>Here <span class="math notranslate nohighlight">\(v^{\sigma\sigma'}_{\alpha\beta}(\mathbf{q}) = \sum_R
 V^{\sigma\sigma'}_{\alpha\beta}(R)\, e^{i\mathbf{q}\cdot R}\)</span> is the Fourier
 transform of the interaction file in its own orientation (<span class="math notranslate nohighlight">\(\alpha\)</span> in
@@ -823,11 +1188,13 @@ basis (zero on every other slot), so that each product with
 matrix product in that pair space, exactly as for
 <span class="math notranslate nohighlight">\(A^{\sigma}_{\rm on}\)</span> and <span class="math notranslate nohighlight">\(B^{\sigma}_{\rm on}\)</span>. The complete
 second-order kernel is then</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-25">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-25">
 <span class="eqno">(8.36)<a class="headerlink" href="#equation-algorithm-rpa-25" title="Link to this equation">¶</a></span>\[W^{(2)} = W^{(2),\,\rm on} + \sum_{\sigma} \Big[
   A^{\sigma}_{\rm on}\,\bar\chi\,B^{\sigma}_{v}
 + A^{\sigma}_{v}\,\bar\chi\,B^{\sigma}_{\rm on}
 + A^{\sigma}_{v}\,\bar\chi\,B^{\sigma}_{v} \Big],\]</div>
+</div>
 <p><strong>without</strong> the factor <span class="math notranslate nohighlight">\(\tfrac{1}{2}\)</span> on the three off-site terms.
 The reason is a counting one. Each physical second-order diagram appears
 twice in the antisymmetrised sum above (the two copies differ by the
@@ -840,6 +1207,7 @@ its <em>crossed</em> placement only. A diagram containing an off-site vertex
 therefore keeps at most one of its two copies, and the surviving one must
 carry the weight <span class="math notranslate nohighlight">\(2 \times \tfrac{1}{2} = 1\)</span>.</p>
 <p>The resulting classification is:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 25.0%" />
@@ -878,6 +1246,7 @@ crossed</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 <p>The single class with weight zero – the exchange skeleton of TWO
 off-site vertices – depends on both fermionic momenta and has no
 <span class="math notranslate nohighlight">\(\mathbf{q}\)</span>-only representation. It is resummed on the
@@ -895,11 +1264,13 @@ from the Hartree part alone contains.</p>
 <h4>Retired: <code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code><a class="headerlink" href="#retired-flex-second-order-takimoto" title="Link to this heading">¶</a></h4>
 <p>Development versions before 2.0.0 built the general path from the Takimoto-Hotta-Ueda
 form of the effective interaction,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-26">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-26">
 <span class="eqno">(8.37)<a class="headerlink" href="#equation-algorithm-rpa-26" title="Link to this equation">¶</a></span>\[V_{\rm eff} = \tfrac{3}{2}\hat{U}^s \chi_s \hat{U}^s
 + \tfrac{1}{2}\hat{U}^c \chi_c \hat{U}^c
 - \tfrac{1}{4}\left(\hat{U}^s + \hat{U}^c\right) \bar\chi
   \left(\hat{U}^s + \hat{U}^c\right),\]</div>
+</div>
 <p>i.e. <span class="math notranslate nohighlight">\(W^{(2)} = \tfrac{3}{2}\hat{U}^s \bar\chi \hat{U}^s +
 \tfrac{1}{2}\hat{U}^c \bar\chi \hat{U}^c - \tfrac{1}{4}(\hat{U}^s +
 \hat{U}^c)\bar\chi(\hat{U}^s + \hat{U}^c)\)</span>, with its ring contracted
@@ -1006,8 +1377,10 @@ memory.</p>
 <span class="pre">&quot;general&quot;</span></code>, spin-free system; for spin-orbital input see
 <a class="reference internal" href="#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a>) the FLEX self-energy is the sum of two
 components that are iterated together,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-27">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-27">
 <span class="eqno">(8.38)<a class="headerlink" href="#equation-algorithm-rpa-27" title="Link to this equation">¶</a></span>\[\Sigma(k, i\omega_n) = \Sigma_{\rm HF}[G](k) + \Sigma_{\rm fluct}[G](k, i\omega_n),\]</div>
+</div>
 <p>where <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[G]\)</span> is the frequency-independent Hartree-Fock
 self-energy of EVERY accepted interaction term (on-site and off-site;
 <code class="docutils literal notranslate"><span class="pre">PairLift</span></code> contributes zero on a paramagnetic density) built by the same
@@ -1043,8 +1416,10 @@ vertices <span class="math notranslate nohighlight">\(S\)</span>, <span class="m
 including the Hartree part <span class="math notranslate nohighlight">\(V(q)\)</span>; bond-diagonal blocks: the exchange
 crossing <span class="math notranslate nohighlight">\(w_t V^{(t)}_{l_1 l_2}(R_m)\)</span>), and the effective interaction
 is</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-28">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-28">
 <span class="eqno">(8.39)<a class="headerlink" href="#equation-algorithm-rpa-28" title="Link to this equation">¶</a></span>\[W = \tfrac{3}{2} S (\chi_s - \bar\chi) S + \tfrac{1}{2} C (\chi_c - \bar\chi) C + W^{(2)},\]</div>
+</div>
 <p>the ring series from third order on plus the exact second order
 <span class="math notranslate nohighlight">\(W^{(2)}\)</span>: on the channel-0 block the second-order kernel of the
 standard general path, built by the same accumulator (see
@@ -1054,10 +1429,12 @@ on the mixed channel-0/bond blocks <span class="math notranslate nohighlight">\(
 \bar\chi C)\)</span> (the exchange skeleton of the off-site interaction, once) and
 zero on the bond-bond blocks (their ring second order is the direct skeleton
 again). The self-energy is</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-29">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-29">
 <span class="eqno">(8.40)<a class="headerlink" href="#equation-algorithm-rpa-29" title="Link to this equation">¶</a></span>\[\Sigma_{ab}(k, i\omega_n) = \frac{T}{N} \sum_{q, \nu} \sum_{m m'} \sum_{cd}
 e^{+i(k-q)\cdot(R_{m'} - R_m)}\, W_{(m, c, a), (m', d, b)}(q, i\nu)\,
 G_{cd}(k - q, i\omega_n - i\nu),\]</div>
+</div>
 <p>with the bond form factor on the internal leg at both ends of <span class="math notranslate nohighlight">\(W\)</span>
 (the block <span class="math notranslate nohighlight">\((m, m')\)</span> of <span class="math notranslate nohighlight">\(W\)</span> pairs with the phase of the bubble
 block <span class="math notranslate nohighlight">\((m', m)\)</span>), realised as real-space rolls of <span class="math notranslate nohighlight">\(G\)</span>. At second
@@ -1138,11 +1515,13 @@ spin-orbital mode.</p>
 interaction plus its on-site exchange crossing, which is the vertex the
 spinful RPA resums (<code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code>). Let <span class="math notranslate nohighlight">\(\bar\chi\)</span> be the
 bare bubble on the spin-orbital pair basis. Then</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-30">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-30">
 <span class="eqno">(8.41)<a class="headerlink" href="#equation-algorithm-rpa-30" title="Link to this equation">¶</a></span>\[\chi = \left[\hat{I} + \bar\chi\,\Gamma\right]^{-1} \bar\chi, \qquad
 V = P\left[\Gamma\left(\chi - \tfrac{1}{2}\bar\chi\right)\Gamma\right]
   = P\left[\Gamma\left(\chi - \bar\chi\right)\Gamma
     + \tfrac{1}{2}\,\Gamma\bar\chi\Gamma\right].\]</div>
+</div>
 <p>The first term is the ring series from third order on. The second is the
 exact second order: the antisymmetrized vertex produces the direct and the
 exchange second-order diagrams alike, hence the factor <span class="math notranslate nohighlight">\(\tfrac{1}{2}\)</span>.
@@ -1220,9 +1599,11 @@ part of an off-site row in the on-site channel, as a function of
 <span class="math notranslate nohighlight">\(\mathbf{q}\)</span>, and its exchange crossing in the channel of its
 displacement. With the bond-resolved bubble <span class="math notranslate nohighlight">\(\bar\chi_B(q, i\nu)\)</span> of
 the dressed Green function at every bosonic frequency,</p>
+<div class="math-wrapper docutils container" id="equation-algorithm-rpa-31">
 <div class="math notranslate nohighlight" id="equation-algorithm-rpa-31">
 <span class="eqno">(8.42)<a class="headerlink" href="#equation-algorithm-rpa-31" title="Link to this equation">¶</a></span>\[\chi_B = \left[\hat{I} + \bar\chi_B\,\Gamma_B\right]^{-1} \bar\chi_B, \qquad
 W = P_B\left[\Gamma_B\left(\chi_B - \tfrac{1}{2}\bar\chi_B\right)\Gamma_B\right],\]</div>
+</div>
 <p>and the self-energy is the bond transport of <a class="reference internal" href="#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a> (the bond
 form factor on the internal leg at both ends of <span class="math notranslate nohighlight">\(W\)</span>) on the
 spin-orbital index. <span class="math notranslate nohighlight">\(P_B\)</span> is the orbital swap <span class="math notranslate nohighlight">\(P\)</span> of the
@@ -1257,100 +1638,93 @@ function (<a class="reference internal" href="../flex/tutorial/tu-index.html#fle
 </section>
 </section>
 
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="eliashberg.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"><span class="section-number">8.3. </span>Linearized Eliashberg equation</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="uhf.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"><span class="section-number">8.1. </span>Unrestricted Hartree-Fock method</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022-, The University of Tokyo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">8.2. Random Phase Approximation</a><ul>
+<li><a class="reference internal" href="#sector-structure-and-block-decomposition">8.2.1. Sector structure and block decomposition</a></li>
+<li><a class="reference internal" href="#transverse-susceptibility-ladder-diagram">8.2.2. Transverse susceptibility (ladder diagram)</a><ul>
+<li><a class="reference internal" href="#which-array-holds-which-channel">Which array holds which channel</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#spin-orbital-mode">8.2.3. Spin-orbital mode</a><ul>
+<li><a class="reference internal" href="#second-order-of-the-general-flex-path">Second order of the general FLEX path</a><ul>
+<li><a class="reference internal" href="#flex-second-order-local"><code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;local&quot;</span></code></a></li>
+<li><a class="reference internal" href="#retired-flex-second-order-takimoto">Retired: <code class="docutils literal notranslate"><span class="pre">flex_second_order</span> <span class="pre">=</span> <span class="pre">&quot;takimoto&quot;</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#bond-resolved-longitudinal-channel-experimental">Bond-resolved longitudinal channel (experimental)</a></li>
+<li><a class="reference internal" href="#bond-resolved-flex-with-hartree-fock-renormalisation-experimental">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</a></li>
+<li><a class="reference internal" href="#spin-orbital-flex-experimental">Spin-orbital FLEX (experimental)</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
 
           </div>
-          
         </div>
       </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="Main">
-        <div class="sphinxsidebarwrapper">
-<p class="logo">
-  <a href="../index.html">
-    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
-    
-  </a>
-</p>
-
-
-
-
-
-
-
-
-<h3>Navigation</h3>
-<ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../howtouse/ho-index.html">2. Basic usage</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../migration/index.html">3. Migration from version 1.0 to 2.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">4. Coordinate-space UHF (UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">5. Wave-number space UHF (UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">6. Random Phase Approximation (RPA)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">7. Fluctuation Exchange Approximation (FLEX)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="al-index.html">8. Algorithms</a><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="uhf.html">8.1. Unrestricted Hartree-Fock method</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">8.2. Random Phase Approximation</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#sector-structure-and-block-decomposition">8.2.1. Sector structure and block decomposition</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#transverse-susceptibility-ladder-diagram">8.2.2. Transverse susceptibility (ladder diagram)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-mode">8.2.3. Spin-orbital mode</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="eliashberg.html">8.3. Linearized Eliashberg equation</a></li>
-<li class="toctree-l2"><a class="reference internal" href="rpa_flex_equivalence.html">8.4. RPA and FLEX: support and equivalence</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">9. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">10. Acknowledgments</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">11. Appendix</a></li>
-</ul>
-
-<div class="relations">
-<h3>Related Topics</h3>
-<ul>
-  <li><a href="../index.html">Documentation overview</a><ul>
-  <li><a href="al-index.html"><span class="section-number">8. </span>Algorithms</a><ul>
-      <li>Previous: <a href="uhf.html" title="previous chapter"><span class="section-number">8.1. </span>Unrestricted Hartree-Fock method</a></li>
-      <li>Next: <a href="eliashberg.html" title="next chapter"><span class="section-number">8.3. </span>Linearized Eliashberg equation</a></li>
-  </ul></li>
-  </ul></li>
-</ul>
-</div>
-<search id="searchbox" style="display: none" role="search">
-  <h3 id="searchlabel">Quick search</h3>
-    <div class="searchformwrapper">
-    <form class="search" action="../search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
-      <input type="submit" value="Go" />
-    </form>
-    </div>
-</search>
-<script>document.getElementById('searchbox').style.display = "block"</script>
-
-
-
-
-
-
-
-
-        </div>
-      </div>
-      <div class="clearer"></div>
-    </div>
-    <div class="footer">
-      &#169;2022-, The University of Tokyo.
       
-      |
-      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
-      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
       
-      |
-      <a href="../_sources/algorithm/rpa.rst.txt"
-          rel="nofollow">Page source</a>
-    </div>
-
-    
-
-    
-  </body>
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=79f5c508"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    </body>
 </html>

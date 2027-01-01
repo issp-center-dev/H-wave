@@ -1,41 +1,352 @@
-<!DOCTYPE html>
+<!doctype html>
+<html class="no-js" lang="ja" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="索引" href="../../genindex.html"><link rel="search" title="検索" href="../../search.html"><link rel="next" title="8. アルゴリズム" href="../../algorithm/al-index.html"><link rel="prev" title="7. ゆらぎ交換近似 (FLEX)" href="../flex-index.html">
+        <link rel="prefetch" href="../../_static/Hwave_logo.png" as="image">
+        <link rel="prefetch" href="../../_static/Hwave_logo.png" as="image">
 
-<html lang="ja" data-content_root="../../">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
+        <title>7.1. チュートリアル: FLEXソルバー - H-waveマニュアル 2.0.0 ドキュメント</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=c053f535" />
+    
+    
 
-    <title>7.1. チュートリアル: FLEXソルバー &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
-    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
-    <link rel="stylesheet" type="text/css" href="../../_static/basic.css?v=b08954a9" />
-    <link rel="stylesheet" type="text/css" href="../../_static/alabaster.css?v=9814fe92" />
-    <script src="../../_static/documentation_options.js?v=c8adcb1d"></script>
-    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script src="../../_static/translations.js?v=4755f45a"></script>
-    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
-    <link rel="index" title="索引" href="../../genindex.html" />
-    <link rel="search" title="検索" href="../../search.html" />
-    <link rel="next" title="8. アルゴリズム" href="../../algorithm/al-index.html" />
-    <link rel="prev" title="7. ゆらぎ交換近似 (FLEX)" href="../flex-index.html" />
-   
-  <link rel="stylesheet" href="../../_static/custom.css" type="text/css" />
+
+<style>
+  body {
+    --color-code-background: #f0f0f0;
+  --color-code-foreground: black;
+  --color-brand-primary: #1a5276;
+  --color-brand-content: #1a5276;
+  --color-background-primary: #f5f3ef;
+  --color-background-secondary: #eae7e0;
+  --color-background-border: #d5d0c8;
+  --color-admonition-background: #e8e4dc;
+  --color-foreground-primary: #2c2c2c;
+  --color-foreground-secondary: #504e4a;
   
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #272822;
+  --color-code-foreground: #f8f8f2;
+  --color-brand-primary: #7fb3d3;
+  --color-brand-content: #7fb3d3;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
 
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">H-waveマニュアル 2.0.0 ドキュメント</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo only-light" src="../../_static/Hwave_logo.png" alt="Light Logo"/>
+    <img class="sidebar-logo only-dark" src="../../_static/Hwave_logo.png" alt="Dark Logo"/>
+  </div>
   
   
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="検索" name="q" aria-label="検索">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. H-waveとは？</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../howtouse/ho-index.html">2. 基本的な使用方法</a><input aria-label="Toggle navigation of 2. 基本的な使用方法" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/initial_states.html">2.1. 初期状態の候補（プレビュー）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_scan.html">2.2. 複数の計算の観測量の表</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_symmetry.html">2.3. ギャップの点群分解</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_export.html">2.4. 計算結果を配列とメタデータで書き出す</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../howtouse/results_plots.html">2.5. 計算結果を図にする</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a><input aria-label="Toggle navigation of 4. 実空間UHF(UHFr)" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../uhfr/tutorial/tu-index.html">4.1. チュートリアル</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../uhfr/filespecification/fi-index.html">4.2. ファイルフォーマット</a><input aria-label="Toggle navigation of 4.2. ファイルフォーマット" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../uhfr/filespecification/config/index_config.html">4.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/index_inputfiles.html">4.2.2. UHFr用入力ファイル</a><input aria-label="Toggle navigation of 4.2.2. UHFr用入力ファイル" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Trans_file.html">Trans指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/InterAll_file.html">InterAll指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/CoulombIntra_file.html">CoulombIntra指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/CoulombInter_file.html">CoulombInter指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Hund_file.html">Hund指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/PairHop_file.html">PairHop指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Exchange_file.html">Exchange指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Ising_file.html">Ising指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/PairLift_file.html">PairLift指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/Initial_file.html">Initial指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/inputfiles/OneBodyG_file.html">OneBodyG指定ファイル</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/index_outputfiles.html">4.2.3. UHFrの出力ファイル</a><input aria-label="Toggle navigation of 4.2.3. UHFrの出力ファイル" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/energy.html">energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/eigen.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/green.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfr/filespecification/outputfiles/scf_status.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a><input aria-label="Toggle navigation of 5. 波数空間UHF(UHFk)" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../uhfk/tutorial/tu-index.html">5.1. チュートリアル</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../uhfk/filespecification/fi-index.html">5.2. ファイルフォーマット</a><input aria-label="Toggle navigation of 5.2. ファイルフォーマット" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../uhfk/filespecification/config/index_config.html">5.2.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/index_inputfiles_uhfk.html">5.2.2. UHFk用入力ファイル</a><input aria-label="Toggle navigation of 5.2.2. UHFk用入力ファイル" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/geometry.html">幾何情報指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/inputfiles_uhfk/interaction.html">相互作用指定ファイル</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/index_outputfiles_uhfk.html">5.2.3. UHFkの出力ファイル</a><input aria-label="Toggle navigation of 5.2.3. UHFkの出力ファイル" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/energy_uhfk.html">energy</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html">eigen</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/green_uhfk.html">green</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html">scf_status</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a><input aria-label="Toggle navigation of 6. 乱雑位相近似 (RPA)" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../rpa/tutorial/tu-index.html">6.1. チュートリアル</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../rpa/tutorial/sc-index.html">6.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../rpa/filespecification/fi-index.html">6.3. ファイルフォーマット</a><input aria-label="Toggle navigation of 6.3. ファイルフォーマット" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../rpa/filespecification/config/index_config.html">6.3.1. 環境設定ファイル</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../rpa/filespecification/inputfiles/index_inputfiles.html">6.3.2. RPA用入力ファイル</a><input aria-label="Toggle navigation of 6.3.2. RPA用入力ファイル" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/inputfiles/geometry.html">幾何情報指定ファイル</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html">相互作用指定ファイル</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../rpa/filespecification/outputfiles/index_outputfiles.html">6.3.3. RPAの出力ファイル</a><input aria-label="Toggle navigation of 6.3.3. RPAの出力ファイル" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html">chiq, chi0q</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#chi0q">chi0q のデータ形式</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#chiq">chiq のデータ形式</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#eliashberg">ボンド分解した動的 Eliashberg 対形成の出力</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#id2">データ読み込みの例</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html">scf_status (FLEX)</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../flex-index.html">7. ゆらぎ交換近似 (FLEX)</a><input aria-label="Toggle navigation of 7. ゆらぎ交換近似 (FLEX)" checked="" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">7.1. チュートリアル: FLEXソルバー</a></li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../algorithm/al-index.html">8. アルゴリズム</a><input aria-label="Toggle navigation of 8. アルゴリズム" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/uhf.html">8.1. 非制限Hartree-Fock法</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/rpa.html">8.2. 乱雑位相近似法</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../algorithm/eliashberg.html">8.3. 線形化Eliashberg方程式</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. 謝辞</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a><input aria-label="Toggle navigation of 11. Appendix" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../appendix/stdface.html">11.1. StdFaceを用いた相互作用ファイルの作成</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../appendix/message/msg-index.html">11.2. エラーメッセージ一覧</a></li>
+</ul>
+</li>
+</ul>
 
-  </head><body>
-  
+</div>
+</div>
 
-    <div class="document">
-      <div class="documentwrapper">
-        <div class="bodywrapper">
-          
-
-          <div class="body" role="main">
-            
-  <section id="flex">
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../_sources/flex/tutorial/tu-index.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="flex">
 <h1><span class="section-number">7.1. </span>チュートリアル: FLEXソルバー<a class="headerlink" href="#flex" title="Link to this heading">¶</a></h1>
 <p>本チュートリアルでは、H-waveのFLEX
 (Fluctuation Exchange Approximation; ゆらぎ交換近似) ソルバーの使い方を
@@ -73,23 +384,31 @@ FLEXは以下の自己無撞着ループを収束まで繰り返します:</p>
 <section id="id4">
 <h3>ドレスドグリーン関数<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h3>
 <p>ドレスドグリーン関数はDyson方程式から得られます:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-0">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-0">
 <span class="eqno">(7.1)<a class="headerlink" href="#equation-flex-tutorial-tu-index-0" title="Link to this equation">¶</a></span>\[G(\mathbf{k}, i\omega_n)
 = \left[ G_0^{-1}(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n) \right]^{-1}\]</div>
+</div>
 <p>ここで<span class="math notranslate nohighlight">\(G_0^{-1}(\mathbf{k}, i\omega_n) = i\omega_n + \mu - H_0(\mathbf{k})\)</span>
 は裸のグリーン関数の逆です。</p>
 </section>
 <section id="id5">
 <h3>スピン・電荷感受率<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h3>
 <p>裸感受率はドレスドグリーン関数から計算されます:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-1">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-1">
 <span class="eqno">(7.2)<a class="headerlink" href="#equation-flex-tutorial-tu-index-1" title="Link to this equation">¶</a></span>\[\chi_0(\mathbf{q}, i\nu_m) = -\frac{T}{N_k} \sum_{\mathbf{k}, n}
 G(\mathbf{k}+\mathbf{q}, i\omega_n + i\nu_m)\, G(\mathbf{k}, i\omega_n)\]</div>
+</div>
 <p>スピン感受率と電荷感受率は:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-2">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-2">
 <span class="eqno">(7.3)<a class="headerlink" href="#equation-flex-tutorial-tu-index-2" title="Link to this equation">¶</a></span>\[\chi_s = \left[ I - \chi_0 \, U_s \right]^{-1} \chi_0\]</div>
+</div>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-3">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-3">
 <span class="eqno">(7.4)<a class="headerlink" href="#equation-flex-tutorial-tu-index-3" title="Link to this equation">¶</a></span>\[\chi_c = \left[ I + \chi_0 \, U_c \right]^{-1} \chi_0\]</div>
+</div>
 <p>ここで<span class="math notranslate nohighlight">\(U_s\)</span>, <span class="math notranslate nohighlight">\(U_c\)</span>は全相互作用ハミルトニアンから
 分解されたスピンおよび電荷相互作用頂点です。
 単一バンドHubbardモデルでは<span class="math notranslate nohighlight">\(U_s = U_c = U\)</span>となります。</p>
@@ -97,10 +416,12 @@ G(\mathbf{k}+\mathbf{q}, i\omega_n + i\nu_m)\, G(\mathbf{k}, i\omega_n)\]</div>
 <section id="id6">
 <h3>有効相互作用<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h3>
 <p>FLEX有効相互作用はスピンゆらぎと電荷ゆらぎを結合します <a class="footnote-reference brackets" href="#id13" id="id7" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-4">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-4">
 <span class="eqno">(7.5)<a class="headerlink" href="#equation-flex-tutorial-tu-index-4" title="Link to this equation">¶</a></span>\[V_{\mathrm{eff}}(\mathbf{q}, i\nu_m)
 = W \left[ \frac{3}{2}\chi_s
          + \frac{1}{2}\chi_c - \chi_0 \right] W\]</div>
+</div>
 <p>ここで<span class="math notranslate nohighlight">\(W\)</span>は裸の相互作用頂点です。
 <span class="math notranslate nohighlight">\(\chi_0\)</span>は <strong>1回だけ</strong> 減算します。最低次では<span class="math notranslate nohighlight">\(\chi_s = \chi_c = \chi_0\)</span>
 となるため括弧内は<span class="math notranslate nohighlight">\(\chi_0\)</span>に帰着し、<span class="math notranslate nohighlight">\(V_{\mathrm{eff}} = W \chi_0 W\)</span>
@@ -110,8 +431,10 @@ G(\mathbf{k}+\mathbf{q}, i\omega_n + i\nu_m)\, G(\mathbf{k}, i\omega_n)\]</div>
 <section id="id8">
 <h3>自己エネルギー<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h3>
 <p>自己エネルギーは実空間・虚時間での畳み込みにより計算されます:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-5">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-5">
 <span class="eqno">(7.6)<a class="headerlink" href="#equation-flex-tutorial-tu-index-5" title="Link to this equation">¶</a></span>\[\Sigma(\mathbf{r}, \tau) = V_{\mathrm{eff}}(\mathbf{r}, \tau) \cdot G(\mathbf{r}, \tau)\]</div>
+</div>
 <p>この要素ごとの（Hadamard）積はFFTを用いて効率的に評価されます。</p>
 </section>
 <section id="flex-scope">
@@ -321,10 +644,12 @@ GPU 経路では、条件の良い写像で値の代わりに<code class="docuti
 <h3>モデル<a class="headerlink" href="#id18" title="Link to this heading">¶</a></h3>
 <p>最初のサンプルは、二次元正方格子上のハーフフィリング (<span class="math notranslate nohighlight">\(n = 1\)</span>)
 における <strong>1軌道Hubbardモデル</strong> です。</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-6">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-6">
 <span class="eqno">(7.7)<a class="headerlink" href="#equation-flex-tutorial-tu-index-6" title="Link to this equation">¶</a></span>\[H = \sum_{i,j,\sigma} T_{ij}\,
     c^\dagger_{i\sigma} c_{j\sigma}
   + U \sum_i n_{i\uparrow} n_{i\downarrow}\]</div>
+</div>
 <p>最近接の行列要素<span class="math notranslate nohighlight">\(T_1 = 1.0\)</span>、
 一方の対角方向のみ（変位<span class="math notranslate nohighlight">\((1,1)\)</span>と<span class="math notranslate nohighlight">\((-1,-1)\)</span>）の
 次近接の行列要素<span class="math notranslate nohighlight">\(T_2 = 0.5\)</span>、
@@ -549,10 +874,12 @@ U や T のスキャンの刻みの選び方と、遠すぎるシードの見分
 </pre></div>
 </div>
 <p>各チャネルの値は</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-7">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-7">
 <span class="eqno">(7.8)<a class="headerlink" href="#equation-flex-tutorial-tu-index-7" title="Link to this equation">¶</a></span>\[\lambda = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
 e \in \mathrm{eig}\left[-\chi_0(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 \right\}\]</div>
+</div>
 <p>で、<strong>実</strong>固有値の最大値です（<span class="math notranslate nohighlight">\(1 + \chi_0 W\)</span>を特異にするのは 1 に達する
 実固有値だけです。<span class="math notranslate nohighlight">\(|\mathrm{Im}\,e| \le 10^{-6} \max|e|\)</span>のとき実とみなします）。
 スピン軌道相互作用を含む非エルミートな積などで複素共役対がより右にある場合は、
@@ -674,10 +1001,12 @@ dress した感受率がもはや正定値でなく、ペアリング固有値�
 計算は何も言わずに終了していました。V による電荷不安定性では、ペアリング固有値は極の前後で
 滑らかに変化するため、固有値から極の通過を知ることはできません。</p>
 <p>すべてのボンド経路は、ボソン振動数 0 で次の指標を計算するようになりました。</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-8">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-8">
 <span class="eqno">(7.9)<a class="headerlink" href="#equation-flex-tutorial-tu-index-8" title="Link to this equation">¶</a></span>\[\lambda_{\mathrm{RPA}} = \max_{\mathbf{q}} \max \left\{ e \in \mathbb{R} :
 e \in \mathrm{eig}\left[-s\,\bar\chi(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 \right\}\]</div>
+</div>
 <p>すなわちスピンは<span class="math notranslate nohighlight">\(\mathrm{eig}(\bar\chi S)\)</span>、電荷は<span class="math notranslate nohighlight">\(\mathrm{eig}(-\bar\chi C)\)</span>、
 spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}(-\bar\chi \Gamma)\)</span>（<code class="docutils literal notranslate"><span class="pre">sz_packed</span></code>レイアウトでは
 <span class="math notranslate nohighlight">\(S_z\)</span>セクターにわたる最大）です。これは<a class="reference internal" href="#flex-stoner-divergence"><span class="std std-ref">Stoner 因子と発散した計算</span></a>の Stoner 因子を
@@ -710,6 +1039,7 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 完了し、そのチャネルには極の来歴キーを書きません。</p></li>
 <li><p><strong>来歴は極を越えたときだけ書きます。</strong> 極より下の計算は以前とまったく同じ出力ファイルを書きます。
 極を越えたときは次を書きます。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 35.0%" />
@@ -735,6 +1065,7 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 </tr>
 </tbody>
 </table>
+</div>
 <p>書き出し先は次の通りです。</p>
 <ul class="simple">
 <li><p>静的<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のボンド計算（<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>）: <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の
@@ -1172,9 +1503,11 @@ k依存性はスピンゆらぎによる準粒子の散乱を反映しており�
 </pre></div>
 </div>
 <p>このとき自己エネルギーの静的部分は</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-9">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
 <span class="eqno">(7.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[\Sigma_{\rm static}(\mathbf{k}) =
 \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k})\]</div>
+</div>
 <p>になります。どちらの項も計算のすべての相互作用項を含み、同じ方法で組み立てられます。
 <span class="math notranslate nohighlight">\(\rho[G]\)</span>はドレスドグリーン関数の等時刻密度で、反復ごとに更新されます。
 <span class="math notranslate nohighlight">\(\rho_0\)</span>は最初の反復の前に一度だけ計算されます。ゆらぎの部分
@@ -1363,6 +1696,7 @@ SU(2) 極限（スピンに依存しないホッピングと、すべてのボ�
 <section id="id26">
 <h4>キー<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h4>
 <p>非スピン軌道 FLEX のボンドのキーは、意味を持つ範囲で適用されます。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -1439,6 +1773,7 @@ GPU を使わないときストアはホストメモリに置かれます</p></t
 </tr>
 </tbody>
 </table>
+</div>
 <p>拒否のメッセージは設定と理由を示します。先頭の
 <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>
 を以下<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code>と書きます。</p>
@@ -1506,6 +1841,7 @@ so bond layout: dense (reason: PairLift declared)
 （<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">(3</span> <span class="pre">Nmat</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">3</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>、<code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">=</span> <span class="pre">(2N)^2</span></code>。両レイアウトで同じ）、
 自己エネルギーの輸送、Green 関数、Anderson の履歴です。</p>
 <p><code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>、<code class="docutils literal notranslate"><span class="pre">anderson_depth</span> <span class="pre">=</span> <span class="pre">8</span></code>での見積もりのピーク（GiB）:</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
@@ -1602,6 +1938,7 @@ so bond layout: dense (reason: PairLift declared)
 </tr>
 </tbody>
 </table>
+</div>
 <p>同じ<span class="math notranslate nohighlight">\(B\)</span>と<span class="math notranslate nohighlight">\(N\)</span>の非スピン軌道のスロットは<span class="math notranslate nohighlight">\(16\)</span>分の1です
 （<code class="docutils literal notranslate"><span class="pre">ND</span></code>が4倍になるため）。256 GiB のホストでデフォルトの上限（利用可能メモリの
 <code class="docutils literal notranslate"><span class="pre">0.8</span></code>倍、最大で約 205 GiB）のとき、パックのレイアウトは<span class="math notranslate nohighlight">\(N = 2\)</span>、
@@ -1679,6 +2016,7 @@ shells (shell  |dr|  max|v|):
 <p>ここで<code class="docutils literal notranslate"><span class="pre">S</span></code>は1つのスロット行列の成分数（密で<code class="docutils literal notranslate"><span class="pre">ND^2</span></code>、パックでその<span class="math notranslate nohighlight">\(6/16\)</span>）、
 <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">=</span> <span class="pre">(2N)^2</span></code>、<code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">(2N)^2</span></code>（Green 関数1つ分の大きさの配列）、
 <code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">P^2</span></code>です。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 22.0%" />
@@ -1749,6 +2087,7 @@ shells (shell  |dr|  max|v|):
 </tr>
 </tbody>
 </table>
+</div>
 <p>2つの表はどちらも INFO レベルで記録されます。ホストの表はすべての計算と同じく、
 デバイスの表は<code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">device</span> <span class="pre">plan</span> <span class="pre">(ESTIMATE):</span> <span class="pre">need</span> <span class="pre">&lt;need&gt;</span> <span class="pre">GiB</span> <span class="pre">in</span>
 <span class="pre">phase</span> <span class="pre">&lt;phase&gt;</span> <span class="pre">against</span> <span class="pre">0.9</span> <span class="pre">*</span> <span class="pre">available</span> <span class="pre">&lt;cap&gt;</span> <span class="pre">GiB</span> <span class="pre">at</span> <span class="pre">frequency</span> <span class="pre">batch</span> <span class="pre">&lt;nb&gt;</span></code>に続けて
@@ -1760,6 +2099,7 @@ shells (shell  |dr|  max|v|):
 ホストの上限と比べられます。これは<strong>上限値</strong>です。デバイスで計算するとき、ホストの表の
 FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson のフェーズ）は、その処理が
 デバイス上で行われるにもかかわらず CPU での計算と同じ大きさのまま数えられます。</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
@@ -1936,6 +2276,7 @@ FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson �
 </tr>
 </tbody>
 </table>
+</div>
 <p>ストアをホストメモリに置くと、デバイスはバッチ、バブル、輸送を保持しますがストアは
 保持せず、ストアのスロットはホストの表に残ります。</p>
 <p><strong>A100（計画の行から見積もった値）。</strong> 同じ場合について、
@@ -1945,6 +2286,7 @@ FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson �
 上限を仮定しています。「デバイスのストア」と「ホストのストア」は振動数バッチを示し、
 「ホストのみ」は計算がホストで行われることを意味します（<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>では
 拒否されます）。他のプロセスがデバイスを使っていると読み取り値は小さくなります。</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
@@ -2121,6 +2463,7 @@ FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson �
 </tr>
 </tbody>
 </table>
+</div>
 <p><strong>A100 での実測。</strong> NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）で、2 軌道の場合
 （<code class="docutils literal notranslate"><span class="pre">norb_phys</span> <span class="pre">=</span> <span class="pre">2</span></code>、<span class="math notranslate nohighlight">\(B = 5\)</span>、16 x 16、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>、<code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>）の
 SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェーズでの CuPy メモリプールの
@@ -2129,6 +2472,7 @@ SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェ�
 計算全体の外で写像を 1 回実行するので、保持する FLEX の常駐配列は行が計上する量より
 少なくなります。各フェーズだけの増加（そのフェーズが確保する配列）は
 そのフェーズの行に収まりました。</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>レイアウト、ストア</p></th>
@@ -2165,6 +2509,7 @@ SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェ�
 </tr>
 </tbody>
 </table>
+</div>
 <p>cuFFT のプランキャッシュは、行<code class="docutils literal notranslate"><span class="pre">fft_plan_cache</span></code>の 1.0 GiB に対して 0.566 GiB を
 保持しました。行<code class="docutils literal notranslate"><span class="pre">bubble_fft_copy</span></code>はこの測定に基づきます。</p>
 <p><strong>A100 での実測速度。</strong> NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）での SCF 写像
@@ -2175,6 +2520,7 @@ SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェ�
 <em>小</em>: 1 軌道、<span class="math notranslate nohighlight">\(B = 5\)</span>、8 x 8、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>、バッチは受け入れ判定が選んだもの
 （パックの場合は S<sub>z</sub> を保存するゼーマンのバンド、密の場合はスピン反転のホッピング）。
 これらの数値はこの構成に限ったものです:</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>場合</p></th>
@@ -2206,8 +2552,10 @@ SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェ�
 </tr>
 </tbody>
 </table>
+</div>
 <p>括弧内はホストのみの計算に対する速度比です。大きい場合のフェーズ（写像 1 回あたりの
 秒の中央値）:</p>
+<div class="table-wrapper docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>場合、モード</p></th>
@@ -2256,6 +2604,7 @@ SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェ�
 </tr>
 </tbody>
 </table>
+</div>
 <p>ストアをホストメモリに置くとき、パックのレイアウトはストアが小さいにもかかわらず
 バブルと輸送で密より遅くなります。チャネル対ごとにセクターの断片をインデックス配列で
 ホスト上に散らし（バブル）または集める（輸送）のに対し、密のストアは対ブロックの
@@ -2448,6 +2797,7 @@ INFO を記録します）。</p>
 アーカイブは<a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>のもので、下の実行メンバーを持ちます。</p>
 <p><strong>実行メンバー。</strong> デバイスで計算した計算は、その設定を<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>、
 <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>とボンドアーカイブに、0 次元のメンバーとして記録します。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 40.0%" />
@@ -2476,6 +2826,7 @@ INFO を記録します）。</p>
 </tr>
 </tbody>
 </table>
+</div>
 <p>これらは<strong>条件付き</strong>です。デバイスで計算した計算だけが書き出します。これらが
 ないことはホストで計算したことを意味しますが、それはこの版以降に書き出したファイル
 についてだけです。以前の版のファイルはこれらを持ちません。スピン軌道の読み込み側
@@ -2696,6 +3047,7 @@ INFO レベルで記録します: <code class="docutils literal notranslate"><sp
 <span class="math notranslate nohighlight">\(n_{+1} = n_{-1} = BN^2\)</span>です。スロット<span class="math notranslate nohighlight">\((m; x, y)\)</span>（ボンド<span class="math notranslate nohighlight">\(m\)</span>、
 スピンブロックのモード<span class="math notranslate nohighlight">\(x, y\)</span>。<span class="math notranslate nohighlight">\(x &lt; N\)</span>で<span class="math notranslate nohighlight">\(S_z = +1/2\)</span>）の
 セクターは<span class="math notranslate nohighlight">\(\sigma = S_z(x) - S_z(y)\)</span>です。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -2795,6 +3147,7 @@ INFO レベルで記録します: <code class="docutils literal notranslate"><sp
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">chibar_w</span></code>（裸の<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>）は FLEX では書き出しません。読み込み側は、
 あれば受け付けます（<code class="docutils literal notranslate"><span class="pre">has_slot(&quot;chibar_w&quot;)</span></code>）。ログには、この経路のすべての計算と同じく<code class="docutils literal notranslate"><span class="pre">chibar_w</span> <span class="pre">archive:</span>
 <span class="pre">none</span></code>が出ます。</p>
@@ -3052,6 +3405,7 @@ INFO ログとともに無視されます -- 対形成ステップは再読み�
 ついての実測値です（CuO2型: <span class="math notranslate nohighlight">\(B=5\)</span>、<code class="docutils literal notranslate"><span class="pre">norb</span></code>=3、<code class="docutils literal notranslate"><span class="pre">ND</span></code>=45、
 <code class="docutils literal notranslate"><span class="pre">nvol</span></code>=1024、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>=1024、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>=10。単一バンド:
 <span class="math notranslate nohighlight">\(B=5\)</span>、<code class="docutils literal notranslate"><span class="pre">norb</span></code>=1、32x32格子、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>=1024）:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 46.0%" />
@@ -3097,6 +3451,7 @@ INFO ログとともに無視されます -- 対形成ステップは再読み�
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_half_grid</span> <span class="pre">=</span> <span class="pre">true</span></code>とすると、FLEX のブロック
 ストアは非負のボソン振動数<code class="docutils literal notranslate"><span class="pre">Nmat/2</span> <span class="pre">+</span> <span class="pre">1</span></code>個だけを保持します。プロセス内
 ペアリングはこのストアの 2 つのスロット（バブルと、一様グリッドのバーテックスを
@@ -3288,6 +3643,7 @@ N_{\rm mat})\)</span>だけ異なります。一様格子は有限の<code class
 解析的に評価するためです。単一バンド<span class="math notranslate nohighlight">\(U=4\)</span>、<span class="math notranslate nohighlight">\(V=1\)</span>、
 4x4のフィクスチャで<span class="math notranslate nohighlight">\(T=0.5\)</span>、ハーフフィリング、
 <code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span> <span class="pre">=</span> <span class="pre">true</span></code>における実測値:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 34.0%" />
@@ -3311,6 +3667,7 @@ N_{\rm mat})\)</span>だけ異なります。一様格子は有限の<code class
 </tr>
 </tbody>
 </table>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を大きくすると2つは同じ連続極限に収束します。実運用では、
 IR の結果をそのまま信頼する前に、自分のモデルの<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>における
 この差を確認してください（オンサイトの動的ソルバーの IR の節が
@@ -3357,6 +3714,7 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 <h3>モデル<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
 <p>2番目のサンプルは、軌道間クーロン相互作用とフント結合を含む
 <strong>2軌道Hubbardモデル</strong> です:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-10">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
 <span class="eqno">(7.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
@@ -3364,6 +3722,7 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
   + V \sum_{i,\alpha&lt;\beta} n_{i\alpha} n_{i\beta}
   - J \sum_{i,\alpha&lt;\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}\]</div>
+</div>
 <p><span class="math notranslate nohighlight">\(U = 4.0\)</span>, <span class="math notranslate nohighlight">\(V = 1.0\)</span>, <span class="math notranslate nohighlight">\(J = 0.5\)</span>,
 温度<span class="math notranslate nohighlight">\(T = 1.0\)</span>を使用します。</p>
 <p><span class="math notranslate nohighlight">\(V\)</span>の項が<code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>、<span class="math notranslate nohighlight">\(J\)</span>の項が<code class="docutils literal notranslate"><span class="pre">Hund</span></code>です。このサンプルには
@@ -3812,6 +4171,7 @@ FLEX を実行し直してください。</p>
 <section id="flex-params">
 <span id="id42"></span><h2><span class="section-number">7.1.7. </span>FLEX固有のパラメータ<a class="headerlink" href="#flex-params" title="Link to this heading">¶</a></h2>
 <p>FLEXソルバーは<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>セクションで以下のパラメータを受け付けます:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 20.0%" />
@@ -3999,6 +4359,7 @@ CPU のみで実行され、<code class="docutils literal notranslate"><span cla
 </tr>
 </tbody>
 </table>
+</div>
 <p>その他のパラメータ (<code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code>等)
 はRPAソルバーと共通です。詳細は<a class="reference internal" href="../../rpa/filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">環境設定ファイル</span></a>を参照してください。
 ボンドのキー（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>とその関連キー）と、ボンドチャネル付きの
@@ -4164,24 +4525,30 @@ reduced スキームの自己エネルギーが本来あるべき通り機械精
 <strong>鉄系超伝導体の2軌道最小モデル</strong> です。
 Fe-As面を正方格子（1-Fe単位胞）上の<span class="math notranslate nohighlight">\(d_{xz}\)</span>と
 <span class="math notranslate nohighlight">\(d_{yz}\)</span>軌道で記述します。</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-11">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
 <span class="eqno">(7.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
 \varepsilon_x(\mathbf{k}) &amp; \varepsilon_{xy}(\mathbf{k}) \\
 \varepsilon_{xy}(\mathbf{k}) &amp; \varepsilon_y(\mathbf{k})
 \end{pmatrix}\end{split}\]</div>
+</div>
 <p>ここで</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-12">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
 <span class="eqno">(7.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_y(\mathbf{k}) &amp;= -2t_2 \cos k_x - 2t_1 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_{xy}(\mathbf{k}) &amp;= -4t_4 \sin k_x \sin k_y\end{split}\]</div>
+</div>
 <p>パラメータ: <span class="math notranslate nohighlight">\(t_1 = -1.0\)</span>, <span class="math notranslate nohighlight">\(t_2 = 1.3\)</span>,
 <span class="math notranslate nohighlight">\(t_3 = t_4 = -0.85\)</span>。</p>
 <p>相互作用はKanamoriパラメータ化に従います:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-13">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
 <span class="eqno">(7.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
 + U' \sum_{i,\alpha&lt;\beta} n_{i\alpha} n_{i\beta}
 - J \sum_{i,\alpha&lt;\beta,\sigma} n_{i\alpha\sigma} n_{i\beta\sigma}
 - J \sum_{i,\alpha&lt;\beta} \left( S^+_{i\alpha} S^-_{i\beta} + \mathrm{h.c.} \right)\]</div>
+</div>
 <p><span class="math notranslate nohighlight">\(U = 1.5\)</span>, <span class="math notranslate nohighlight">\(J = 0.25\)</span>, <span class="math notranslate nohighlight">\(U' = U - 2J = 1.0\)</span>,
 温度<span class="math notranslate nohighlight">\(T = 0.1\)</span>、ハーフフィリング (<span class="math notranslate nohighlight">\(n = 2\)</span>)。
 各項は順に<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>、<code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>、<code class="docutils literal notranslate"><span class="pre">Hund</span></code>、<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>
@@ -4544,6 +4911,7 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 （<code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">0,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>、<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[16,</span> <span class="pre">16,</span> <span class="pre">1]</span></code>）について
 測定した、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>を書き出す4反復の計算の
 Python メモリのピーク（<code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>）と1反復あたりの時間です。</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 42.1%" />
@@ -4591,6 +4959,7 @@ Python メモリのピーク（<code class="docutils literal notranslate"><span 
 </tr>
 </tbody>
 </table>
+</div>
 <p>畳み込んだモデル（2軌道の1サイト、<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[2,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>。畳み込み後は4軌道で
 同一サイトのペアは8個）でもメモリは同じ値で、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>での1反復は 0.98 s
 （全空間では 1.93 s）でした。<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>では反復のコストはデフォルトと
@@ -4611,9 +4980,11 @@ Python メモリのピーク（<code class="docutils literal notranslate"><span 
 後に全空間の感受率を再構成し、従来どおり全レイアウトでアーカイブを書き出します。
 再構成は厳密です。最終的なグリーン関数から全空間の<span class="math notranslate nohighlight">\(\chi_0\)</span>を1回計算し、
 dressed な感受率は<span class="math notranslate nohighlight">\(P\)</span>上の解から</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-14">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
 <span class="eqno">(7.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
 \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:}\]</div>
+</div>
 <p>で求めます。スピンチャネルでは<span class="math notranslate nohighlight">\(H = -U^s\)</span>、電荷チャネルでは
 <span class="math notranslate nohighlight">\(H = +U^c\)</span>です。<span class="math notranslate nohighlight">\(P \times P\)</span>ブロックは制限した計算のものと同じです。
 コストは計算の最後の全空間のバブル1回分と全サイズのメモリです（上の表）。
@@ -4723,6 +5094,7 @@ BLAS を 1 スレッドに固定するので、自分で<code class="docutils li
 <section id="id54">
 <h3>対応する相互作用型<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
 <p>FLEXソルバーは以下の相互作用型に対応しています:</p>
+<div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 25.0%" />
@@ -4775,6 +5147,7 @@ BLAS を 1 スレッドに固定するので、自分で<code class="docutils li
 </tr>
 </tbody>
 </table>
+</div>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
 <p><code class="docutils literal notranslate"><span class="pre">InterAll</span></code>形式はk空間ソルバー (RPA/FLEX) では利用できません。
@@ -4793,8 +5166,10 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 現在のサンプルはすべてこのケースです。</p>
 <p><strong>長距離相互作用</strong> (非零の<code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>を含む場合):</p>
 <p>FFT変換により自動的にq依存の相互作用となります:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-15">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
 <span class="eqno">(7.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+</div>
 <p>例えば、最近接サイト間のクーロン相互作用を含める場合は、
 相互作用ファイルに<code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>や<code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>等の格子ベクトルを持つ
 エントリを追加します。</p>
@@ -4813,9 +5188,11 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma',\alpha\sigma,\beta\sigma'}\)</span>
 を2体の縮約形式<span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>に変換します。</p>
 <p>具体的には、同一スピン成分と異スピン成分に分離されます:</p>
+<div class="math-wrapper docutils container" id="equation-flex-tutorial-tu-index-16">
 <div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-16">
 <span class="eqno">(7.17)<a class="headerlink" href="#equation-flex-tutorial-tu-index-16" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
+</div>
 <p>ここで<span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span>は同一スピン間、
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span>は異スピン間の相互作用です。</p>
 <p>この縮約は <strong>密度-密度型相互作用</strong> に対して正確です。
@@ -4853,106 +5230,156 @@ U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 </section>
 </section>
 
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../../algorithm/al-index.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"><span class="section-number">8. </span>アルゴリズム</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../flex-index.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"><span class="section-number">7. </span>ゆらぎ交換近似 (FLEX)</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022-, The University of Tokyo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">7.1. チュートリアル: FLEXソルバー</a><ul>
+<li><a class="reference internal" href="#id1">7.1.1. 概要</a></li>
+<li><a class="reference internal" href="#id3">7.1.2. 理論</a><ul>
+<li><a class="reference internal" href="#id4">ドレスドグリーン関数</a></li>
+<li><a class="reference internal" href="#id5">スピン・電荷感受率</a></li>
+<li><a class="reference internal" href="#id6">有効相互作用</a></li>
+<li><a class="reference internal" href="#id8">自己エネルギー</a></li>
+<li><a class="reference internal" href="#flex-scope">近似の適用範囲</a></li>
+<li><a class="reference internal" href="#flex-second-order">有効相互作用の2次（<code class="docutils literal notranslate"><span class="pre">flex_second_order</span></code>）</a></li>
+<li><a class="reference internal" href="#flex-near-instability">不安定性近傍での計算</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#hubbard">7.1.3. サンプル 1: 1軌道Hubbardモデル</a><ul>
+<li><a class="reference internal" href="#id18">モデル</a></li>
+<li><a class="reference internal" href="#id19">入力ファイルの準備</a></li>
+<li><a class="reference internal" href="#id20">計算の実行</a></li>
+<li><a class="reference internal" href="#id21">計算結果</a></li>
+<li><a class="reference internal" href="#scf-sigma-init">SCFループのウォームスタート（<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>）</a></li>
+<li><a class="reference internal" href="#stoner">Stoner 因子と発散した計算</a></li>
+<li><a class="reference internal" href="#rpa">静的 RPA 極（ボンド経路とサイト上の経路）</a></li>
+<li><a class="reference internal" href="#hartree-fock">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</a></li>
+<li><a class="reference internal" href="#flex-hf-double-counting-tutorial">Hartree-Fock 項の二重計数補正</a></li>
+<li><a class="reference internal" href="#flex-so-bond-tutorial">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</a><ul>
+<li><a class="reference internal" href="#id24">入力</a></li>
+<li><a class="reference internal" href="#id25">厳密な部分</a></li>
+<li><a class="reference internal" href="#id26">キー</a></li>
+<li><a class="reference internal" href="#flex-so-bond-layout">レイアウト</a></li>
+<li><a class="reference internal" href="#flex-so-bond-memory">メモリ</a></li>
+<li><a class="reference internal" href="#gpu">GPU での実行</a></li>
+<li><a class="reference internal" href="#id29">反復のログ</a></li>
+<li><a class="reference internal" href="#id30">出力</a></li>
+<li><a class="reference internal" href="#flex-so-bond-archive">ボンドアーカイブ</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#bond">bond 分解頂点によるペアリング固有値</a><ul>
+<li><a class="reference internal" href="#ir">メモリと IR 基底</a></li>
+<li><a class="reference internal" href="#id32">単一バンドの例（両方の経路）</a></li>
+<li><a class="reference internal" href="#ir-3">IR 基底での3軌道の例</a></li>
+<li><a class="reference internal" href="#ir-nmat">IR 結果の Nmat 依存性</a></li>
+<li><a class="reference internal" href="#id33">収束していない FLEX 計算での対形成</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id34">7.1.4. サンプル 2: 2軌道Hubbardモデル</a><ul>
+<li><a class="reference internal" href="#id35">モデル</a></li>
+<li><a class="reference internal" href="#id36">入力ファイルの準備</a></li>
+<li><a class="reference internal" href="#id37">計算の実行</a></li>
+<li><a class="reference internal" href="#id38">計算結果</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#id39">7.1.5. プロット</a></li>
+<li><a class="reference internal" href="#id40">7.1.6. 出力ファイル形式</a><ul>
+<li><a class="reference internal" href="#chi0q-npz"><code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code></a></li>
+<li><a class="reference internal" href="#chiq-s-npz-chiq-c-npz"><code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code></a></li>
+<li><a class="reference internal" href="#sigma-npz"><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code></a></li>
+<li><a class="reference internal" href="#green-npz"><code class="docutils literal notranslate"><span class="pre">green.npz</span></code></a></li>
+<li><a class="reference internal" href="#flex-so-output-files">スピン軌道計算</a></li>
+<li><a class="reference internal" href="#flex-zeeman">スピン偏極した FLEX（Zeeman 磁場）</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#flex-params">7.1.7. FLEX固有のパラメータ</a></li>
+<li><a class="reference internal" href="#id44">7.1.8. サンプル 3: 鉄系超伝導体2軌道モデル</a><ul>
+<li><a class="reference internal" href="#id45">モデル</a></li>
+<li><a class="reference internal" href="#id48">入力ファイルの準備</a></li>
+<li><a class="reference internal" href="#id49">計算の実行</a></li>
+<li><a class="reference internal" href="#id50">計算結果</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#b-general">7.1.9. サンプル 3b: 完全頂点（general）版</a></li>
+<li><a class="reference internal" href="#general-flex">7.1.10. 同一サイトのペア空間（複数サイトの general FLEX）</a></li>
+<li><a class="reference internal" href="#tips">7.1.11. Tips</a></li>
+<li><a class="reference internal" href="#id53">7.1.12. 実装の詳細と制限事項</a><ul>
+<li><a class="reference internal" href="#id54">対応する相互作用型</a></li>
+<li><a class="reference internal" href="#id55">相互作用の運動量依存性（長距離相互作用）</a></li>
+<li><a class="reference internal" href="#id56">スピン・電荷チャネル分解の制約</a></li>
+<li><a class="reference internal" href="#spin-free">スピン自由度の扱い（spin-freeモード）</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
 
           </div>
-          
         </div>
       </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="Main">
-        <div class="sphinxsidebarwrapper">
-<p class="logo">
-  <a href="../../index.html">
-    <img class="logo" src="../../_static/Hwave_logo.png" alt="Logo" />
-    
-  </a>
-</p>
-
-
-
-
-
-
-
-
-<h3>ナビゲーション</h3>
-<ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="../../about/index.html">1. H-waveとは？</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../migration/index.html">3. バージョン 1.0 から 2.0 への移行</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfr/uhfr-index.html">4. 実空間UHF(UHFr)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../uhfk/uhfk-index.html">5. 波数空間UHF(UHFk)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../rpa/rpa-index.html">6. 乱雑位相近似 (RPA)</a></li>
-<li class="toctree-l1 current"><a class="reference internal" href="../flex-index.html">7. ゆらぎ交換近似 (FLEX)</a><ul class="current">
-<li class="toctree-l2 current"><a class="current reference internal" href="#">7.1. チュートリアル: FLEXソルバー</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#id1">7.1.1. 概要</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id3">7.1.2. 理論</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#hubbard">7.1.3. サンプル 1: 1軌道Hubbardモデル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id34">7.1.4. サンプル 2: 2軌道Hubbardモデル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id39">7.1.5. プロット</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id40">7.1.6. 出力ファイル形式</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#flex-params">7.1.7. FLEX固有のパラメータ</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id44">7.1.8. サンプル 3: 鉄系超伝導体2軌道モデル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#b-general">7.1.9. サンプル 3b: 完全頂点（general）版</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#general-flex">7.1.10. 同一サイトのペア空間（複数サイトの general FLEX）</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">7.1.11. Tips</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id53">7.1.12. 実装の詳細と制限事項</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="../../algorithm/al-index.html">8. アルゴリズム</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../faq/faq-index.html">9. FAQ</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../acknowledgement.html">10. 謝辞</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../appendix/app-index.html">11. Appendix</a></li>
-</ul>
-
-<div class="relations">
-<h3>Related Topics</h3>
-<ul>
-  <li><a href="../../index.html">Documentation overview</a><ul>
-  <li><a href="../flex-index.html"><span class="section-number">7. </span>ゆらぎ交換近似 (FLEX)</a><ul>
-      <li>Previous: <a href="../flex-index.html" title="前の章へ"><span class="section-number">7. </span>ゆらぎ交換近似 (FLEX)</a></li>
-      <li>Next: <a href="../../algorithm/al-index.html" title="次の章へ"><span class="section-number">8. </span>アルゴリズム</a></li>
-  </ul></li>
-  </ul></li>
-</ul>
-</div>
-<search id="searchbox" style="display: none" role="search">
-  <h3 id="searchlabel">クイック検索</h3>
-    <div class="searchformwrapper">
-    <form class="search" action="../../search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
-      <input type="submit" value="検索" />
-    </form>
-    </div>
-</search>
-<script>document.getElementById('searchbox').style.display = "block"</script>
-
-
-
-
-
-
-
-
-        </div>
-      </div>
-      <div class="clearer"></div>
-    </div>
-    <div class="footer">
-      &#169;2022-, The University of Tokyo.
       
-      |
-      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
-      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
       
-      |
-      <a href="../../_sources/flex/tutorial/tu-index.rst.txt"
-          rel="nofollow">Page source</a>
-    </div>
-
-    
-
-    
-  </body>
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=6a1fd10b"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/translations.js?v=4755f45a"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    </body>
 </html>
