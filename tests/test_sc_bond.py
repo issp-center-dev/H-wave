@@ -2586,6 +2586,44 @@ class TestBondGreenExternalGreenFunction(_ApproxTestCase):
         self.assertEqual(np.load(gpath)["green"].shape[1], nmat)
         return gpath
 
+    def test_bond_green_checks_stored_grid_before_building_operator(self):
+        """A matching shape does not establish the frequency grid or k sign."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        gpath = self._green_file_with_nmat(ci, 32)
+        with np.load(gpath) as data:
+            green = data["green"]
+        for metadata, error in (
+                (dict(beta=2.0), "was produced at beta"),
+                (dict(beta=np.nan), "beta metadata"),
+                (dict(beta=1.0, freq_index=np.arange(32)[::-1]), "freq_index"),
+                (dict(momentum_convention="e_minus_ikR"), "momentum_convention")):
+            with self.subTest(error=error):
+                np.savez(gpath, green=green, **metadata)
+                inp = _base_input(self.tmp_path, coulomb_inter=ci,
+                                  bond_channels=True, bond_green=gpath)
+                with mock.patch.object(sc_static, "_build_bond_operator",
+                                       side_effect=AssertionError("built operator")):
+                    with self.assertRaisesRegex(ValueError, error):
+                        sc.calc_eliashberg(inp)
+
+    def test_bond_green_matching_grid_and_legacy_file_agree(self):
+        """The file sets Nmat even if the configured count differs."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        gpath = self._green_file_with_nmat(ci, 32)
+        inp = _base_input(self.tmp_path, coulomb_inter=ci, bond_channels=True,
+                          bond_green=gpath, solver_mode="eigenvalue")
+        with self.assertLogs(sc_io.logger, "WARNING") as log:
+            legacy = sc.calc_eliashberg(inp)
+        self.assertIn("no beta metadata", "\n".join(log.output))
+        with np.load(gpath) as data:
+            green = data["green"]
+        np.savez(gpath, green=green, beta=1.0, freq_index=np.arange(32),
+                 momentum_convention="e_plus_ikR")
+        np.testing.assert_allclose(sc.calc_eliashberg(inp), legacy,
+                                   rtol=0, atol=1e-10)
+
     def test_bond_green_preflight_runs_once_with_the_files_nmat(self):
         """The FILE's Nmat wins (it defines the bubble's frequency grid), so the
         resource preflight must be run with it -- ONCE -- whether the configured

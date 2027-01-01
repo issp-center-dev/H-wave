@@ -635,7 +635,8 @@ def _build_bond_green(eigenvalues, eigenvectors, mu, beta, nmat,
             _refuse_so_green_file(bond_green_path)
         Nx, Ny, Nz, norb = eigenvalues.shape
         green_sc, nfreq = _load_green_npz(
-            bond_green_path, norb, Nx, Ny, Nz, label="bond_green")
+            bond_green_path, norb, Nx, Ny, Nz, label="bond_green",
+            run_beta=beta)
         _validate_bond_green_nmat(nfreq, bond_green_path)
         if green_sc.dtype != np.complex128:
             green_sc = green_sc.astype(np.complex128)
