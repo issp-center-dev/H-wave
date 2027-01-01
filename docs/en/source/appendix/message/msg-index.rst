@@ -1321,7 +1321,7 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 
   **Cause :** At the given wave vector the RPA denominator of the named channel (spin or charge) is close to zero: the system is at or beyond an instability, and the dressed interaction is not meaningful there.
 
-  **What to do :** Reduce the interaction or raise the temperature. In FLEX, ``flex_guard_policy = "warn"`` lets the iteration pass through a nearly singular point, but the final state is still examined (see :ref:`flex_near_instability`).
+  **What to do :** Reduce the interaction or raise the temperature. In FLEX, ``flex_guard_policy = "warn"`` lets the iteration pass through a nearly singular point, but the final state is still examined (see :ref:`flex_near_instability`). With ``enable_spin_orbital = true`` it does not relax this check of the bond channels.
 
   **Program :** RPA, FLEX, hwave_sc [error]
 
@@ -1398,7 +1398,7 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 hwave_sc (Eliashberg equation)
 ------------------------------
 
-A refusal of ``hwave_sc`` is usually a Python traceback; a missing input file is reported as an ``ERROR`` line. Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
+A refusal of ``hwave_sc`` is usually a Python traceback. A missing parameter file, and a check in the file readers or in the RPA step of ``chi0q_mode = "calc"``, give a log line instead (``hwave_sc: ...`` or ``qlms...: ...``, without the word ``ERROR``). Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
 
 Configuration
 ^^^^^^^^^^^^^
