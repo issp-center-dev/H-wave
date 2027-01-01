@@ -388,22 +388,8 @@ the k mesh.</p></td>
 <p>Each function returns a <code class="xref py py-class docutils literal notranslate"><span class="pre">matplotlib.figure.Figure</span></code>. The figures are
 made without <code class="xref py py-mod docutils literal notranslate"><span class="pre">matplotlib.pyplot</span></code>, and nothing is shown or saved: you
 choose where the figure goes (see <a class="reference internal" href="#drawing-and-saving">Drawing and saving</a>).</p>
-<nav class="contents local" id="contents">
-<ul class="simple">
-<li><p><a class="reference internal" href="#installing-the-extra" id="id1">Installing the extra</a></p></li>
-<li><p><a class="reference internal" href="#drawing-and-saving" id="id2">Drawing and saving</a></p></li>
-<li><p><a class="reference internal" href="#coordinates" id="id3">Coordinates</a></p></li>
-<li><p><a class="reference internal" href="#plot-bands-bands-along-a-k-path" id="id4"><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path</a></p></li>
-<li><p><a class="reference internal" href="#plot-chi-q-the-static-susceptibility" id="id5"><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility</a></p></li>
-<li><p><a class="reference internal" href="#plot-order-sites-charges-and-spins" id="id6"><code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins</a></p></li>
-<li><p><a class="reference internal" href="#plot-gap-a-pairing-gap-on-the-k-mesh" id="id7"><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh</a></p></li>
-<li><p><a class="reference internal" href="#plot-scan-columns-of-a-scan-table" id="id8"><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table</a></p></li>
-<li><p><a class="reference internal" href="#a-worked-example" id="id9">A worked example</a></p></li>
-<li><p><a class="reference internal" href="#optional-packages" id="id10">Optional packages</a></p></li>
-</ul>
-</nav>
 <section id="installing-the-extra">
-<h2><a class="toc-backref" href="#id1" role="doc-backlink"><span class="section-number">2.5.1. </span>Installing the extra</a><a class="headerlink" href="#installing-the-extra" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.1. </span>Installing the extra<a class="headerlink" href="#installing-the-extra" title="Link to this heading">¶</a></h2>
 <p>The plots need matplotlib, which is the optional extra <code class="docutils literal notranslate"><span class="pre">plot</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"hwave[plot]"</span>
 </pre></div>
@@ -417,7 +403,7 @@ supported range (without importing it). If not, it raises one
 under <a class="reference internal" href="#optional-packages">Optional packages</a>.</p>
 </section>
 <section id="drawing-and-saving">
-<h2><a class="toc-backref" href="#id2" role="doc-backlink"><span class="section-number">2.5.2. </span>Drawing and saving</a><a class="headerlink" href="#drawing-and-saving" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.2. </span>Drawing and saving<a class="headerlink" href="#drawing-and-saving" title="Link to this heading">¶</a></h2>
 <p>Make the axes with pyplot, pass them as <code class="docutils literal notranslate"><span class="pre">ax=</span></code>, and save the figure:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
 <span class="n">matplotlib</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="s2">"Agg"</span><span class="p">)</span>                <span class="c1"># only when there is no display</span>
@@ -452,7 +438,7 @@ raises <code class="docutils literal notranslate"><span class="pre">ValueError</
 </ul>
 </section>
 <section id="coordinates">
-<h2><a class="toc-backref" href="#id3" role="doc-backlink"><span class="section-number">2.5.3. </span>Coordinates</a><a class="headerlink" href="#coordinates" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.3. </span>Coordinates<a class="headerlink" href="#coordinates" title="Link to this heading">¶</a></h2>
 <dl class="simple">
 <dt>Paths (<code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code> with <code class="docutils literal notranslate"><span class="pre">corners=</span></code>)</dt><dd><p>The corners are fractional coordinates of the reciprocal basis of the
 mesh: three numbers each, at least two corners, each on the mesh within
@@ -490,7 +476,7 @@ When <code class="docutils literal notranslate"><span class="pre">Lz</span> <spa
 </dl>
 </section>
 <section id="plot-bands-bands-along-a-k-path">
-<h2><a class="toc-backref" href="#id4" role="doc-backlink"><span class="section-number">2.5.4. </span><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path</a><a class="headerlink" href="#plot-bands-bands-along-a-k-path" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.4. </span><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path<a class="headerlink" href="#plot-bands-bands-along-a-k-path" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_bands</span><span class="p">(</span><span class="n">bands</span><span class="p">,</span> <span class="n">corners</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -512,7 +498,7 @@ mesh the k points do not form, corners off the mesh, and <code class="docutils l
 wrong length; <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for a <code class="docutils literal notranslate"><span class="pre">mesh_shape</span></code> of non-integers.</p>
 </section>
 <section id="plot-chi-q-the-static-susceptibility">
-<h2><a class="toc-backref" href="#id5" role="doc-backlink"><span class="section-number">2.5.5. </span><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility</a><a class="headerlink" href="#plot-chi-q-the-static-susceptibility" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.5. </span><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility<a class="headerlink" href="#plot-chi-q-the-static-susceptibility" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_chi_q</span><span class="p">(</span><span class="n">spin_charge</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">corners</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">channel</span><span class="o">=</span><span class="s2">"s"</span><span class="p">,</span>
               <span class="n">kz</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </pre></div>
@@ -541,7 +527,7 @@ note gives the largest modulus instead of a ratio: <code class="docutils literal
 <span class="pre">to</span> <span class="pre">&lt;value&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>.</p>
 </section>
 <section id="plot-order-sites-charges-and-spins">
-<h2><a class="toc-backref" href="#id6" role="doc-backlink"><span class="section-number">2.5.6. </span><code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins</a><a class="headerlink" href="#plot-order-sites-charges-and-spins" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.6. </span><code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins<a class="headerlink" href="#plot-order-sites-charges-and-spins" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_order</span><span class="p">(</span><span class="n">order_parameters</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -576,7 +562,7 @@ no arrow is drawn and the text gives the floor, e.g.
 <p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> also for positions, charges or spins that are not finite.</p>
 </section>
 <section id="plot-gap-a-pairing-gap-on-the-k-mesh">
-<h2><a class="toc-backref" href="#id7" role="doc-backlink"><span class="section-number">2.5.7. </span><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh</a><a class="headerlink" href="#plot-gap-a-pairing-gap-on-the-k-mesh" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.7. </span><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh<a class="headerlink" href="#plot-gap-a-pairing-gap-on-the-k-mesh" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_gap</span><span class="p">(</span><span class="n">gap</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kz</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">matsubara</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">pair</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">symmetry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
             <span class="n">part</span><span class="o">=</span><span class="s2">"real"</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </pre></div>
@@ -643,7 +629,7 @@ zero or not finite and <code class="docutils literal notranslate"><span class="p
 <code class="docutils literal notranslate"><span class="pre">matsubara</span></code> or <code class="docutils literal notranslate"><span class="pre">pair</span></code> that are not integers.</p>
 </section>
 <section id="plot-scan-columns-of-a-scan-table">
-<h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.5.8. </span><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table</a><a class="headerlink" href="#plot-scan-columns-of-a-scan-table" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.8. </span><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table<a class="headerlink" href="#plot-scan-columns-of-a-scan-table" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -673,7 +659,7 @@ error are marked.</p></li>
 not strings.</p>
 </section>
 <section id="a-worked-example">
-<h2><a class="toc-backref" href="#id9" role="doc-backlink"><span class="section-number">2.5.9. </span>A worked example</a><a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.9. </span>A worked example<a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
 <p>A temperature scan of the one-orbital model of <a class="reference internal" href="results_symmetry.html"><span class="doc">Point-group decomposition of the gap</span></a>: a
 square lattice with nearest-neighbour hopping <span class="math notranslate nohighlight">\(t = 1\)</span> and on-site
 <span class="math notranslate nohighlight">\(U = 2\)</span>, reduced RPA at filling 0.4 on an 8×8 mesh with 64 Matsubara
@@ -974,7 +960,7 @@ between the k1 and k2 axes, the <span class="math notranslate nohighlight">\(d_{
 <code class="docutils literal notranslate"><span class="pre">Δ_{0,0}</span></code> and <code class="docutils literal notranslate"><span class="pre">B1</span> <span class="pre">(d_{x²−y²})</span> <span class="pre">weight</span> <span class="pre">1.000,</span> <span class="pre">C4v</span></code>.</p>
 </section>
 <section id="optional-packages">
-<h2><a class="toc-backref" href="#id10" role="doc-backlink"><span class="section-number">2.5.10. </span>Optional packages</a><a class="headerlink" href="#optional-packages" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.5.10. </span>Optional packages<a class="headerlink" href="#optional-packages" title="Link to this heading">¶</a></h2>
 <p>The extra <code class="docutils literal notranslate"><span class="pre">plot</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>) requires:</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">

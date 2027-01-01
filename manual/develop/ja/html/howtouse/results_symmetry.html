@@ -362,28 +362,14 @@
 <code class="docutils literal notranslate"><span class="pre">meta[&quot;hamiltonian_symmetry&quot;]</span></code> は <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">checked&quot;</span></code> で、 <code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code>
 にもその旨が記されます。</p>
 </div>
-<nav class="contents local" id="id2">
-<ul class="simple">
-<li><p><a class="reference internal" href="#id3" id="id18">計算例</a></p></li>
-<li><p><a class="reference internal" href="#id4" id="id19">対象</a></p></li>
-<li><p><a class="reference internal" href="#id5" id="id20">群の選び方</a></p></li>
-<li><p><a class="reference internal" href="#id6" id="id21">座標系と既約表現の名前</a></p></li>
-<li><p><a class="reference internal" href="#id7" id="id22">格子とメッシュの検査</a></p></li>
-<li><p><a class="reference internal" href="#id8" id="id23">重み</a></p></li>
-<li><p><a class="reference internal" href="#id9" id="id24">動的なギャップ</a></p></li>
-<li><p><a class="reference internal" href="#id10" id="id25">メモリ上のギャップ</a></p></li>
-<li><p><a class="reference internal" href="#scan" id="id26">scan の列</a></p></li>
-<li><p><a class="reference internal" href="#id11" id="id27">エラー</a></p></li>
-</ul>
-</nav>
-<section id="id3">
-<h2><a class="toc-backref" href="#id18" role="doc-backlink"><span class="section-number">2.3.1. </span>計算例</a><a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<section id="id2">
+<h2><span class="section-number">2.3.1. </span>計算例<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
 <p>最近接ホッピング <span class="math notranslate nohighlight">\(t = 1\)</span>、オンサイトの <span class="math notranslate nohighlight">\(U = 2\)</span> の 1 軌道の正方格子を、
 <span class="math notranslate nohighlight">\(T = 0.3\)</span>、filling 0.4、8×8 のメッシュで reduced RPA により計算し、続けて
 静的な一重項の <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> を実行します。次の四つのファイルを一つのディレクトリに
 置きます。</p>
-<div class="literal-block-wrapper docutils container" id="id12">
-<div class="code-block-caption"><span class="caption-number">リスト 2.1 </span><span class="caption-text">geom.dat</span><a class="headerlink" href="#id12" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id11">
+<div class="code-block-caption"><span class="caption-number">リスト 2.1 </span><span class="caption-text">geom.dat</span><a class="headerlink" href="#id11" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>1.0 0.0 0.0
 0.0 1.0 0.0
 0.0 0.0 1.0
@@ -392,8 +378,8 @@
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id13">
-<div class="code-block-caption"><span class="caption-number">リスト 2.2 </span><span class="caption-text">transfer.dat</span><a class="headerlink" href="#id13" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id12">
+<div class="code-block-caption"><span class="caption-number">リスト 2.2 </span><span class="caption-text">transfer.dat</span><a class="headerlink" href="#id12" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Transfer (nearest neighbours)
 1
 4
@@ -405,8 +391,8 @@
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id14">
-<div class="code-block-caption"><span class="caption-number">リスト 2.3 </span><span class="caption-text">coulombintra.dat</span><a class="headerlink" href="#id14" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id13">
+<div class="code-block-caption"><span class="caption-number">リスト 2.3 </span><span class="caption-text">coulombintra.dat</span><a class="headerlink" href="#id13" title="Link to this code">¶</a></div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>CoulombIntra
 1
 1
@@ -415,8 +401,8 @@
 </pre></div>
 </div>
 </div>
-<div class="literal-block-wrapper docutils container" id="id15">
-<div class="code-block-caption"><span class="caption-number">リスト 2.4 </span><span class="caption-text">input.toml</span><a class="headerlink" href="#id15" title="Link to this code">¶</a></div>
+<div class="literal-block-wrapper docutils container" id="id14">
+<div class="code-block-caption"><span class="caption-number">リスト 2.4 </span><span class="caption-text">input.toml</span><a class="headerlink" href="#id14" title="Link to this code">¶</a></div>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[log]</span>
 <span class="n">print_level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
 
@@ -489,8 +475,8 @@ hwave_sc input.toml
 </pre></div>
 </div>
 </section>
-<section id="id4">
-<h2><a class="toc-backref" href="#id19" role="doc-backlink"><span class="section-number">2.3.2. </span>対象</a><a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
+<section id="id3">
+<h2><span class="section-number">2.3.2. </span>対象<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p><strong>1 軌道で、スピン軌道結合のモードでないこと。</strong> Geometry ファイルの軌道数が 1 で、
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> を使わない計算が対象です。それ以外の計算は Geometry
@@ -503,16 +489,16 @@ a1 と a2 の張る面内で作用します。名前は大文字小文字まで�
 （ <code class="docutils literal notranslate"><span class="pre">&quot;c4v&quot;</span></code> は <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> で拒否されます）。</p></li>
 </ul>
 </section>
-<section id="id5">
-<h2><a class="toc-backref" href="#id20" role="doc-backlink"><span class="section-number">2.3.3. </span>群の選び方</a><a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
+<section id="id4">
+<h2><span class="section-number">2.3.3. </span>群の選び方<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
 <p>群は常に利用者が選びます（ <code class="docutils literal notranslate"><span class="pre">point_group=</span></code> に既定値はありません）。
 <code class="docutils literal notranslate"><span class="pre">hr.lattice_point_groups(run)</span></code> は、Geometry ファイルの格子ベクトルと k メッシュ
 （ <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>）を不変に保つ <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code> の群を挙げます。これは目安に
 すぎず、ハミルトニアンは検査しません。空のタプルは、対応する群がないことを意味
 します。たとえば 8×4 のメッシュ上の正方格子では <code class="docutils literal notranslate"><span class="pre">()</span></code> になります。</p>
 </section>
-<section id="id6">
-<h2><a class="toc-backref" href="#id21" role="doc-backlink"><span class="section-number">2.3.4. </span>座標系と既約表現の名前</a><a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
+<section id="id5">
+<h2><span class="section-number">2.3.4. </span>座標系と既約表現の名前<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
 <p>群の要素は、a1 に固定した右手系の正規直交座標系で作用します:</p>
 <div class="math-wrapper docutils container" id="equation-howtouse-results-symmetry-0">
 <div class="math notranslate nohighlight" id="equation-howtouse-results-symmetry-0">
@@ -544,9 +530,9 @@ B1 になります。</p>
 成分 <span class="math notranslate nohighlight">\(k_x, k_y\)</span> の関数として見たものです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\)</span> のメッシュでも群は
 面内で作用するので、たとえば <span class="math notranslate nohighlight">\(\sin k_x \sin k_z\)</span> は <span class="math notranslate nohighlight">\(k \to -k\)</span> で
 偶ですが E（ラベル p）になります。下のパリティの検査は名前を使いません。</p>
-<div class="table-wrapper colwidths-given docutils container" id="id16">
-<table class="docutils align-default" id="id16">
-<caption><span class="caption-number">表 2.1 </span><span class="caption-text">C4v（類 E, 2C4, C2, 2σv, 2σd）</span><a class="headerlink" href="#id16" title="Link to this table">¶</a></caption>
+<div class="table-wrapper colwidths-given docutils container" id="id15">
+<table class="docutils align-default" id="id15">
+<caption><span class="caption-number">表 2.1 </span><span class="caption-text">C4v（類 E, 2C4, C2, 2σv, 2σd）</span><a class="headerlink" href="#id15" title="Link to this table">¶</a></caption>
 <colgroup>
 <col style="width: 10.0%" />
 <col style="width: 30.0%" />
@@ -589,9 +575,9 @@ B1 になります。</p>
 </tbody>
 </table>
 </div>
-<div class="table-wrapper colwidths-given docutils container" id="id17">
-<table class="docutils align-default" id="id17">
-<caption><span class="caption-number">表 2.2 </span><span class="caption-text">C6v（類 E, 2C6, 2C3, C2, 3σv, 3σd）</span><a class="headerlink" href="#id17" title="Link to this table">¶</a></caption>
+<div class="table-wrapper colwidths-given docutils container" id="id16">
+<table class="docutils align-default" id="id16">
+<caption><span class="caption-number">表 2.2 </span><span class="caption-text">C6v（類 E, 2C6, 2C3, C2, 3σv, 3σd）</span><a class="headerlink" href="#id16" title="Link to this table">¶</a></caption>
 <colgroup>
 <col style="width: 10.0%" />
 <col style="width: 30.0%" />
@@ -642,8 +628,8 @@ B1 になります。</p>
 <p><code class="docutils literal notranslate"><span class="pre">GapSymmetry.labels</span></code> は表示用に表の名前を持ちます。 <code class="docutils literal notranslate"><span class="pre">dominant</span></code> と <code class="docutils literal notranslate"><span class="pre">weights</span></code>
 のキーは既約表現名（ <code class="docutils literal notranslate"><span class="pre">&quot;B1&quot;</span></code>）です。</p>
 </section>
-<section id="id7">
-<h2><a class="toc-backref" href="#id22" role="doc-backlink"><span class="section-number">2.3.5. </span>格子とメッシュの検査</a><a class="headerlink" href="#id7" title="Link to this heading">¶</a></h2>
+<section id="id6">
+<h2><span class="section-number">2.3.5. </span>格子とメッシュの検査<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
 <p>a1、a2、a3 を列とする行列を <span class="math notranslate nohighlight">\(A\)</span>、デカルト座標での群の要素を <span class="math notranslate nohighlight">\(R\)</span> と
 すると、要素の格子への作用は <span class="math notranslate nohighlight">\(D = A^{-1} R A\)</span> です。これは <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code>
 （既定値 1e-6、無次元）以内で整数行列で、行列式が ±1 でなければなりません。6 桁で
@@ -668,8 +654,8 @@ Geometry ファイルの長さの単位によりません。k メッシュはそ
 Geometry ファイルを、不変でないメッシュは入力ファイルを示します。 <code class="docutils literal notranslate"><span class="pre">hint</span></code> には、
 当てはまる対応群があればそれを挙げます。</p>
 </section>
-<section id="id8">
-<h2><a class="toc-backref" href="#id23" role="doc-backlink"><span class="section-number">2.3.6. </span>重み</a><a class="headerlink" href="#id8" title="Link to this heading">¶</a></h2>
+<section id="id7">
+<h2><span class="section-number">2.3.6. </span>重み<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h2>
 <p>射影演算子
 <span class="math notranslate nohighlight">\(P_\Gamma = (d_\Gamma/|G|) \sum_g \chi_\Gamma(g)\, O_g\)</span>（メッシュ上で
 <span class="math notranslate nohighlight">\((O_g \Delta)(k) = \Delta(g^{-1}k)\)</span>）を用いて、既約表現 <span class="math notranslate nohighlight">\(\Gamma\)</span> の
@@ -703,8 +689,8 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
 <li><p><code class="docutils literal notranslate"><span class="pre">sources</span></code> はギャップのファイル、続いて Geometry ファイルを挙げます。</p></li>
 </ul>
 </section>
-<section id="id9">
-<h2><a class="toc-backref" href="#id24" role="doc-backlink"><span class="section-number">2.3.7. </span>動的なギャップ</a><a class="headerlink" href="#id9" title="Link to this heading">¶</a></h2>
+<section id="id8">
+<h2><span class="section-number">2.3.7. </span>動的なギャップ<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h2>
 <p>動的なギャップは振動数の軸を持ちます。重みは保存されたすべての振動数について
 等しい重みで和をとります。 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> はギャップを一様なフェルミオンの格子点
 <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>、
@@ -726,8 +712,8 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
 <p>断面 <code class="docutils literal notranslate"><span class="pre">i</span></code> の振動数は <code class="docutils literal notranslate"><span class="pre">pg.freq.values[i]</span></code> です。いたるところ 0 の断面は拒否
 されます（ <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>）。</p>
 </section>
-<section id="id10">
-<h2><a class="toc-backref" href="#id25" role="doc-backlink"><span class="section-number">2.3.8. </span>メモリ上のギャップ</a><a class="headerlink" href="#id10" title="Link to this heading">¶</a></h2>
+<section id="id9">
+<h2><span class="section-number">2.3.8. </span>メモリ上のギャップ<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">decompose(gap,</span> <span class="pre">*,</span> <span class="pre">mesh_shape,</span> <span class="pre">lattice_vectors,</span> <span class="pre">point_group,</span> <span class="pre">k_fractional,</span>
 <span class="pre">lattice_tol=1e-6)</span></code> は <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> が返す形のギャップを受け取ります:
 <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz)</span></code>（静的）または <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz,</span> <span class="pre">nω)</span></code>（動的）。
@@ -747,7 +733,7 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
 ギャップでは約 1.8 GB が必要です。</p>
 </section>
 <section id="scan">
-<h2><a class="toc-backref" href="#id26" role="doc-backlink"><span class="section-number">2.3.9. </span>scan の列</a><a class="headerlink" href="#scan" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.9. </span>scan の列<a class="headerlink" href="#scan" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">scan</span></code> には、行ごとに <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> を一度呼ぶ二つの列があります:</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
@@ -800,8 +786,8 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
 <li><p><code class="docutils literal notranslate"><span class="pre">scan</span></code> の <code class="docutils literal notranslate"><span class="pre">legacy=</span></code> は <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> に渡されます。</p></li>
 </ul>
 </section>
-<section id="id11">
-<h2><a class="toc-backref" href="#id27" role="doc-backlink"><span class="section-number">2.3.10. </span>エラー</a><a class="headerlink" href="#id11" title="Link to this heading">¶</a></h2>
+<section id="id10">
+<h2><span class="section-number">2.3.10. </span>エラー<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> は、 <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code> にない <code class="docutils literal notranslate"><span class="pre">point_group</span></code> と不正な
 <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> に対して、ファイルを読む前に <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> を送出します。その後は
 次の順です:</p>
@@ -877,16 +863,16 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">2.3. ギャップの点群分解</a><ul>
-<li><a class="reference internal" href="#id3">2.3.1. 計算例</a></li>
-<li><a class="reference internal" href="#id4">2.3.2. 対象</a></li>
-<li><a class="reference internal" href="#id5">2.3.3. 群の選び方</a></li>
-<li><a class="reference internal" href="#id6">2.3.4. 座標系と既約表現の名前</a></li>
-<li><a class="reference internal" href="#id7">2.3.5. 格子とメッシュの検査</a></li>
-<li><a class="reference internal" href="#id8">2.3.6. 重み</a></li>
-<li><a class="reference internal" href="#id9">2.3.7. 動的なギャップ</a></li>
-<li><a class="reference internal" href="#id10">2.3.8. メモリ上のギャップ</a></li>
+<li><a class="reference internal" href="#id2">2.3.1. 計算例</a></li>
+<li><a class="reference internal" href="#id3">2.3.2. 対象</a></li>
+<li><a class="reference internal" href="#id4">2.3.3. 群の選び方</a></li>
+<li><a class="reference internal" href="#id5">2.3.4. 座標系と既約表現の名前</a></li>
+<li><a class="reference internal" href="#id6">2.3.5. 格子とメッシュの検査</a></li>
+<li><a class="reference internal" href="#id7">2.3.6. 重み</a></li>
+<li><a class="reference internal" href="#id8">2.3.7. 動的なギャップ</a></li>
+<li><a class="reference internal" href="#id9">2.3.8. メモリ上のギャップ</a></li>
 <li><a class="reference internal" href="#scan">2.3.9. scan の列</a></li>
-<li><a class="reference internal" href="#id11">2.3.10. エラー</a></li>
+<li><a class="reference internal" href="#id10">2.3.10. エラー</a></li>
 </ul>
 </li>
 </ul>

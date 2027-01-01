@@ -364,22 +364,8 @@ diagonal only, say) is accepted, and the weights then describe the gap
 only, not a symmetry of the model. <code class="docutils literal notranslate"><span class="pre">meta[&quot;hamiltonian_symmetry&quot;]</span></code> is
 <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">checked&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code> says so in every result.</p>
 </div>
-<nav class="contents local" id="contents">
-<ul class="simple">
-<li><p><a class="reference internal" href="#a-worked-example" id="id7">A worked example</a></p></li>
-<li><p><a class="reference internal" href="#scope" id="id8">Scope</a></p></li>
-<li><p><a class="reference internal" href="#choosing-the-group" id="id9">Choosing the group</a></p></li>
-<li><p><a class="reference internal" href="#the-frame-and-the-irrep-labels" id="id10">The frame and the irrep labels</a></p></li>
-<li><p><a class="reference internal" href="#lattice-and-mesh-validation" id="id11">Lattice and mesh validation</a></p></li>
-<li><p><a class="reference internal" href="#the-weights" id="id12">The weights</a></p></li>
-<li><p><a class="reference internal" href="#dynamic-gaps" id="id13">Dynamic gaps</a></p></li>
-<li><p><a class="reference internal" href="#a-gap-in-memory" id="id14">A gap in memory</a></p></li>
-<li><p><a class="reference internal" href="#scan-columns" id="id15">Scan columns</a></p></li>
-<li><p><a class="reference internal" href="#errors" id="id16">Errors</a></p></li>
-</ul>
-</nav>
 <section id="a-worked-example">
-<h2><a class="toc-backref" href="#id7" role="doc-backlink"><span class="section-number">2.3.1. </span>A worked example</a><a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.1. </span>A worked example<a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
 <p>A one-orbital square lattice with nearest-neighbour hopping <span class="math notranslate nohighlight">\(t = 1\)</span>
 and on-site <span class="math notranslate nohighlight">\(U = 2\)</span>, reduced RPA at <span class="math notranslate nohighlight">\(T = 0.3\)</span> and filling 0.4 on
 an 8×8 mesh, followed by the static singlet <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>. Put the four files
@@ -493,7 +479,7 @@ memory:</p>
 </div>
 </section>
 <section id="scope">
-<h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.3.2. </span>Scope</a><a class="headerlink" href="#scope" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.2. </span>Scope<a class="headerlink" href="#scope" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p><strong>One orbital, not spin-orbital.</strong> The Geometry file must declare one
 orbital, and the run must not use <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>. Other runs are
@@ -508,7 +494,7 @@ name is exact (<code class="docutils literal notranslate"><span class="pre">&quo
 </ul>
 </section>
 <section id="choosing-the-group">
-<h2><a class="toc-backref" href="#id9" role="doc-backlink"><span class="section-number">2.3.3. </span>Choosing the group</a><a class="headerlink" href="#choosing-the-group" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.3. </span>Choosing the group<a class="headerlink" href="#choosing-the-group" title="Link to this heading">¶</a></h2>
 <p>The group is always your choice (<code class="docutils literal notranslate"><span class="pre">point_group=</span></code> has no default).
 <code class="docutils literal notranslate"><span class="pre">hr.lattice_point_groups(run)</span></code> lists the groups of <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code>
 under which the lattice vectors of the Geometry file and the k mesh
@@ -517,7 +503,7 @@ not checked. An empty tuple means that no supported group fits. A square
 lattice on an 8×4 mesh, for example, gives <code class="docutils literal notranslate"><span class="pre">()</span></code>.</p>
 </section>
 <section id="the-frame-and-the-irrep-labels">
-<h2><a class="toc-backref" href="#id10" role="doc-backlink"><span class="section-number">2.3.4. </span>The frame and the irrep labels</a><a class="headerlink" href="#the-frame-and-the-irrep-labels" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.4. </span>The frame and the irrep labels<a class="headerlink" href="#the-frame-and-the-irrep-labels" title="Link to this heading">¶</a></h2>
 <p>The group elements act in a right-handed orthonormal frame anchored to a1:</p>
 <div class="math-wrapper docutils container" id="equation-howtouse-results-symmetry-0">
 <div class="math notranslate nohighlight" id="equation-howtouse-results-symmetry-0">
@@ -652,7 +638,7 @@ below does not use the labels.</p>
 <code class="docutils literal notranslate"><span class="pre">dominant</span></code> and the keys of <code class="docutils literal notranslate"><span class="pre">weights</span></code> are the irrep names (<code class="docutils literal notranslate"><span class="pre">&quot;B1&quot;</span></code>).</p>
 </section>
 <section id="lattice-and-mesh-validation">
-<h2><a class="toc-backref" href="#id11" role="doc-backlink"><span class="section-number">2.3.5. </span>Lattice and mesh validation</a><a class="headerlink" href="#lattice-and-mesh-validation" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.5. </span>Lattice and mesh validation<a class="headerlink" href="#lattice-and-mesh-validation" title="Link to this heading">¶</a></h2>
 <p>With <span class="math notranslate nohighlight">\(A\)</span> the matrix whose columns are a1, a2, a3 and <span class="math notranslate nohighlight">\(R\)</span> an
 element in Cartesian coordinates, the action of the element on the lattice
 is <span class="math notranslate nohighlight">\(D = A^{-1} R A\)</span>. It must be an integer matrix within
@@ -681,7 +667,7 @@ invariant names the input file. Its <code class="docutils literal notranslate"><
 that do fit, if any.</p>
 </section>
 <section id="the-weights">
-<h2><a class="toc-backref" href="#id12" role="doc-backlink"><span class="section-number">2.3.6. </span>The weights</a><a class="headerlink" href="#the-weights" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.6. </span>The weights<a class="headerlink" href="#the-weights" title="Link to this heading">¶</a></h2>
 <p>With the projector
 <span class="math notranslate nohighlight">\(P_\Gamma = (d_\Gamma/|G|) \sum_g \chi_\Gamma(g)\, O_g\)</span>, where
 <span class="math notranslate nohighlight">\((O_g \Delta)(k) = \Delta(g^{-1}k)\)</span> on the mesh, the weight of the
@@ -719,7 +705,7 @@ not certified for the channel; its note is in <code class="docutils literal notr
 </ul>
 </section>
 <section id="dynamic-gaps">
-<h2><a class="toc-backref" href="#id13" role="doc-backlink"><span class="section-number">2.3.7. </span>Dynamic gaps</a><a class="headerlink" href="#dynamic-gaps" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.7. </span>Dynamic gaps<a class="headerlink" href="#dynamic-gaps" title="Link to this heading">¶</a></h2>
 <p>A dynamic gap has a frequency axis. Its weights are summed over all the
 stored frequencies with equal weight. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> stores the gap on the
 uniform fermionic grid <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>,
@@ -743,7 +729,7 @@ frequencies.</p>
 everywhere is refused (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>).</p>
 </section>
 <section id="a-gap-in-memory">
-<h2><a class="toc-backref" href="#id14" role="doc-backlink"><span class="section-number">2.3.8. </span>A gap in memory</a><a class="headerlink" href="#a-gap-in-memory" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.8. </span>A gap in memory<a class="headerlink" href="#a-gap-in-memory" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">decompose(gap,</span> <span class="pre">*,</span> <span class="pre">mesh_shape,</span> <span class="pre">lattice_vectors,</span> <span class="pre">point_group,</span> <span class="pre">k_fractional,</span>
 <span class="pre">lattice_tol=1e-6)</span></code> takes the gap as <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> gives it:
 <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz)</span></code> (static) or <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz,</span> <span class="pre">nω)</span></code>
@@ -763,7 +749,7 @@ empty: these need the run.</p></li>
 frequencies needs about 1.8 GB.</p>
 </section>
 <section id="scan-columns">
-<h2><a class="toc-backref" href="#id15" role="doc-backlink"><span class="section-number">2.3.9. </span>Scan columns</a><a class="headerlink" href="#scan-columns" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.9. </span>Scan columns<a class="headerlink" href="#scan-columns" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">scan</span></code> has two columns that read <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> once per row:</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
@@ -818,7 +804,7 @@ gap columns are also covered by the SCF warning (see <a class="reference interna
 </ul>
 </section>
 <section id="errors">
-<h2><a class="toc-backref" href="#id16" role="doc-backlink"><span class="section-number">2.3.10. </span>Errors</a><a class="headerlink" href="#errors" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.3.10. </span>Errors<a class="headerlink" href="#errors" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a <code class="docutils literal notranslate"><span class="pre">point_group</span></code> not in
 <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code> and a bad <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> before any file is read.
 Then, in this order:</p>

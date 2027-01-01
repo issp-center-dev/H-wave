@@ -19,10 +19,6 @@ Context Protocol) tools of H-wave will hand results over in this format too.
 The first part of this page is a user guide; the second part,
 `Format reference`_, is the specification of version 1.
 
-.. contents::
-   :local:
-   :depth: 2
-
 Quick start
 ===========
 

@@ -354,18 +354,8 @@ returns them as one table (a <code class="docutils literal notranslate"><span cl
 parameter or observable. A value that cannot be read is left missing and the
 reason is recorded as a <code class="docutils literal notranslate"><span class="pre">Problem</span></code>. One run that fails does not stop the
 scan.</p>
-<nav class="contents local" id="contents">
-<ul class="simple">
-<li><p><a class="reference internal" href="#a-first-table" id="id1">A first table</a></p></li>
-<li><p><a class="reference internal" href="#rows-and-columns" id="id2">Rows and columns</a></p></li>
-<li><p><a class="reference internal" href="#parameters" id="id3">Parameters</a></p></li>
-<li><p><a class="reference internal" href="#custom-observables" id="id4">Custom observables</a></p></li>
-<li><p><a class="reference internal" href="#built-in-observables" id="id5">Built-in observables</a></p></li>
-<li><p><a class="reference internal" href="#missing-values-and-problems" id="id6">Missing values and problems</a></p></li>
-</ul>
-</nav>
 <section id="a-first-table">
-<h2><a class="toc-backref" href="#id1" role="doc-backlink"><span class="section-number">2.2.1. </span>A first table</a><a class="headerlink" href="#a-first-table" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.1. </span>A first table<a class="headerlink" href="#a-first-table" title="Link to this heading">¶</a></h2>
 <p>Put each parameter point in its own directory (<code class="docutils literal notranslate"><span class="pre">sweep/T0.10</span></code>,
 <code class="docutils literal notranslate"><span class="pre">sweep/T0.12</span></code>, …), run <code class="docutils literal notranslate"><span class="pre">hwave</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> there, and tabulate
 them:</p>
@@ -397,7 +387,7 @@ only, and its cells in the other rows are simply empty. A default scan is
 therefore a quick overview of any set of runs.</p>
 </section>
 <section id="rows-and-columns">
-<h2><a class="toc-backref" href="#id2" role="doc-backlink"><span class="section-number">2.2.2. </span>Rows and columns</a><a class="headerlink" href="#rows-and-columns" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.2. </span>Rows and columns<a class="headerlink" href="#rows-and-columns" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">targets</span></code> (the first argument) is a list of runs. Each item can be a <code class="docutils literal notranslate"><span class="pre">Run</span></code>,
 the path of an input TOML file, or a run directory (opened with
 <code class="docutils literal notranslate"><span class="pre">discover_run</span></code>). A single path or <code class="docutils literal notranslate"><span class="pre">Run</span></code> is refused: wrap it in a list.
@@ -487,7 +477,7 @@ equal to NaN there).</p>
 <code class="docutils literal notranslate"><span class="pre">df[&quot;lambda&quot;]</span></code> (<code class="docutils literal notranslate"><span class="pre">df.lambda</span></code> is a syntax error).</p>
 </section>
 <section id="parameters">
-<h2><a class="toc-backref" href="#id3" role="doc-backlink"><span class="section-number">2.2.3. </span>Parameters</a><a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.3. </span>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">params</span></code> names <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys. Each key is read with
 <code class="docutils literal notranslate"><span class="pre">Run.param</span></code>, as the solver of the run reads it: case-insensitively for
 the solver modes, and with the solver default when the input does not set
@@ -534,7 +524,7 @@ column <code class="docutils literal notranslate"><span class="pre">name</span><
 </section>
 </section>
 <section id="custom-observables">
-<h2><a class="toc-backref" href="#id4" role="doc-backlink"><span class="section-number">2.2.4. </span>Custom observables</a><a class="headerlink" href="#custom-observables" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.4. </span>Custom observables<a class="headerlink" href="#custom-observables" title="Link to this heading">¶</a></h2>
 <p>A custom observable is a <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type,</span> <span class="pre">callable)</span></code> tuple. <code class="docutils literal notranslate"><span class="pre">type</span></code> is one of
 <code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> is
 for parameters only). <code class="docutils literal notranslate"><span class="pre">scan</span></code> calls the callable once per row, with the
@@ -567,7 +557,7 @@ instead, or <code class="docutils literal notranslate"><span class="pre">hr.read
 </div>
 </section>
 <section id="built-in-observables">
-<h2><a class="toc-backref" href="#id5" role="doc-backlink"><span class="section-number">2.2.5. </span>Built-in observables</a><a class="headerlink" href="#built-in-observables" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.5. </span>Built-in observables<a class="headerlink" href="#built-in-observables" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">hr.OBSERVABLES</span></code> maps the name of every built-in observable to its column
 type, in table order. <code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code> lists the names that are
 read by default (the first 20, in that order). The last two,
@@ -892,7 +882,7 @@ is a site; for two orbitals that form one site, group them:</p>
 </section>
 </section>
 <section id="missing-values-and-problems">
-<h2><a class="toc-backref" href="#id6" role="doc-backlink"><span class="section-number">2.2.6. </span>Missing values and problems</a><a class="headerlink" href="#missing-values-and-problems" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">2.2.6. </span>Missing values and problems<a class="headerlink" href="#missing-values-and-problems" title="Link to this heading">¶</a></h2>
 <p>A cell can be empty for three reasons:</p>
 <ul class="simple">
 <li><p><strong>The observable does not apply.</strong> Examples are a χ column of a UHFk run,
