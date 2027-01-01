@@ -917,13 +917,13 @@ class TestSublatticeMeanField(unittest.TestCase):
     def test_seed_lattice(self):
         """The settings recorded by hwave.initial (#522) are used like those
         of UHFk."""
-        def as_seed(path):
+        def as_seed(path, **extra):
             with np.load(path) as data:
                 m = dict(data)
             for marker, key in (("uhfk_cellshape", "cellshape"), ("uhfk_subshape", "subshape"),
                                 ("uhfk_spin_orbital", "spin_orbital")):
                 m[key] = np.array(json.dumps(np.asarray(m.pop(marker)).tolist()))
-            np.savez(path, initial_state_schema=np.array("1"), **m)
+            np.savez(path, initial_state_schema=np.array("1"), **m, **extra)
 
         with tempfile.TemporaryDirectory() as d:
             fin = _model(d, ALL_TYPES)
@@ -932,10 +932,30 @@ class TestSublatticeMeanField(unittest.TestCase):
             u.Green = _green(CELL, 2, "free").reshape(-1, 2, 2, 2, 2)
             path = os.path.join(d, _write_uhfk_files(u, d)["green_init"])
             want = _rpa(fin, CELL)._read_green(path)
+            # A transfer file without its full matrix stays refused.
+            with np.load(path) as data:
+                m = dict(data)
+            tm = os.path.join(d, "marked.npz")
+            np.savez(tm, trans_mod=m["green"], **{k: m[k] for k in fold.UHFK_LATTICE_MARKERS})
+            with self.assertRaisesRegex(ValueError, "missing UHFk member trans_mod_sublattice"):
+                _rpa(fin, CELL)._read_trans_mod(tm)
+
             as_seed(path)
             np.testing.assert_array_equal(_rpa(fin, CELL)._read_green(path), want)
             with self.assertRaisesRegex(ValueError, "CellShape"):
                 _rpa(fin, CELL[::-1])._read_green(path)
+
+            # In a SubShape: a seed has the fold marker, the UHFk file has not.
+            G = _green(SUB_CELL, 2, "mixing")
+            u = _uhfk(fin, SUB_CELL)
+            u.Green = G.reshape(-1, 2, 2, 2, 2)
+            _write_uhfk_files(u, d)
+            r = _rpa(fin, SUB_CELL, (2, 1, 1))
+            with self.assertRaises(SystemExit):
+                r._read_green(path)
+            as_seed(path, green_convention="green_slot_first")
+            got = r._read_green(path)
+            np.testing.assert_array_equal(got, r._reshape_green(G).reshape(got.shape))
 
             u = _uhfk(fin, SUB_CELL, (2, 1, 1))
             symmetric = u._reshape_green(_green(SUB_CELL, 2, "mixing").reshape(-1, 2, 2, 2, 2))

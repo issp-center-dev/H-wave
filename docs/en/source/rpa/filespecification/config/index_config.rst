@@ -2018,6 +2018,11 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      warning. A weak order below this limit is also dropped; keep the
      UHFk ``SubShape`` to retain it.
 
+     A file written without a sublattice has no full matrix to compare
+     with. In a run with a ``SubShape``, RPA folds such a file of
+     ``hwave.initial``, and refuses that of UHFk, which has no
+     ``green_convention``.
+
      Older files have a sublattice array but no lattice metadata. RPA then
      finds the ``SubShape`` for which the sublattice array gives the primitive
      array, assuming the current ``CellShape`` and ``enable_spin_orbital``,

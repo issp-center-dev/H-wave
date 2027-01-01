@@ -365,15 +365,22 @@ def _seed_lattice(data, label):
 def recorded_lattice(data, *, cellshape, label):
     """The SubShape and spin-orbital flag recorded in a file, or None.
 
-    The record is that of :data:`UHFK_LATTICE_MARKERS`, or, without them,
-    the provenance of a ``hwave.initial`` file (issue #522). It is validated
-    by :func:`read_uhfk_lattice`; a partial record is an error.
+    The record is that of :data:`UHFK_LATTICE_MARKERS` or the provenance of
+    a ``hwave.initial`` file (issue #522). It is validated by
+    :func:`read_uhfk_lattice`; a partial record, or two that differ, is an
+    error.
     """
-    if not any(key in data for key in UHFK_LATTICE_MARKERS):
-        if "initial_state_schema" not in data:
-            return None
-        data = _seed_lattice(data, label)
-    return read_uhfk_lattice(data, cellshape=cellshape, label=label)
+    records = []
+    if any(key in data for key in UHFK_LATTICE_MARKERS):
+        records.append(read_uhfk_lattice(data, cellshape=cellshape, label=label))
+    if "initial_state_schema" in data:
+        records.append(read_uhfk_lattice(_seed_lattice(data, label), cellshape=cellshape,
+                                         label=label))
+    if not records:
+        return None
+    if records[0] != records[-1]:
+        raise ValueError("{}: the UHFk lattice metadata and the provenance differ".format(label))
+    return records[0]
 
 
 def check_uhfk_restart_lattice(data, *, cellshape, subshape, enable_spin_orbital,
@@ -393,7 +400,7 @@ def check_uhfk_restart_lattice(data, *, cellshape, subshape, enable_spin_orbital
     if sub != (1, 1, 1) and not full:
         raise ValueError("{}: green_sublattice is missing for the recorded SubShape {}".format(
             label, list(sub)))
-    primitive = sub == (1, 1, 1) and not full and "uhfk_subshape" in data
+    primitive = sub == (1, 1, 1) and not full and "initial_state_schema" not in data
     if sub != tuple(subshape) and not primitive:
         raise ValueError("{}: UHFk SubShape {} does not match {}".format(
             label, list(sub), [int(n) for n in subshape]))

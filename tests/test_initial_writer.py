@@ -625,6 +625,17 @@ class TestCheck(_Tmp):
         self.run_refused(toml, "SubShape", "[1, 1, 1]", "[2, 1, 1]")
         self.assert_refused(toml, seed, "subshape")
 
+    def test_seed_with_two_lattice_records(self):
+        toml, seed = self.written_neel()
+        good = _load(seed)
+        for sub, cell, word in (((4, 1, 1), (4, 4, 1), "differ"),
+                                ((2, 2, 1), (2, 8, 1), "CellShape")):
+            with self.subTest(subshape=sub, cellshape=cell):
+                _save(seed, {**good, "uhfk_cellshape": np.array((4, 4, 1)),
+                             "uhfk_subshape": np.array(sub), "uhfk_spin_orbital": np.array(False),
+                             "cellshape": np.array(json.dumps(cell))})
+                self.run_refused(toml, word)
+
     def test_primitive_file_records_its_cell(self):
         """Without a sublattice the cell is recorded as well (#523): 4x3 and
         3x4 have arrays of the same shape."""

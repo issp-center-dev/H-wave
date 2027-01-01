@@ -4035,8 +4035,8 @@ class RPA:
                 raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
             if member in data.files:
                 return [sub]
-            # Written without a sublattice: only the array named key.
-            if sub != (1, 1, 1):
+            # "green" written without a sublattice: nothing to compare with.
+            if key != "green" or sub != (1, 1, 1):
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
             return []
         if member in data.files:
