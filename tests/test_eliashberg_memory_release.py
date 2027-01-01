@@ -140,6 +140,7 @@ def test_tsweep_releases_flex_solver_before_eliashberg(tmp_path, monkeypatch):
     monkeypatch.setattr(sol_flex.FLEX, "__init__", init)
     monkeypatch.setattr(sc, "calc_eliashberg", fake_eliashberg)
     base = _tiny_hubbard_flex_input(tmp_path, T=4.0, itermax=5)
+    base["file"]["output"]["chi0q"] = "chi0q"  # static load reads this archive
     base["eliashberg"] = {"frequency": "static", "solver_mode": "eigenvalue"}
     base["continuation"] = {"temperatures": [4.0, 3.0], "output_dir": "sw",
                             "run_eliashberg": True, "warm_start": True,

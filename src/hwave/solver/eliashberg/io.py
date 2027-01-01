@@ -14,6 +14,7 @@ from typing import NamedTuple
 import numpy as np
 
 from hwave.solver import npy_header as _npy_header
+from hwave.solver.base import npz_path
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.rpa import validate_chi0q_index_convention, TAIL_ENDPOINT_CONVENTION
 from hwave.solver.ir_axis import is_ir_native, ir_native_meta
@@ -364,6 +365,12 @@ def _refuse_so_green_file(green_path):
                                           check_index_convention=True)
 
 
+def _resolve_chi0q_path(input_dict):
+    """Use the same archive as numpy.savez for both a stem and an explicit .npz name."""
+    out = input_dict["file"]["output"]
+    return npz_path(os.path.join(out["path_to_output"], out.get("chi0q", "chi0q")))
+
+
 def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     """Metadata-only form of :func:`_refuse_so_archive_in_non_so_mode`.
 
@@ -375,9 +382,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     the loader, whose error is the more specific one. The loader checks stay
     as defence in depth."""
     if chi0q_mode == "load":
-        output_info = input_dict["file"]["output"]
-        paths = [os.path.join(output_info["path_to_output"],
-                              output_info.get("chi0q", "chi0q") + ".npz")]
+        paths = [_resolve_chi0q_path(input_dict)]
     elif chi0q_mode == "flex":
         # the dressed Green file is read on this route too (#305): a
         # spin-orbital one is refused by its markers, like the bond path's
@@ -523,9 +528,7 @@ def _archive_pair_space(input_dict, chi0q_mode, norb):
     from requests.structures import CaseInsensitiveDict
     from hwave.solver.sites import parse_orbital_site
     if chi0q_mode == "load":
-        output_info = input_dict["file"]["output"]
-        paths = [os.path.join(output_info["path_to_output"],
-                              output_info.get("chi0q", "chi0q") + ".npz")]
+        paths = [_resolve_chi0q_path(input_dict)]
     elif chi0q_mode == "flex":
         paths = list(_resolve_flex_paths(input_dict)[:2])
     else:
@@ -652,10 +655,7 @@ def _load_chi0q(input_dict, norb=None, so_run=None, pair_space=None):
     so_info : SOArchiveInfo
         Only with ``so_run``.
     """
-    output_info = input_dict["file"]["output"]
-    path_to_output = output_info["path_to_output"]
-    chi0q_name = output_info.get("chi0q", "chi0q")
-    file_name = os.path.join(path_to_output, chi0q_name + ".npz")
+    file_name = _resolve_chi0q_path(input_dict)
 
     logger.info("Loading chi0q from {}".format(file_name))
     # a bond-FLEX archive is refused from its header, before any payload is

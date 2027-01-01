@@ -195,38 +195,76 @@ def _check_so_flex_handover(base):
         owner[written] = key
 
 
-def _check_flex_green_handover(base, rung_outs):
-    """Refuse a sweep whose dynamic pairing step would not find its Green
-    function: ``hwave_sc`` reads it from the output of the FLEX step, which
-    writes it only when ``[file.output] green`` is set. A file that is already
-    there, put in place by the user, is accepted as well."""
-    from requests.structures import CaseInsensitiveDict
-    from hwave.solver.base import _same_file_key
-    eli = CaseInsensitiveDict(base.get("eliashberg", {}))
-    if eliashberg_frequency(base) != "dynamic" or eli.get("chi0q_mode") != "flex":
+def _check_flex_handover(base, rung_outs):
+    """Check what the pairing step will read *before* changing a sweep.
+
+    An archive under a default input name may be left over from an earlier
+    sweep. Only an explicitly named input can select a staged file.
+    """
+    from hwave.solver.base import ParamDict, npz_path
+    from hwave.solver.eliashberg.config import _bond_bool_option, _resolve_spin_orbital_flag
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
+
+    eli = base["eliashberg"]       # run() has canonicalized the keys
+    mode = eli.get("chi0q_mode", "load")
+    dynamic = eliashberg_frequency(base) == "dynamic"
+    bond = _bond_bool_option(eli, "bond_channels")
+    if mode != "flex" and (mode != "load" or dynamic or bond):
         return
-    read = str(eli.get("flex_green", "green.npz"))
-    # FLEX looks the key up exactly as it is written here
-    name = base.get("file", {}).get("output", {}).get("green")
-    written = None
-    if name is not None:
-        written = name if str(name).endswith(".npz") else "%s.npz" % name
-    # both names are relative to the output of the rung
-    if all(os.path.exists(os.path.join(rout, read))
-           or (written is not None
-               and _same_file_key(os.path.join(rout, read))
-               == _same_file_key(os.path.join(rout, written)))
-           for rout in rung_outs):
-        return
-    head = ("a temperature sweep with run_eliashberg = true, frequency = "
-            "\"dynamic\" and chi0q_mode = \"flex\" reads the Green function "
-            "of the FLEX step of each rung; ")
-    if name is None:
+
+    param = ParamDict(base["mode"]["param"])
+    if param.get("IterationMax", 100) == 0:
         raise ValueError(
-            head + "set [file.output] green (in lower case), e.g. green = \"green\".")
-    raise ValueError(
-        head + "it is read as [eliashberg] flex_green = %r, but the FLEX step "
-        "writes %r ([file.output] green); make the two names agree." % (read, written))
+            "A sweep with run_eliashberg = true and chi0q_mode = %r needs "
+            "susceptibilities from the FLEX step of each rung. IterationMax = 0 "
+            "writes none. Set [mode.param] IterationMax >= 1 or "
+            "[continuation] run_eliashberg = false." % mode)
+    if _resolve_spin_orbital_flag(base):
+        return                     # separate archives, checked by _check_so_flex_handover
+
+    out = base.get("file", {}).get("output", {})
+    if mode == "load":
+        if not out.get("chi0q"):
+            raise ValueError(
+                'A static sweep with chi0q_mode = "load" (the default) reads '
+                'chi0q from the output of each rung. Set [file.output] chi0q '
+                '= "chi0q" (in lower case) so FLEX writes it.')
+        return
+
+    # make_rung_dicts sets path_to_flex_output to the directory of this
+    # rung. Ask the reader for names relative to that directory.
+    chi_s, chi_c, green = _resolve_flex_paths({
+        "eliashberg": eli, "file": {"input": {"path_to_flex_output": ""}}})
+
+    def check(key, read, output_key, *names, optional=False):
+        written = [npz_path(name) for name in names if isinstance(name, str)]
+        for rout in rung_outs:
+            path = os.path.join(rout, read)
+            if any(os.path.realpath(path) == os.path.realpath(os.path.join(rout, name))
+                   for name in written):
+                continue
+            if key in eli and os.path.isfile(path):
+                continue           # explicitly staged, including absolute paths
+            if optional and not os.path.exists(path):
+                continue           # static solver falls back to the bare Green function
+            raise ValueError(
+                "The pairing step reads [eliashberg] %s = %r in '%s', but "
+                "the FLEX step does not write it. Set [file.output] %s "
+                "(in lower case) and match the two names, or explicitly "
+                "select a staged file for each rung." % (key, read, rout, output_key))
+
+    if bond:
+        # Dynamic bond pairing uses the full bond archive instead of chi_s/c.
+        from hwave.solver.flex import FLEX
+        full = (param.get("longitudinal_bond_channels", False)
+                and FLEX._parse_phase_b_keys(base["mode"])["longitudinal_bond_output_full"])
+        check("flex_bond_archive", eli.get("flex_bond_archive", "longitudinal_bond.npz"),
+              "longitudinal_bond", out.get("longitudinal_bond", "longitudinal_bond") if full else None)
+    else:
+        # Both channels are also in the optional combined archive.
+        check("flex_chi_s", chi_s, "chiq_s", out.get("chiq_s", "chiq_s"), out.get("chiq"))
+        check("flex_chi_c", chi_c, "chiq_c", out.get("chiq_c", "chiq_c"), out.get("chiq"))
+    check("flex_green", green, "green", out.get("green"), optional=not dynamic)
 
 
 def preflight(base, cont):
@@ -1149,7 +1187,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     eig_name = input_dict.get("eliashberg", {}).get(
         "output_eigenvalue", "eigenvalue.dat")
     if run_eli:
-        _check_flex_green_handover(input_dict, [
+        _check_flex_handover(input_dict, [
             os.path.join(rung_dir(out_dir, idx, T), "output")
             for idx, T in enumerate(ladder)])
     # Fingerprint the shape/physics config BEFORE resolving input paths to
