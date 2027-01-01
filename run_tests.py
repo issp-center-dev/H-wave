@@ -52,12 +52,12 @@ def main():
     
     if args.pytest:
         # Run with pytest
-        cmd = ["python", "-m", "pytest"]
+        cmd = [sys.executable, "-m", "pytest"]
         
         if args.unit:
-            cmd.extend(["tests/unit/", "-m", "unit"])
+            cmd.append("tests/unit/")
         elif args.integration:
-            cmd.extend(["tests/", "-m", "integration"])
+            cmd.extend(["tests/", "--ignore=tests/unit"])
         else:
             cmd.append("tests/")
         
@@ -74,23 +74,24 @@ def main():
     else:
         # Run with unittest
         if args.unit:
-            cmd = ["python", "-m", "unittest", "discover", "tests/unit/", "-v"]
+            cmd = [sys.executable, "-m", "unittest", "discover", "tests/unit/", "-v"]
             success &= run_command(cmd, "unit tests")
         
         if args.integration or not args.unit:
-            cmd = ["python", "-m", "unittest", "discover", "tests/", "-v"]
+            # unittest cannot leave out tests/unit: these tests run here too
+            cmd = [sys.executable, "-m", "unittest", "discover", "tests/", "-v"]
             success &= run_command(cmd, "integration tests")
     
     # Generate coverage report if requested
     if args.coverage and not args.pytest:
-        cmd = ["python", "-m", "coverage", "run", "-m", "unittest", "discover", "tests/"]
+        cmd = [sys.executable, "-m", "coverage", "run", "-m", "unittest", "discover", "tests/"]
         run_command(cmd, "coverage collection")
         
-        cmd = ["python", "-m", "coverage", "report", "-m"]
+        cmd = [sys.executable, "-m", "coverage", "report", "-m"]
         run_command(cmd, "coverage report")
         
         if args.html:
-            cmd = ["python", "-m", "coverage", "html"]
+            cmd = [sys.executable, "-m", "coverage", "html"]
             run_command(cmd, "HTML coverage report")
     
     # Summary

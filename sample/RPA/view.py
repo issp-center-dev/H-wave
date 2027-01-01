@@ -3,7 +3,6 @@
 The indices 0 and 1 below label up and down spin of the same orbital.
 """
 
-import os, sys
 import numpy as np
 import itertools
 import matplotlib.pyplot as plt
@@ -31,14 +30,18 @@ nd = ns * norb
 kx = np.arange(nx) * np.pi * 2 / nx
 ky = np.arange(ny) * np.pi * 2 / ny
 
-# chiq[k][a,ap,b,bp]
-chi00 = (chiq[:, 0, 0, 0, 0]).reshape(nx,ny)
-chi01 = (chiq[:, 0, 0, 1, 1]).reshape(nx,ny)
+def density_block(chi):
+    """chi[q][a,b] between the densities of a and b, for both stored layouts:
+    chi[q][a,ap,b,bp] (calc_scheme = "general") and chi[q][a,b] ("reduced")"""
+    return np.einsum("qaabb->qab", chi) if chi.ndim == 5 else chi
+
+chi00 = density_block(chiq)[:, 0, 0].reshape(nx,ny)
+chi01 = density_block(chiq)[:, 0, 1].reshape(nx,ny)
 
 chis = chi00 - chi01
 chic = chi00 + chi01
 
-chi0 = (chi0q[:, 0, 0, 0, 0]).reshape(nx,ny)
+chi0 = density_block(chi0q)[:, 0, 0].reshape(nx,ny)
 
 for i,j in itertools.product(range(nx),range(ny)):
     print(kx[i], ky[j], chi0[i,j].real, chic[i,j].real, chis[i,j].real)

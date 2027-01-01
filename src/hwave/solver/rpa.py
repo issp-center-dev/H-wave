@@ -10,7 +10,7 @@ import itertools
 import functools
 import copy
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict, check_output_names
+from .base import ParamDict, check_distinct_outputs, check_output_names, npz_path
 from .sites import is_onsite, cross_site_rows
 
 try:
@@ -144,6 +144,43 @@ def check_momentum_marker(data, file_name):
 _MOMENTUM_SCAN_BLOCK = 1 << 18
 
 
+def _check_wavevector_index(data, file_name, lattice_shape):
+    """Check recorded momenta against the FFT order used by the solvers.
+
+    A 32 x 32 grid and a 64 x 16 grid have the same flattened length.
+    Compare rows, not just the set of points: the payload is used in
+    place. Signed and wrapped representatives of the same q are valid.
+    """
+    if "wavevector_index" not in getattr(data, "files", data):
+        return
+    shape = tuple(int(n) for n in lattice_shape)
+    nvol = shape[0] * shape[1] * shape[2]
+    try:
+        index = np.asarray(data["wavevector_index"])
+    except ValueError as exc:
+        raise ValueError("file '{}': unreadable wavevector_index: {}".format(
+            file_name, exc)) from exc
+    if index.dtype.kind not in "iu" or index.shape != (nvol, 3):
+        raise ValueError(
+            "file '{}': wavevector_index must be an integer ({}, 3) array "
+            "for grid {}, got {} of dtype {}".format(
+                file_name, nvol, shape, index.shape, index.dtype))
+
+    # Bound the working space and avoid casting uint64 to float for %.
+    periods = np.asarray(shape, dtype=np.uint64 if index.dtype.kind == "u" else np.int64)
+    for start in range(0, nvol, _MOMENTUM_SCAN_BLOCK):
+        stop = min(start + _MOMENTUM_SCAN_BLOCK, nvol)
+        expected = np.column_stack(np.unravel_index(np.arange(start, stop), shape))
+        wrong = np.any(index[start:stop] % periods != expected, axis=1)
+        if wrong.any():
+            i = int(wrong.argmax())
+            raise ValueError(
+                "file '{}': wavevector_index row {} is {}, expected {} modulo "
+                "the FFT grid {}. Regenerate the file on the current grid.".format(
+                    file_name, start + i, index[start + i].tolist(),
+                    expected[i].tolist(), shape))
+
+
 def validate_momentum_convention(data, file_name, payload, q_axis,
                                  lattice_shape):
     """Fail closed on momentum-convention mismatches (issue #133).
@@ -159,6 +196,9 @@ def validate_momentum_convention(data, file_name, payload, q_axis,
     regeneration hint, following the sc_vertex_version fail-closed
     precedent of gating on content, not age.
 
+    When present, wavevector_index must follow the current FFT grid in
+    storage order, independently of the sign marker and payload symmetry.
+
     Both the finiteness scan (which runs for marked files too -- a valid
     marker must not authorize NaN/Inf content) and the q/-q comparison
     are CHUNKED: no full-size reversed, normalized, or boolean tensor is
@@ -169,6 +209,7 @@ def validate_momentum_convention(data, file_name, payload, q_axis,
     lattice_shape that grid.
     """
     marked = check_momentum_marker(data, file_name)
+    _check_wavevector_index(data, file_name, lattice_shape)
     arr = np.asarray(payload)
     if arr.size == 0:
         return
@@ -3196,6 +3237,9 @@ class RPA:
                     # rejection fires before either expensive step runs.
                     self._transverse_bond_resource_preflight(
                         self._transverse_bond_topo)
+                    # last, so that an input with another problem as well
+                    # is told of that one first
+                    self._require_spin_dependent_band()
                 else:
                     self._reject_cross_site_rows_under_ladder()
                     self._check_transverse_representable(ham_orig)
@@ -3259,15 +3303,26 @@ class RPA:
     # the [file.output] keys whose values save_results uses as file names
     _output_name_keys = ("chiq", "chi0q")
 
+    def _output_artifacts(self, info_outputfile):
+        """The files :meth:`save_results` writes; ``chiq`` only when it is
+        calculated."""
+        path = info_outputfile.get("path_to_output", "output")
+        return [(key, npz_path(os.path.join(path, info_outputfile[key])))
+                for key in self._output_name_keys
+                if key in info_outputfile and (key != "chiq" or self.calc_chiq)]
+
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when an output file name (``_output_name_keys``)
-        is not a string. Called before the calculation starts. ``chiq`` is
-        looked at only when it is calculated (with an interaction). RPA writes
-        neither a status nor a ``print_check`` file: ``print_check`` is
-        accepted and ignored."""
+        is not a string, or when the two outputs are the same file. Called
+        before the calculation starts. ``chiq`` is looked at only when it is
+        calculated (with an interaction). RPA writes neither a status nor a
+        ``print_check`` file: ``print_check`` is accepted and ignored."""
         check_output_names(info_outputfile,
                            [key for key in self._output_name_keys
                             if key != "chiq" or self.calc_chiq])
+        check_distinct_outputs([
+            ("[file.output] " + label, path)
+            for label, path in self._output_artifacts(info_outputfile)])
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -3290,6 +3345,7 @@ class RPA:
         """
         logger.info("Save RPA results")
         path_to_output = info_outputfile["path_to_output"]
+        RPA.check_output_paths(self, info_outputfile)   # also for a direct caller
 
         self._init_wavevec()
 
@@ -3971,24 +4027,30 @@ class RPA:
         identical array shapes but different orbital and lattice indices.
         """
         member = key + "_sublattice"
-        present = [k for k in fold.UHFK_LATTICE_MARKERS if k in data.files]
-        if member not in data.files:
-            if present:
+        record = fold.recorded_lattice(
+            data, cellshape=self.lattice.cellshape, label=file_name)
+        if record is not None:
+            sub, so = record
+            if so != self.ham_info.enable_spin_orbital:
+                raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
+            if member in data.files:
+                # Not written for this SubShape, and not compared with key.
+                if sub == (1, 1, 1):
+                    raise ValueError("{}: unexpected member {} for the recorded SubShape "
+                                     "[1, 1, 1]".format(file_name, member))
+                return [sub]
+            # "green" written without a sublattice: nothing to compare with.
+            if key != "green" or sub != (1, 1, 1):
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
             return []
-        if not present:
+        if member in data.files:
             found = self._legacy_source_subshapes(data, file_name, key)
             logger.warning(
                 "%s: no UHFk lattice metadata. The arrays fit SubShape = %s with the "
                 "current CellShape and spin-orbital mode.", file_name,
                 ", ".join(str(list(b)) for b in found))
             return found
-
-        sub, so = fold.read_uhfk_lattice(
-            data, cellshape=self.lattice.cellshape, label=file_name)
-        if so != self.ham_info.enable_spin_orbital:
-            raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
-        return [sub]
+        return []
 
     def _legacy_source_subshapes(self, data, file_name, key):
         """The SubShapes that can have written a file without lattice
@@ -6047,6 +6109,21 @@ class RPA:
                 "transverse_bond_channels=false.")
 
         return topo
+
+    def _require_spin_dependent_band(self):
+        """Refuse ``transverse_bond_channels=true`` for a one-body part that
+        is the same for both spins: the Green function then has one block for
+        both, while the bubble is built from a G_up and a G_down block (#491).
+        """
+        if self.spin_mode == "spin-free":
+            raise ValueError(
+                "[mode.param] transverse_bond_channels=true needs separate "
+                "up and down bands, not mixed with each other (an Extern "
+                "term, or a Transfer that differs between up and down spin); "
+                "the one-body part of this input was found to be the same for "
+                "both spins, within a tolerance of {:g} T. Set "
+                "transverse_bond_channels=false or make the one-body part "
+                "spin-dependent.".format(SPIN_REDUNDANT_RTOL))
 
     def _transverse_bond_resource_preflight(self, topo):
         """Estimate the peak memory/compute cost of the bond-resolved

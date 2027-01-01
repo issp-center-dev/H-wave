@@ -36,6 +36,11 @@ H-wave is a Python package for performing the unrestricted Hartree-Fock (UHF) ap
 pip install hwave
 ```
 
+Coming from version 1.0.x: read
+[Migration from version 1.0 to 2.0](https://github.com/issp-center-dev/H-wave/blob/develop/docs/en/source/migration/index.rst)
+([Japanese](https://github.com/issp-center-dev/H-wave/blob/develop/docs/ja/source/migration/index.rst)) first. Some defaults, output
+formats and input rules have changed.
+
 For development:
 
 ```bash
@@ -118,6 +123,8 @@ step-by-step walkthroughs.
 pytest tests/ -v
 ```
 
+[tests/README.md](https://github.com/issp-center-dev/H-wave/blob/develop/tests/README.md) explains the long tests, the comparisons
+with earlier revisions and the other tests that are skipped by default.
 Tests that need a CUDA device skip without one, and CI has none. Before
 merging a change to a solver with a GPU path, run the modules that contain
 them on a GPU host. `HWAVE_REQUIRE_GPU=1` makes a missing or unusable
@@ -145,7 +152,7 @@ T. Aoyama, K. Yoshimi, K. Ido, Y. Motoyama, T. Kawamura, T. Misawa, T. Kato, and
 ## License
 
 The distribution of the program package and the source codes for H-wave follow
-GNU General Public License version 3
+GNU General Public License version 3 or later
 ([GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html)).
 
 Copyright (c) <2022-> The University of Tokyo. All rights reserved.

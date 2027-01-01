@@ -15,7 +15,7 @@ They are classified into two categories, and written in Wannier90 format.
 
 (2) Interaction definitions
 
-    These files defines the Hamiltonian for UHF in the form of electron systems.
+    These files define the Hamiltonian for RPA in the form of electron systems.
     They provide the coefficients of the interaction terms associated with the
     specified keywords.
 
@@ -38,6 +38,9 @@ They are classified into two categories, and written in Wannier90 format.
       corresponds to the interaction denoted by
       :math:`n_{i} n_{j}`, where :math:`n_i = n_{i\uparrow} + n_{i\downarrow}`.
 
+    **Coulomb**
+      combines **CoulombIntra** and **CoulombInter** in one file.
+
     **Hund**
       corresponds to the interaction denoted by
       :math:`n_{i\uparrow} n_{j\uparrow} + n_{i\downarrow} n_{j\downarrow}`.
@@ -58,7 +61,7 @@ They are classified into two categories, and written in Wannier90 format.
       corresponds to the interaction denoted by
       :math:`c_{i\uparrow}^{\dagger} c_{j\uparrow}^{\phantom{\dagger}} c_{i\downarrow}^{\dagger} c_{j\downarrow}^{\phantom{\dagger}}`.
 
-The data formats are described in the following sectoins.
+The data formats are described in the following sections.
 
 .. toctree::
   :maxdepth: 1

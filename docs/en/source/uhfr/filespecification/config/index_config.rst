@@ -108,7 +108,7 @@ that has no effect under the current settings.
   Integer, String, or None (default value is None)
 
   **Description :**
-  Twice the size of the :math:`z` compoonent of the total spin is specified
+  Twice the size of the :math:`z` component of the total spin is specified
   when it is set to a fixed value.
   In this case, the up and down spin components are calculated separately.
   If this parameter is not given, or it is set to ``"free"``, the spin space is
@@ -141,6 +141,15 @@ that has no effect under the current settings.
   (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` counts as not given: without
   ``filling`` it is always refused, and an empty system is requested with ``filling = 0.0``.
 
+- ``Nelec``
+
+  **Type :**
+  Integer
+
+  **Description :**
+  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown;
+  with ``Ncond = 0``, which counts as not given, ``Nelec`` is used.
+
 - ``filling``
 
   **Type :**
@@ -149,7 +158,7 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the filling ratio of electrons with respect to the number of states.
   It must be between 0 and 1.
-  Both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
+  If both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
 
 - ``Ncond_round_mode``
 
@@ -159,11 +168,11 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies how the number of electrons calculated from the ``filling`` parameter is rounded to an integer value. The parameter must take one of the following values.
 
-    - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number)
+    - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number) It requires ``T`` greater than zero.
     - ``round-up``:  the value is rounded up.
-    - ``round-down``:  the value is rounded down.
-    - ``round-off``:  the value is rounded to the closest integer. (0.5 is rounded up.)
-    - ``round``:  the value is rounded by ``round`` function. (0.5 is rounded down.)
+    - ``round-down`` or ``round-to-zero``:  the value is rounded down.
+    - ``round-off``:  the value is rounded to the closest integer. (A fraction of exactly 0.5 is rounded up.)
+    - ``round``:  the value is rounded by the ``round`` function of Python. (A fraction of exactly 0.5 is rounded to the even neighbor: 0.5 to 0 and 1.5 to 2.)
     - ``strict``:  if the value is not an integer value, the program terminates with error.
     - ``exact``:  if the value is not an integer value, a warning message will be shown and the value is rounded to an integer as ``round``.
 
@@ -187,7 +196,9 @@ that has no effect under the current settings.
   the norm of the difference between the previous and new Green's function falls
   below :math:`10^{\rm -EPS}`.
   The residue is defined by
-  :math:`R = \sum_{i,j}^{N}\sqrt{ \left| G_{ij}^{\rm new} - G_{ij}^{\rm old} \right|^2} / 2N^2`.
+  :math:`R = \sqrt{\sum_{i,j} \left| G_{ij}^{\rm new} - G_{ij}^{\rm old} \right|^2} \,/\, (2N^2)`,
+  where :math:`N` is the number of sites and :math:`i`, :math:`j` run over the :math:`2N` pairs of site and spin
+  (see :ref:`subsec:scf_status.dat`).
   It must be greater than or equal to zero.
 
 - ``Mix``
@@ -200,7 +211,7 @@ that has no effect under the current settings.
   when the Green's function is updated by the previous and the new one.
   It must be between 0 and 1.
   If it is set to 1, the previous value will not be mixed.
-  See :ref:`Algorithms <algorithm_sec>` section for simple-mixing algorithm.
+  See :ref:`Algorithms <algorithm_uhf_sec>` section for simple-mixing algorithm.
 
 - ``RndSeed``
 
@@ -301,6 +312,7 @@ while the latter on output files, as described below.
 
   **Description :**
   This parameter specifies the input file for the initial configuration.
+  If it is not given, the initial configuration is made of small random numbers generated with ``RndSeed``.
 
 - ``OneBodyG``
 
@@ -391,6 +403,11 @@ The keys of this section are case-insensitive (``trans`` is treated as ``Trans``
 ``file.output`` section
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Two output files of a run must not be the same file. The names are compared as
+the files are written, including the ``.npz`` that is appended and the default
+names, and names that differ only in case count as equal. A run with such names
+is refused before the calculation starts.
+
 - ``path_to_output``
 
   **Type :**
@@ -424,6 +441,7 @@ The keys of this section are case-insensitive (``trans`` is treated as ``Trans``
 
   **Description :**
   This parameter specifies the output file for one-body Green's function.
+  The elements listed in ``OneBodyG`` of ``file.input`` are written; without ``OneBodyG`` an error message is shown and the file is not written.
   If it is not given, the output is not exported.
 
 - ``initial``
@@ -442,6 +460,8 @@ The keys of this section are case-insensitive (``trans`` is treated as ``Trans``
 
   **Description :**
   This parameter specifies the output file for pair-orbital factor :math:`f_{ij}`.
+  It is available for ``2Sz = 0`` (the file name is prefixed with ``Sz0_``) and, for an even integer number of electrons, without a fixed ``2Sz`` (prefixed with ``sz-free_``).
+  In the other cases a warning is shown and the file is not written.
   If it is not given, the output is not exported.
 
 - ``scf_status``

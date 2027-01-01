@@ -27,6 +27,8 @@ RPA用入力ファイル
       :math:`n_ {i \uparrow}n_{i \downarrow}`\ で表される相互作用を指定します(\ :math:`n_{i \sigma}=c_{i\sigma}^{\dagger}c^{\phantom{\dagger}}_{i\sigma}`)。
     **CoulombInter**:
       :math:`n_ {i}n_{j}`\ で表される相互作用を指定します(\ :math:`n_i=n_{i\uparrow}+n_{i\downarrow}`)。
+    **Coulomb**:
+      **CoulombIntra** と **CoulombInter** を 1 つのファイルにまとめて指定します。
     **Hund**:
       :math:`n_{i\uparrow}n_{j\uparrow}+n_{i\downarrow}n_{j\downarrow}`\ で表される相互作用を指定します。
     **Ising**:

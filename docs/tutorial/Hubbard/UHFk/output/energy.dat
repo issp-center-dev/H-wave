@@ -1,5 +1,10 @@
-Energy_Total        = -2.2661791934436106
-Energy_Band         = -0.03807405863827518
-Energy_CoulombInter = -2.2281051348053356
-NCond   = 15.999999999999996
-Sz      = -4.562322741819003e-16
+Energy_Total        = -2.2661817635409998
+Energy_Band         = -0.038077094600645345
+Energy_CoulombInter = -2.2281046689403543
+FreeEnergy_Total    = -2.2661817635409998
+FreeEnergy_Band     = -0.038077094600645345
+NCond   = 16.0
+Sz      = 0.0
+ChemicalPotential = 15.999999970197681
+Sx      = 0.0
+Sy      = 0.0

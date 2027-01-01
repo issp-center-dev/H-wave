@@ -11,6 +11,9 @@ import json
 import logging
 import math
 import os
+import sys
+import zipfile
+import zlib
 
 import numpy as np
 
@@ -192,10 +195,82 @@ def _check_so_flex_handover(base):
         owner[written] = key
 
 
+def _check_flex_handover(base, rung_outs):
+    """Check what the pairing step will read *before* changing a sweep.
+
+    An archive under a default input name may be left over from an earlier
+    sweep. Only an explicitly named input can select a staged file.
+    """
+    from hwave.solver.base import ParamDict, npz_path
+    from hwave.solver.eliashberg.config import _bond_bool_option, _resolve_spin_orbital_flag
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
+
+    eli = base["eliashberg"]       # run() has canonicalized the keys
+    mode = eli.get("chi0q_mode", "load")
+    dynamic = eliashberg_frequency(base) == "dynamic"
+    bond = _bond_bool_option(eli, "bond_channels")
+    if mode != "flex" and (mode != "load" or dynamic or bond):
+        return
+
+    param = ParamDict(base["mode"]["param"])
+    if param.get("IterationMax", 100) == 0:
+        raise ValueError(
+            "A sweep with run_eliashberg = true and chi0q_mode = %r needs "
+            "susceptibilities from the FLEX step of each rung. IterationMax = 0 "
+            "writes none. Set [mode.param] IterationMax >= 1 or "
+            "[continuation] run_eliashberg = false." % mode)
+    if _resolve_spin_orbital_flag(base):
+        return                     # separate archives, checked by _check_so_flex_handover
+
+    out = base.get("file", {}).get("output", {})
+    if mode == "load":
+        if not out.get("chi0q"):
+            raise ValueError(
+                'A static sweep with chi0q_mode = "load" (the default) reads '
+                'chi0q from the output of each rung. Set [file.output] chi0q '
+                '= "chi0q" (in lower case) so FLEX writes it.')
+        return
+
+    # make_rung_dicts sets path_to_flex_output to the directory of this
+    # rung. Ask the reader for names relative to that directory.
+    chi_s, chi_c, green = _resolve_flex_paths({
+        "eliashberg": eli, "file": {"input": {"path_to_flex_output": ""}}})
+
+    def check(key, read, output_key, *names, optional=False):
+        written = [npz_path(name) for name in names if isinstance(name, str)]
+        for rout in rung_outs:
+            path = os.path.join(rout, read)
+            if any(os.path.realpath(path) == os.path.realpath(os.path.join(rout, name))
+                   for name in written):
+                continue
+            if key in eli and os.path.isfile(path):
+                continue           # explicitly staged, including absolute paths
+            if optional and not os.path.exists(path):
+                continue           # static solver falls back to the bare Green function
+            raise ValueError(
+                "The pairing step reads [eliashberg] %s = %r in '%s', but "
+                "the FLEX step does not write it. Set [file.output] %s "
+                "(in lower case) and match the two names, or explicitly "
+                "select a staged file for each rung." % (key, read, rout, output_key))
+
+    if bond:
+        # Dynamic bond pairing uses the full bond archive instead of chi_s/c.
+        from hwave.solver.flex import FLEX
+        full = (param.get("longitudinal_bond_channels", False)
+                and FLEX._parse_phase_b_keys(base["mode"])["longitudinal_bond_output_full"])
+        check("flex_bond_archive", eli.get("flex_bond_archive", "longitudinal_bond.npz"),
+              "longitudinal_bond", out.get("longitudinal_bond", "longitudinal_bond") if full else None)
+    else:
+        # Both channels are also in the optional combined archive.
+        check("flex_chi_s", chi_s, "chiq_s", out.get("chiq_s", "chiq_s"), out.get("chiq"))
+        check("flex_chi_c", chi_c, "chiq_c", out.get("chiq_c", "chiq_c"), out.get("chiq"))
+    check("flex_green", green, "green", out.get("green"), optional=not dynamic)
+
+
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import (
-        canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
+        SOLVER_MODES, canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
     # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
     # in hwave_sc
     base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
@@ -210,6 +285,12 @@ def preflight(base, cont):
     if cont.get("run_eliashberg", True) or in_process_pairing(base):
         read_max_iter(base.get("eliashberg"))
         read_num_eigenvalues(base.get("eliashberg"))
+    if in_process_pairing(base):
+        # read in any case by the pairing step of FLEX
+        smode = base.get("eliashberg", {}).get("solver_mode", SOLVER_MODES[0])
+        if str(smode).lower() not in SOLVER_MODES:
+            raise ValueError("[eliashberg] solver_mode must be one of %s, got %r"
+                             % (", ".join(map(repr, SOLVER_MODES)), smode))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(
@@ -269,40 +350,96 @@ def preflight(base, cont):
             "the previous one; set [continuation] warm_start = false.")
 
 
-def _check_so_output_names(base, rung_outs):
-    """The spin-orbital dynamic solver's check of its output names
-    (:func:`~hwave.solver.eliashberg.dynamic_so.check_output_names`) in the
-    output directory of every rung, which replaces ``path_to_output``: an
-    absolute name can collide in one of them only. Neither these two names nor
-    the fixed ``gap_dynamic.npz`` may be an archive of the FLEX step of that
-    rung, which the solver would overwrite after reading it."""
+def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, shared):
+    """Refuse output names that would make one file of the sweep overwrite
+    another: two files of the FLEX step of a rung, a file of its FLEX step and
+    one of hwave_sc (checked as in hwave_sc itself,
+    :func:`~hwave.solver.eliashberg.output.check_sc_output_names`), files of
+    different rungs (an absolute name), or any of them and the files of the
+    whole sweep, ``shared`` (``[(label, path)]``). The output directory of a
+    rung replaces ``path_to_output``."""
+    from hwave.solver.base import (_same_file_key, check_distinct_outputs, npz_path,
+                                   scf_status_file_name)
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
-    if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
-        return
-    from hwave.solver.base import _same_file_key, npz_path
-    from hwave.solver.eliashberg.dynamic_so import _OUTPUT_NPZ, check_output_names
-    eli = base["eliashberg"]
-    names = {"output_gap": eli.get("output_gap", "gap.dat"),
-             "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
-    flex_out = base.get("file", {}).get("output", {})
+    from hwave.solver.eliashberg.output import check_sc_output_names
+    from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+    from hwave.solver.base import ParamDict
+    from hwave.solver.flex import FLEX
+    spin_orbital = _resolve_spin_orbital_flag(base)
+    # Use the solver's parser and artifact names for the optional bond files.
+    # They also belong to the sweep: a locally distinct file can overwrite
+    # another temperature's output or the summary/manifest outside its rung.
+    param = ParamDict(base.get("mode", {}).get("param", {}) or {})
+    bond_labels = set()
+    if param.get("longitudinal_bond_channels", False):
+        parsed = FLEX._parse_phase_b_keys(base["mode"])
+        if param.get("IterationMax", 100) > 0:
+            if parsed["longitudinal_bond_output_full"]:
+                bond_labels.add("[file.output] longitudinal_bond")
+                if not spin_orbital and parsed["longitudinal_bond_output_layout"] == "sidecar":
+                    bond_labels.update("[file.output] longitudinal_bond ({})".format(member)
+                                       for member in ("chi_s_w", "chi_c_w"))
+            pairing = parsed["longitudinal_bond_pairing"]
+            if pairing != "none":
+                bond_labels.update("[file.output] {}_bond_{}".format(kind, channel)
+                                   for channel in pairing
+                                   for kind in ("eliashberg", "eigenvalue", "gap"))
+    flex_out = dict(base.get("file", {}).get("output", {}))
+    flex_out["scf_status"] = scf_status_file_name(flex_out)
+    if warm_start and not flex_out.get("sigma"):
+        flex_out["sigma"] = "sigma"           # the name run() gives it
+    for key in ("chiq_s", "chiq_c"):
+        if spin_orbital:
+            flex_out.pop(key, None)           # not written
+        else:
+            flex_out.setdefault(key, key)     # written also when the key is absent
+    names, gap_npz = {}, None
+    if run_eliashberg:
+        eli = base["eliashberg"]
+        names = {"output_gap": eli.get("output_gap", "gap.dat"),
+                 "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
+        if eliashberg_frequency(base) == "dynamic":
+            gap_npz = "gap_dynamic.npz"
+        elif spin_orbital:
+            gap_npz = _so_gap_npz_name(names["output_gap"])
+    files = list(shared)
     for rung_out in rung_outs:
-        check_output_names(rung_out, *names.values())
-        archives = {_same_file_key(npz_path(os.path.join(rung_out, flex_out[key]))): key
-                    for key in ("chiq", "chi0q", "green", "sigma")
-                    if isinstance(flex_out.get(key), str)}   # else refused by FLEX
-        fixed = archives.get(_same_file_key(os.path.join(rung_out, _OUTPUT_NPZ)))
+        if run_eliashberg:
+            check_sc_output_names(rung_out, *names.values(), gap_npz)
+        written = {}
+        files.extend((label, path) for label, path in FLEX._output_artifacts(
+            dict(flex_out, path_to_output=rung_out)) if label in bond_labels)
+        for key in ("chiq", "chiq_s", "chiq_c", "chi0q", "green", "sigma", "energy",
+                    "scf_status"):
+            name = flex_out.get(key)
+            text = key in ("energy", "scf_status")
+            if not isinstance(name, str) or (text and not name):
+                continue           # not written, or refused by the FLEX step
+            path = os.path.join(rung_out, name)
+            path = path if text else npz_path(path)
+            written[_same_file_key(path)] = (key, "file" if text else "archive")
+            files.append(("[file.output] " + key, path))
+        fixed = (None if gap_npz is None else
+                 written.get(_same_file_key(os.path.join(rung_out, gap_npz))))
         if fixed is not None:
             raise ValueError(
-                "[file.output] %s = %r: hwave_sc would overwrite this archive of the "
+                "[file.output] %s = %r: hwave_sc would overwrite this %s of the "
                 "FLEX step in '%s' with its gap archive %s; choose a different name."
-                % (fixed, flex_out[fixed], rung_out, _OUTPUT_NPZ))
+                % (fixed[0], flex_out[fixed[0]], fixed[1], rung_out, gap_npz))
         for key, name in names.items():
-            path = _same_file_key(os.path.join(rung_out, name))
-            if path in archives:
+            path = os.path.join(rung_out, name)
+            found = written.get(_same_file_key(path))
+            if found is not None:
                 raise ValueError(
-                    "[eliashberg] %s = %r would overwrite the %s archive of the FLEX "
+                    "[eliashberg] %s = %r would overwrite the %s %s of the FLEX "
                     "step ([file.output] %s) in '%s'; choose a different name."
-                    % (key, name, archives[path], archives[path], rung_out))
+                    % (key, name, *found, found[0], rung_out))
+            files.append(("[eliashberg] " + key, path))
+        if gap_npz is not None:
+            files.append(("the gap archive", os.path.join(rung_out, gap_npz)))
+    check_distinct_outputs(
+        files, "choose different names, without a directory for the files of the "
+        "temperatures")
 
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
@@ -465,6 +602,8 @@ def parse_leading_eig(path):
             continue
         if idx != 0:
             continue
+        if len(cols) < 3:
+            raise ValueError("incomplete index-0 eigenvalue row in %s" % path)
         re, im = float(cols[1]), float(cols[2])
         match = int(cols[4]) if len(cols) >= 5 else -1
         if leading is not None:
@@ -831,23 +970,50 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "[eliashberg] key not in lower case may also differ.)")
 
 
-def _eig_parseable(rout, eig_name):
+def _eig_parseable(rout, eig_name, row=None):
+    """If a checkpoint row is given, its leader must match the rung's file."""
     try:
-        parse_leading_eig(os.path.join(rout, eig_name))
-        return True
+        lead = parse_leading_eig(os.path.join(rout, eig_name))
     except (ValueError, OSError):
         return False
+    if row is None:
+        return True
+    # Reproduce the rounding of write_summary. The solver usually writes
+    # more significant figures in eigenvalue.dat than the summary keeps.
+    return (row["re"] == float("%.6f" % lead[0])
+            and row["im"] == float("%.6f" % lead[1])
+            and row["match"] == lead[2])
 
 
-def _npz_parseable(path, key):
-    """Return whether an NPZ seed can be opened and contains readable data."""
+# A partly written ZIP or damaged compressed member can raise an exception
+# outside NumPy's usual OSError / ValueError cases.
+_ARCHIVE_ERRORS = (OSError, ValueError, KeyError, EOFError, TypeError,
+                   zipfile.BadZipFile, zlib.error)
+
+
+def _npz_parseable(path, key, *, source_T=None):
+    """A seed must be readable, finite and consistent with its producing rung."""
     try:
         with np.load(path, allow_pickle=False) as data:
+            if key == "gap":
+                if "eigen_converged" in data:
+                    flag = data["eigen_converged"]
+                    if flag.shape != () or flag.dtype.kind != "b" or not bool(flag):
+                        return False
+                if source_T is not None and "T" in data:
+                    t = data["T"]
+                    if (t.shape != () or t.dtype.kind not in "iuf"
+                            or not math.isclose(float(t), source_T, rel_tol=1e-12)):
+                        return False
             value = data[key]
-            # Force NumPy/zipfile to read and CRC-check the payload instead of
-            # merely accepting a valid archive header.
-            return value.size > 0
-    except (OSError, ValueError, KeyError, EOFError):
+            if not value.size or value.dtype.kind not in "iufc":
+                return False
+            # Bound the extra memory for the finiteness check even on a
+            # large 3-D lattice. The member itself is read once (with CRC).
+            chunks = np.nditer(value, flags=["external_loop", "buffered"],
+                               buffersize=65536)
+            return all(np.isfinite(chunk).all() for chunk in chunks)
+    except _ARCHIVE_ERRORS:
         return False
 
 
@@ -875,7 +1041,7 @@ def _archive_past_pole(rout):
                     if (flag.shape == () and flag.dtype == np.bool_
                             and bool(flag)):
                         return True
-        except (OSError, ValueError, KeyError, EOFError):
+        except _ARCHIVE_ERRORS:
             continue
     return False
 
@@ -897,9 +1063,10 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
 
     A rung qualifies only when its recorded summary row is present and
     non-error, its temperature matches the ladder, its eigenvalue.dat is
-    parseable (for an Eliashberg sweep), AND every output the rung was
+    parseable and agrees with the summary's eigenpair (for an Eliashberg
+    sweep), AND every output the rung was
     configured to produce (sigma when ``warm_start``, gap when ``seed_gap_on``)
-    is present and parseable on disk. This on-disk validation applies to EVERY
+    is present and usable as a seed. This on-disk validation applies to EVERY
     completed rung -- including the final ladder rung -- so a fully resumed
     sweep can never report success while retaining a missing/corrupt output.
     Returns ``(prefix_rows, prev, start_idx)`` where ``prev`` is the seed
@@ -919,12 +1086,15 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
         completed = (
             row is not None
             and row.get("status") in ("ok", "not_converged")
-            and abs(row["T"] - T) <= 1e-12 * max(1.0, abs(T))
-            and (not run_eli or _eig_parseable(rout, eig_name))
+            # The full ladder was checked against the manifest. write_summary
+            # rounds T to 12 significant digits, which can exceed 1e-12.
+            and (row["T"] == float("%.12g" % T)
+                 or abs(row["T"] - T) <= 1e-12 * max(1.0, abs(T)))
+            and (not run_eli or _eig_parseable(rout, eig_name, row))
             # the rung's own promised seed outputs must exist+parse, or it did
             # not truly complete -> recompute from here (final rung included).
             and _seed_files_present(rout, warm_start, seed_gap_on,
-                                    sigma_name, gap_name, quiet=True))
+                                    sigma_name, gap_name, quiet=True, source_T=T))
         if not completed:
             break
         if not run_eli:
@@ -1004,16 +1174,22 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
-    if run_eli:
-        _check_so_output_names(input_dict, [
-            os.path.join(rung_dir(out_dir, idx, T), "output")
-            for idx, T in enumerate(ladder)])
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
+    _check_sweep_output_names(
+        input_dict,
+        [os.path.join(rung_dir(out_dir, idx, T), "output") for idx, T in enumerate(ladder)],
+        run_eli, warm_start,
+        [("[continuation] summary_file", os.path.join(out_dir, summary_file)),
+         ("the sweep manifest", os.path.join(out_dir, MANIFEST_NAME))])
     resume = resume or bool(cont.get("resume", False))
     # eigenvalue.dat name (per-rung override honored via output_eigenvalue); the
     # resume scan needs it before make_rung_dicts is called.
     eig_name = input_dict.get("eliashberg", {}).get(
         "output_eigenvalue", "eigenvalue.dat")
+    if run_eli:
+        _check_flex_handover(input_dict, [
+            os.path.join(rung_dir(out_dir, idx, T), "output")
+            for idx, T in enumerate(ladder)])
     # Fingerprint the shape/physics config BEFORE resolving input paths to
     # absolute, so it is stable across machines/CWD (see config_fingerprint);
     # base_dir lets it still locate + content-hash the interaction files.
@@ -1152,11 +1328,14 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                 if lead.rpa_past_pole == 1:
                     # hwave_sc's own check (recomputed, or the archive's)
                     row["rpa_past_pole"] = 1
-        except Exception as exc:                   # noqa: BLE001 - record & stop/continue
+        # SystemExit: the input checks FLEX shares with RPA log an error and exit
+        except (Exception, SystemExit) as exc:     # noqa: BLE001 - record & stop/continue
             row["status"] = "error"
             row["error_stage"] = "eliashberg" if row["flex_iter"] >= 0 else "flex"
             logger.error("rung %d T=%g failed at %s: %s",
-                         idx, T, row["error_stage"], exc)
+                         idx, T, row["error_stage"],
+                         "the solver ended with exit status {} (see the error above)".format(exc.code)
+                         if isinstance(exc, SystemExit) else exc)
         _warn_past_pole(row)
         rows.append(row)
         # Atomically checkpoint after every rung so an interruption leaves a
@@ -1164,7 +1343,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
         write_summary(summary_path, rows)
         # seedable iff not error and required files exist
         ok_seed = row["status"] != "error" and _seed_files_present(
-            rout, warm_start, seed_gap_on, sigma_name, gap_name)
+            rout, warm_start, seed_gap_on, sigma_name, gap_name, source_T=T)
         if row["status"] == "error" and not keep_going:
             break
         prev = rout if ok_seed else None
@@ -1176,14 +1355,15 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
 
 
 def _seed_files_present(rout, warm_start, seed_gap_on, sigma_name, gap_name,
-                        quiet=False):
+                        quiet=False, *, source_T=None):
     if warm_start and not _npz_parseable(os.path.join(rout, sigma_name),
                                          "sigma"):
         if not quiet:
             logger.warning("expected sigma %s missing or corrupt in %s; next "
                            "rung cold-starts", sigma_name, rout)
         return False
-    if seed_gap_on and not _npz_parseable(os.path.join(rout, gap_name), "gap"):
+    if seed_gap_on and not _npz_parseable(os.path.join(rout, gap_name), "gap",
+                                           source_T=source_T):
         if not quiet:
             logger.warning("expected gap %s missing or corrupt in %s; next "
                            "rung cold-starts", gap_name, rout)
@@ -1211,8 +1391,13 @@ def main():
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with open(args.input, "rb") as f:
         input_dict = tomli.load(f)
-    run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
-        keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
+    rows = run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
+               keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
+    failed = [row["T"] for row in rows if row["status"] == "error"]
+    if failed:
+        logger.error("%d temperature(s) of the sweep failed: %s", len(failed),
+                     ", ".join("T=%g" % T for T in failed))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

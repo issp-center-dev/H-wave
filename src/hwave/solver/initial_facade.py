@@ -58,7 +58,7 @@ import numpy as np
 
 from . import hamiltonian_k
 from .declarations import REAL_COEFFICIENT_TYPES_WITH_AGGREGATE, find_complex_coefficient
-from .fold import fold_layout, unfold_layout
+from .fold import check_uhfk_restart_lattice, fold_layout, unfold_layout
 from .hamiltonian_k import to_k
 from .host_memory import HostMemory, available_host_bytes
 from .spin_orbital import interleaved_index
@@ -71,7 +71,8 @@ __all__ = ["UHFkProblem", "SolverBlocks", "HFTables", "FillInfo", "ShellRecord",
            "solver_blocks", "hf_tables", "accumulate_hf_projected",
            "hf_potential", "green_function", "referenced_input_files",
            "primitive_h0_k", "to_k", "interleaved_index", "fold_layout",
-           "unfold_layout", "diag_blocks", "assemble_green", "Bands", "bands_of",
+           "unfold_layout", "check_uhfk_restart_lattice", "diag_blocks", "assemble_green",
+           "Bands", "bands_of",
            "fold_hamiltonian_k", "LINDHARD_DEGENERACY_TOL", "LINDHARD_ZERO_T_GAP",
            "static_lindhard",
            "apply_lindhard", "ParaRun", "run_para", "PARA_EPS_MIN", "para_eps",

@@ -59,9 +59,12 @@ Parameters
       ``num_wann``), the same convention as UHFk.
       The transfer-file orbital index uses the interleaved convention ``2*orb + spin``.
 
-      **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
-      spin-orbital count; double any pre-existing RPA spin-orbital ``geom.dat``
-      ``Norbit``.
+      **Migration (RPA):** RPA spin-orbital input written for version 1.0.x needs two
+      changes. Double ``Norbit`` in ``geom.dat``, which is now the spin-orbital
+      count, with one line of the Wannier center for each spin orbital, **and** renumber the orbital indices of the Transfer file from the
+      spin-block to the interleaved order. The second change is not checked by the
+      program; see :ref:`the migration of RPA spin-orbital input
+      <rpa_so_index_migration>`.
 
 -  ``[vx_i]``, ``[vy_i]``, ``[vz_i]``
 
@@ -78,5 +81,3 @@ Usage rules
 
 - The indices of the orbitals are implicitly assigned from 1 to :math:`N_\text{orbit}`
   in the order of the Wannier centers.
-
-.. raw:: latex

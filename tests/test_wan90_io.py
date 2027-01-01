@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 import numpy as np
+import pytest
 
 from hwave.qlmsio import wan90
 
@@ -27,6 +28,47 @@ def test_read_geometry(tmp_path):
     np.testing.assert_array_equal(geometry["site2vec"][0], [0, 0, 0, 0])
     np.testing.assert_array_equal(geometry["site2vec"][1], [1, 0, 0, 0])
     assert geometry["n_orb"] == 1
+
+
+_GEOM = ["1 0 0", "0 1 0", "0 0 1", "2", "0 0 0", "0.5 0 0"]
+
+
+@pytest.mark.parametrize("lines", [_GEOM, _GEOM + [""], _GEOM[:5] + ["", _GEOM[5], "  ", ""]])
+def test_read_geom_ignores_blank_lines(tmp_path, lines):
+    """A blank line at the end stopped the reader with a bare IndexError (#494)."""
+    path = tmp_path / "geom.dat"
+    path.write_text("\n".join(lines) + "\n")
+    geom = wan90.read_geom(str(path))
+    assert geom["norb"] == 2
+    np.testing.assert_array_equal(geom["rvec"], np.eye(3))
+    np.testing.assert_array_equal(geom["center"], [[0, 0, 0], [0.5, 0, 0]])
+
+
+def test_read_geom_pads_missing_positions_with_zeros(tmp_path):
+    path = tmp_path / "geom.dat"
+    path.write_text("\n".join(_GEOM[:5]) + "\n")
+    geom = wan90.read_geom(str(path))
+    np.testing.assert_array_equal(geom["center"], np.zeros((2, 3)))
+
+
+@pytest.mark.parametrize("lines, where", [
+    ([], "line 1"),
+    (_GEOM[:3], "line 4"),
+    (["1 0"] + _GEOM[1:], "line 1"),
+    (_GEOM[:2] + [""] + _GEOM[2:], "line 3"),
+    (_GEOM[:3] + ["two"] + _GEOM[4:], "line 4"),
+    (_GEOM[:3] + ["-1"], "line 4"),
+    (_GEOM[:5] + ["0.5 0"], "line 6"),
+    (_GEOM[:5] + ["0.5 0 x"], "line 6"),
+    (_GEOM + ["", "0 0 0"], "line 8"),
+])
+def test_read_geom_names_the_malformed_line(tmp_path, lines, where):
+    path = tmp_path / "geom.dat"
+    path.write_text("\n".join(lines) + "\n" if lines else "")
+    with pytest.raises(ValueError) as exc:
+        wan90.read_geom(str(path))
+    message = str(exc.value)
+    assert str(path) in message and where + ":" in message
 
 
 def _write_hr(lines):

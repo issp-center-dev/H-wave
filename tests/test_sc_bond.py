@@ -2514,6 +2514,10 @@ def _numeric_rows(path):
     return rows
 
 
+class _Reached(Exception):
+    """The run got past the checks of the external Green function."""
+
+
 class TestBondGreenExternalGreenFunction(_ApproxTestCase):
 
     def setUp(self):
@@ -2585,6 +2589,93 @@ class TestBondGreenExternalGreenFunction(_ApproxTestCase):
         _bare_green_npz(gpath, inp)
         self.assertEqual(np.load(gpath)["green"].shape[1], nmat)
         return gpath
+
+    def test_bond_green_checks_stored_grid_before_building_operator(self):
+        """A matching shape does not establish the frequency grid or k sign."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        gpath = self._green_file_with_nmat(ci, 32)
+        with np.load(gpath) as data:
+            green = data["green"]
+        for metadata, error in (
+                (dict(beta=2.0), "was produced at beta"),
+                (dict(beta=np.nan), "beta metadata"),
+                (dict(beta=1.0, freq_index=np.arange(32)[::-1]), "freq_index"),
+                (dict(momentum_convention="e_minus_ikR"), "momentum_convention")):
+            with self.subTest(error=error):
+                np.savez(gpath, green=green, **metadata)
+                inp = _base_input(self.tmp_path, coulomb_inter=ci,
+                                  bond_channels=True, bond_green=gpath)
+                with mock.patch.object(sc_static, "_build_bond_operator",
+                                       side_effect=AssertionError("built operator")):
+                    with self.assertRaisesRegex(ValueError, error):
+                        sc.calc_eliashberg(inp)
+
+    def test_bond_green_checks_the_bond_placement(self):
+        """Issue #524: a file without the placement stamp (#232) is refused
+        when an off-site row is not symmetric under R -> -R, as on the
+        ordinary FLEX path."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        # inter-orbital V on the bond (R, 0, 1) only, with the Hermitian
+        # partner (-R, 1, 0)
+        one_sided = [((1, 0, 0), (0, 1), 0.5), ((-1, 0, 0), (1, 0), 0.5)]
+        mirrored = one_sided + [((-1, 0, 0), (0, 1), 0.5), ((1, 0, 0), (1, 0), 0.5)]
+        gpath = os.path.join(self.tmp_path, "green.npz")
+
+        def run(entries, cell=(4, 4, 1), **members):
+            _write_w90(ci, 2, entries)
+            inp = _two_orbital_input(self.tmp_path, ci, bond_channels=True,
+                                     bond_green=gpath)
+            inp["mode"]["param"]["CellShape"] = list(cell)
+            _bare_green_npz(gpath, inp)
+            with np.load(gpath) as data:
+                green = data["green"]
+            np.savez(gpath, green=green, **members)
+            with mock.patch.object(sc_static, "_build_bond_operator",
+                                   side_effect=_Reached):
+                sc.calc_eliashberg(inp)
+
+        for members, stamp in (({}, "absent"),
+                               ({"sc_vertex_version": np.int64(2)}, "2")):
+            with self.subTest(stamp=stamp):
+                with self.assertRaisesRegex(
+                        ValueError, r"bond_green file .*sc_vertex_version {}\)"
+                                    r".*CoulombInter".format(stamp)) as cm:
+                    run(one_sided, **members)
+                # the way out for a file of another program
+                self.assertEqual("another program" in str(cm.exception),
+                                 stamp == "absent")
+                with self.assertRaises(_Reached):
+                    run(mirrored, **members)
+        with self.assertRaises(_Reached):
+            run(one_sided, sc_vertex_version=np.int64(3))
+
+        # compared on the grid of the run: a step along an axis of two sites
+        # is its own reverse
+        for axis, accepted in ((0, True), (1, False), (2, False)):
+            r = tuple(int(i == axis) for i in range(3))
+            row = [(r, (0, 1), 0.5), (tuple(-x for x in r), (1, 0), 0.5)]
+            with self.subTest(axis=axis):
+                with (self.assertRaises(_Reached) if accepted else
+                      self.assertRaisesRegex(ValueError, "sc_vertex_version absent.*CoulombInter")):
+                    run(row, cell=(2, 3, 4))
+
+    def test_bond_green_matching_grid_and_legacy_file_agree(self):
+        """The file sets Nmat even if the configured count differs."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        gpath = self._green_file_with_nmat(ci, 32)
+        inp = _base_input(self.tmp_path, coulomb_inter=ci, bond_channels=True,
+                          bond_green=gpath, solver_mode="eigenvalue")
+        with self.assertLogs(sc_io.logger, "WARNING") as log:
+            legacy = sc.calc_eliashberg(inp)
+        self.assertIn("no beta metadata", "\n".join(log.output))
+        with np.load(gpath) as data:
+            green = data["green"]
+        np.savez(gpath, green=green, beta=1.0, freq_index=np.arange(32),
+                 momentum_convention="e_plus_ikR")
+        np.testing.assert_allclose(sc.calc_eliashberg(inp), legacy,
+                                   rtol=0, atol=1e-10)
 
     def test_bond_green_preflight_runs_once_with_the_files_nmat(self):
         """The FILE's Nmat wins (it defines the bubble's frequency grid), so the

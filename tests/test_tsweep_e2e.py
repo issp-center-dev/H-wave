@@ -45,6 +45,40 @@ def test_e2e_reentrancy_no_leakage(tmp_path):
     assert rows[0]["flex_iter"] == rows[1]["flex_iter"]
 
 
+@pytest.mark.parametrize("frequency", ["static", "dynamic"])
+def test_fresh_sweep_cannot_read_an_old_flex_solution(tmp_path, frequency):
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
+    base["mode"]["calc_scheme"] = "general"
+    param = base["mode"]["param"]
+    param["CellShape"] = [3, 3, 1]
+    base["file"]["output"]["green"] = "green"
+    base["eliashberg"] = dict(frequency=frequency, chi0q_mode="flex",
+                              pairing_type="singlet", num_eigenvalues=6)
+    original = ts.run(base, base_dir=tmp_path)
+    assert all(row["status"] == "ok" for row in original)
+    summary = tmp_path / "sweep" / "lambda_vs_T.dat"
+    saved = summary.read_bytes()
+
+    # No resume. A fresh run should not read the previous filling's files.
+    param.update(filling=0.23, IterationMax=0)
+    with pytest.raises(ValueError, match="IterationMax"):
+        ts.run(base, base_dir=tmp_path)
+    param["IterationMax"] = 30
+    base["file"]["output"].update(chiq_s="new_s", chiq_c="new_c")
+    with pytest.raises(ValueError, match="flex_chi_s"):
+        ts.run(base, base_dir=tmp_path)
+    assert summary.read_bytes() == saved
+
+    base["eliashberg"].update(flex_chi_s="new_s.npz", flex_chi_c="new_c.npz")
+    reused = ts.run(base, base_dir=tmp_path)
+    base["continuation"]["output_dir"] = "fresh"
+    fresh = ts.run(base, base_dir=tmp_path)
+    assert len(reused) == len(fresh) == 2
+    assert all(row["status"] == "ok" for row in reused + fresh)
+    assert fresh[-1]["re"] != pytest.approx(original[-1]["re"])
+    assert [row["re"] for row in reused] == pytest.approx([row["re"] for row in fresh])
+
+
 def test_seeded_arnoldi_keeps_attractive_leader(tmp_path, caplog):
     """#392: the real two-temperature FLEX ladder used to return a
     repulsive mode on the seeded second rung. Here the six largest
@@ -85,6 +119,37 @@ def test_seeded_arnoldi_keeps_attractive_leader(tmp_path, caplog):
 
     # The saved leading states agree up to an arbitrary phase.
     assert abs(np.vdot(gap("seeded"), gap("unseeded"))) > 1 - 1e-6
+
+
+def test_resume_rechecks_temperature_of_dynamic_gap(tmp_path, monkeypatch):
+    """The archived T belongs to the producing rung, not the warm-start target."""
+    import hwave.qlms as qlms
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
+    base["mode"]["calc_scheme"] = "general"
+    base["mode"]["param"]["CellShape"] = [3, 3, 1]
+    base["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c", green="green")
+    base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
+                              pairing_type="singlet", num_eigenvalues=6)
+    base["continuation"]["seed_gap"] = True
+    original = ts.run(base, base_dir=str(tmp_path))
+    assert [r["status"] for r in original] == ["ok", "ok"]
+    solve, calls = qlms.run, []
+
+    def record(*, input_dict):
+        calls.append(input_dict["mode"]["param"]["T"])
+        return solve(input_dict=input_dict)
+
+    monkeypatch.setattr(qlms, "run", record)
+    # The summary rounds the eigenvalues to six decimal places.
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == []
+    first, last = [tmp_path / "sweep" / name / "output" / "gap_dynamic.npz"
+                   for name in ("000_T4", "001_T3")]
+    last.write_bytes(first.read_bytes())
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == [3.0]
+    with np.load(last) as data:
+        assert data["T"] == 3.0
 
 
 @pytest.mark.slow

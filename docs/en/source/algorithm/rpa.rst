@@ -1,6 +1,6 @@
 .. highlight:: none
 
-.. _algorithm_sec:
+.. _algorithm_rpa_sec:
 
 Random Phase Approximation
 ==========================
@@ -131,6 +131,23 @@ The full one-body Green's function is the sum of these band contributions,
      G^{(0)\alpha\beta}({\bf k}, i\epsilon_{n})
       = \sum_{\gamma=1}^{n_{\rm orb}} G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n}),
     \end{aligned}
+
+and the irreducible susceptibility is the particle-hole bubble built from it,
+
+.. math::
+    \begin{aligned}
+     X^{(0)\alpha\alpha', \beta\beta'}({\bf q},i\omega_m)=
+      -\frac{T}{N_L}
+      \sum_{{\bf k},n}
+      G^{(0)\alpha\beta}({\bf k}+{\bf q}, i\omega_m+ i\epsilon_{n})
+      G^{(0)\beta'\alpha'}({\bf k}, i\epsilon_{n}).
+    \end{aligned}
+
+where the sum over :math:`n` runs over all Matsubara frequencies; for the finite grid used in
+the calculation see ``coeff_tail`` in the parameter list.
+
+The two band sums it contains are independent: the particle and the hole of
+the bubble can be on different bands.
 
 H-wave retains both sums.  The band index is contracted away as soon as it
 appears, so the interaction is kept in the orbital basis throughout and the
@@ -713,9 +730,12 @@ in the input TOML file. In this mode:
 
 .. note::
 
-   **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
-   spin-orbital count; double any pre-existing RPA spin-orbital ``geom.dat``
-   ``Norbit``.
+   **Migration (RPA):** RPA spin-orbital input written for version 1.0.x needs two
+   changes. Double ``Norbit`` in ``geom.dat``, which is now the spin-orbital
+   count, **and** renumber the orbital indices of the Transfer file from the
+   spin-block to the interleaved order. The second change is not checked by the
+   program; see :ref:`the migration of RPA spin-orbital input
+   <rpa_so_index_migration>`.
 
 .. _so_migration_note:
 
@@ -804,7 +824,7 @@ of **both** pairs swapped, :math:`(\mu m) \leftrightarrow (m \mu)`. In this
 orientation every order of the ring is the functional derivative of
 :math:`\mathrm{Tr}\,(\bar\chi \hat{U})^n`, so the self-energy is
 conserving (derivable from a Luttinger-Ward functional), and it is the
-orientation of the exact second order :math:`W^{(2)}`. Earlier versions
+orientation of the exact second order :math:`W^{(2)}`. Earlier development versions
 contracted the ring from third order on without the swap (issue #251); the
 results of multi-orbital models with any inter-orbital interaction
 (CoulombInter, Hund, Exchange, Ising, PairHop) change, while an intra-orbital
@@ -942,7 +962,7 @@ from the Hartree part alone contains.
 Retired: ``flex_second_order = "takimoto"``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-H-wave 2.0.0 and earlier built the general path from the Takimoto-Hotta-Ueda
+Development versions before 2.0.0 built the general path from the Takimoto-Hotta-Ueda
 form of the effective interaction,
 
 .. math::
@@ -959,11 +979,11 @@ in the earlier pair orientation. It is exact at second order for a
 single-band Hubbard interaction and approximate for every other term. It
 was available as ``flex_second_order = "takimoto"`` until it was retired
 (issue #253); the value is now refused at start-up with a message that
-names ``"local"``. The results of H-wave 2.0.0 and earlier can therefore no
-longer be reproduced by a setting; use an earlier release for that.
+names ``"local"``. The results of development versions before 2.0.0 can therefore no
+longer be reproduced by a setting; use an earlier revision for that.
 
 Single-band inputs containing only ``CoulombIntra`` agree with those
-releases to round-off, while every multi-orbital on-site interaction
+versions to round-off, while every multi-orbital on-site interaction
 (:math:`U'`, ``Hund``, ``Ising``, ``Exchange``, ``PairHop``,
 ``PairLift``) and every off-site interaction changes the general-path
 result.
@@ -1011,7 +1031,7 @@ the interaction file occupies the slot :math:`(m, a, b)` of the channel
 with :math:`R_m = -R`, and its reverse row :math:`V_{ba}(-R)` the slot
 :math:`(-m, b, a)`: that is the channel whose exchange crossing acts on
 the bond of a transfer row :math:`(R, a, b)` (issue #232; earlier
-releases filed the row on the channel :math:`R_m = R`, i.e. on the
+development versions filed the row on the channel :math:`R_m = R`, i.e. on the
 opposite bond). The dressed objects
 :math:`\chi_s = [1 - \bar\chi S]^{-1}\bar\chi` and
 :math:`\chi_c = [1 + \bar\chi C]^{-1}\bar\chi` and their
