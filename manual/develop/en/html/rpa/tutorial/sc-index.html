@@ -3222,7 +3222,15 @@ In this mode the file sets the frequency count, even when it differs
 from <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. A stored <code class="docutils literal notranslate"><span class="pre">beta</span></code> must agree with <code class="docutils literal notranslate"><span class="pre">1/T</span></code>. Files without
 <code class="docutils literal notranslate"><span class="pre">beta</span></code> are accepted with a warning, so check the temperature yourself.
 If present, <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> must enumerate the full centered grid in order
-and <code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code> must be <code class="docutils literal notranslate"><span class="pre">e_plus_ikR</span></code>.</p></li>
+and <code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code> must be <code class="docutils literal notranslate"><span class="pre">e_plus_ikR</span></code>.
+When the interactions have an off-site part that is not symmetric under
+<span class="math notranslate nohighlight">\(R \to -R\)</span> on the lattice of the run (displacements are compared
+modulo <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>), the file must also carry <code class="docutils literal notranslate"><span class="pre">sc_vertex_version</span></code>
+of 3 or later, which a FLEX <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> has: an older
+FLEX run put such a row on the opposite bond. Run FLEX again for an old
+file. Add this member to a file of another program only if its Green
+function belongs to the interactions of the run, with each off-site row
+on the bond of the Transfer row with the same <code class="docutils literal notranslate"><span class="pre">(R,</span> <span class="pre">a,</span> <span class="pre">b)</span></code>.</p></li>
 <li><p><strong>Keys.</strong> <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code> keeps that many off-site shells (ordered by
 bond length; shell 0 is the on-site point) and refuses a cutoff that would
 drop a declared nonzero coefficient (declared-zero shells may be cut).

@@ -2999,7 +2999,14 @@ reduced の2インデックス chi0q にはまったく同じ非密度成分が�
 ファイルに記録された<code class="docutils literal notranslate"><span class="pre">beta</span></code>は<code class="docutils literal notranslate"><span class="pre">1/T</span></code>と一致する必要があります。
 <code class="docutils literal notranslate"><span class="pre">beta</span></code>がない場合は警告を出して計算を続けるので、温度の一致を確認してください。
 <code class="docutils literal notranslate"><span class="pre">freq_index</span></code>がある場合は中心化した周波数格子の全点が順に並んでいる必要があり、
-<code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code>がある場合は<code class="docutils literal notranslate"><span class="pre">e_plus_ikR</span></code>でなければなりません。</p></li>
+<code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code>がある場合は<code class="docutils literal notranslate"><span class="pre">e_plus_ikR</span></code>でなければなりません。
+相互作用のオフサイト部分が、この計算の格子上で<span class="math notranslate nohighlight">\(R \to -R\)</span>について対称でない
+場合（並進ベクトルは<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>を法として比べます）は、
+ファイルに 3 以上の<code class="docutils literal notranslate"><span class="pre">sc_vertex_version</span></code>も必要です（FLEX の<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>には
+記録されています）。古い FLEX はこのような行を反対向きのボンドに置いていたためです。
+古いファイルは FLEX を再実行して作り直してください。ほかのプログラムが書いた
+ファイルにこのメンバーを加えてよいのは、その Green 関数がこの計算の相互作用のもので、
+各オフサイト行が同じ<code class="docutils literal notranslate"><span class="pre">(R,</span> <span class="pre">a,</span> <span class="pre">b)</span></code>の Transfer 行と同じボンドにある場合だけです。</p></li>
 <li><p><strong>キー。</strong> <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>はオフサイトのシェルを（ボンド長の
 順に。シェル0はオンサイトの点）その数だけ残し、宣言された非ゼロの係数を
 落とすことになるカットオフは拒否します（宣言値がゼロのシェルは切れます）。
