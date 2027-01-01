@@ -126,7 +126,7 @@ The calculation starts with the logs as shown below:
 The logs on the input files are shown, followed by the logs on the iterations of
 the wave-number space UHF calculation.
 The program will yield, according to the settings in ``[file.output]`` section,
-the output files ``energy.dat``, ``eigen.npz``, and ``green.npz`` in ``output`` directory.
+the output files ``energy.dat``, ``eigen.npz``, ``green.npz``, and ``scf_status.dat`` in ``output`` directory.
 
 See :ref:`Sec:outputfile_uhfk` section for the details of the output files.
 
