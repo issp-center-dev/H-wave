@@ -1922,6 +1922,27 @@ self-energy.</p>
 every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>/<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> files
 shape-compatible with the next rung.</p>
+<p>Check the files passed from FLEX to the pairing step before reusing an
+output directory. Even a fresh sweep can otherwise pick up an old
+susceptibility from a previous calculation at the same temperature.</p>
+<ul class="simple">
+<li><p>For ordinary (non-spin-orbital) <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, the default
+inputs are <code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>. If you rename
+a FLEX output, match its input name, e.g. <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chiq_s</span> <span class="pre">=</span> <span class="pre">&quot;spin&quot;</span></code>
+and <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_chi_s</span> <span class="pre">=</span> <span class="pre">&quot;spin.npz&quot;</span></code>. The other pairs are
+<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> / <code class="docutils literal notranslate"><span class="pre">flex_chi_c</span></code> and <code class="docutils literal notranslate"><span class="pre">green</span></code> / <code class="docutils literal notranslate"><span class="pre">flex_green</span></code>. Dynamic bond
+pairing reads <code class="docutils literal notranslate"><span class="pre">flex_bond_archive</span></code> in place of the two susceptibilities.</p></li>
+<li><p>A sweep checks these names before the first rung. To use an existing
+file that FLEX will not write, name it explicitly in <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+and place it at the specified path for every temperature. Check its
+physical origin yourself. With no Green file the ordinary static solver
+can still use the bare Green function. Dynamic pairing needs the file.</p></li>
+<li><p>For the ordinary static <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> path, set
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span> <span class="pre">=</span> <span class="pre">&quot;chi0q&quot;</span></code>. The optional <code class="docutils literal notranslate"><span class="pre">.npz</span></code> suffix is
+added only once. A pairing step that reads the susceptibilities of a
+FLEX rung requires <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">IterationMax</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code>. A zero-step FLEX
+run produces no new susceptibilities.</p></li>
+</ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>A general FLEX sweep whose orbitals form several sites (or a folded one)
@@ -2079,6 +2100,13 @@ starts fresh and overwrites the existing sweep
 rung-by-rung (a warning is logged when it detects an existing sweep).</p>
 </li>
 </ul>
+<p>When reusing a rung, <code class="docutils literal notranslate"><span class="pre">--resume</span></code> compares the leading eigenvalue in its
+file with the summary at the summary’s precision (six decimal places)
+and checks the parity match. Seed arrays must be nonempty and finite.
+A dynamic gap’s stored <code class="docutils literal notranslate"><span class="pre">T</span></code>, if present, must match the rung that
+<strong>produced</strong> it. A gap marked <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> cannot seed the
+next rung. If a check fails, the sweep recomputes that rung and all
+subsequent rungs.</p>
 <p>The exit status is <code class="docutils literal notranslate"><span class="pre">1</span></code> when at least one rung has the status <code class="docutils literal notranslate"><span class="pre">error</span></code> in the
 summary, also with <code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>, or when the input is refused before the
 first rung, and <code class="docutils literal notranslate"><span class="pre">0</span></code> otherwise. A rung whose FLEX step did not converge
@@ -2852,7 +2880,12 @@ channels, see <a class="reference internal" href="#sc-so-bond-green"><span class
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is refused. <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> (default <code class="docutils literal notranslate"><span class="pre">1.0</span></code>)
 controls the bubble tail for the bare Green function and for a validated
 spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
-off for external files.</p></li>
+off for external files.
+In this mode the file sets the frequency count, even when it differs
+from <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. A stored <code class="docutils literal notranslate"><span class="pre">beta</span></code> must agree with <code class="docutils literal notranslate"><span class="pre">1/T</span></code>. Files without
+<code class="docutils literal notranslate"><span class="pre">beta</span></code> are accepted with a warning, so check the temperature yourself.
+If present, <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> must enumerate the full centered grid in order
+and <code class="docutils literal notranslate"><span class="pre">momentum_convention</span></code> must be <code class="docutils literal notranslate"><span class="pre">e_plus_ikR</span></code>.</p></li>
 <li><p><strong>Keys.</strong> <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code> keeps that many off-site shells (ordered by
 bond length; shell 0 is the on-site point) and refuses a cutoff that would
 drop a declared nonzero coefficient (declared-zero shells may be cut).
