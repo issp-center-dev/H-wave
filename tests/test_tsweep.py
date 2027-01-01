@@ -1,4 +1,5 @@
 import copy
+import importlib
 import json
 import logging
 import os
@@ -565,6 +566,36 @@ def test_run_keep_going_reseeds(monkeypatch, tmp_path):
     assert [r["status"] for r in rows] == ["ok", "error", "ok"]
     # rung 2 (0.006) cold-started (no seed: prev rung failed)
     assert "sigma_init" not in calls["flex"][2]["file"]["input"]
+
+
+@pytest.mark.parametrize("solver, stage", [("hwave.qlms.run", "flex"),
+                                           ("hwave.sc.calc_eliashberg", "eliashberg")])
+@pytest.mark.parametrize("keep_going, status", [(False, ["ok", "error"]),
+                                                (True, ["ok", "error", "ok"])])
+def test_run_records_a_rung_that_exits(monkeypatch, tmp_path, caplog, solver, stage,
+                                       keep_going, status):
+    """The input checks FLEX shares with RPA log an error and call sys.exit(1).
+    That ended the whole sweep: no row in the summary, no next rung."""
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    module, name = solver.rsplit(".", 1)
+    fake = getattr(importlib.import_module(module), name)
+
+    def exits(input_dict):
+        if input_dict["mode"]["param"]["T"] == 0.008:
+            raise SystemExit(1)
+        return fake(input_dict=input_dict)
+    monkeypatch.setattr(solver, exits)
+    base = _cont_base(tmp_path, [0.01, 0.008, 0.006])
+    rows = ts.run(base, base_dir=str(tmp_path), keep_going=keep_going)
+    assert [r["status"] for r in rows] == status
+    assert rows[1]["error_stage"] == stage
+    saved = ts.read_summary_rows(str(tmp_path / "sweep" / "lambda_vs_T.dat"))
+    assert [r["status"] for r in saved] == status
+    assert saved[1]["error_stage"] == stage
+    assert "T=0.008 failed at %s: the solver ended with exit status 1" % stage in caplog.text
+    if keep_going:
+        assert "sigma_init" not in calls["flex"][-1]["file"]["input"]
+        assert "seed_eigenvector" not in calls["eli"][-1]["eliashberg"]
 
 
 def test_run_dry_run_invokes_no_solver(monkeypatch, tmp_path):
