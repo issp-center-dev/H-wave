@@ -152,6 +152,7 @@ class TestPublishedInputs(unittest.TestCase):
         self.assertEqual([key for key, _ in old], [key for key, _ in new])
         np.testing.assert_allclose([float(v) for _, v in old],
                                    [float(v) for _, v in new], rtol=0, atol=1e-6)
+        self.assertEqual(dict(table(published / "scf_status.dat"))["converged"], "true")
         for name in ("green.npz", "eigen.npz"):
             with np.load(published / name) as old, np.load(run / name) as new:
                 self.assertEqual(sorted(old.files), sorted(new.files))
