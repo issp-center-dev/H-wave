@@ -227,6 +227,85 @@ def test_sweep_leaves_the_green_file_of_the_static_solver_optional(tmp_path):
 
 
 @pytest.mark.parametrize("frequency", ["static", "dynamic"])
+@pytest.mark.parametrize("channel", ["s", "c"])
+def test_sweep_checks_both_susceptibilities_before_touching_outputs(tmp_path, frequency, channel):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["frequency"] = frequency
+    base["file"]["output"].update(green="green", **{"chiq_" + channel: "renamed.npz"})
+    key = "flex_chi_" + channel
+    with pytest.raises(ValueError, match=key):
+        _check_green_of_sweep(base, tmp_path)
+    assert not (tmp_path / "tsweep").exists()
+    # A stale default name on every rung must not make this configuration valid.
+    for idx, T in enumerate((0.02, 0.01)):
+        out = tmp_path / "tsweep" / f"{idx:03d}_T{T}" / "output"
+        out.mkdir(parents=True)
+        (out / f"chiq_{channel}.npz").touch()
+    summary = tmp_path / "tsweep" / "lambda_vs_T.dat"
+    summary.write_text("old summary")
+    with pytest.raises(ValueError, match=key):
+        _check_green_of_sweep(base, tmp_path)
+    assert summary.read_text() == "old summary"
+    base["eliashberg"][key.upper()] = "./renamed.npz"
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_sweep_accepts_combined_and_explicit_staged_susceptibilities(tmp_path):
+    base = _dynamic_flex_base()
+    base["file"]["output"].update(green="green", chiq="both")
+    base["eliashberg"].update(flex_chi_s="both.npz", flex_chi_c="both.npz")
+    _check_green_of_sweep(base, tmp_path)
+    staged = tmp_path / "external.npz"
+    base["eliashberg"]["flex_chi_s"] = str(staged)
+    with pytest.raises(ValueError, match="flex_chi_s"):
+        _check_green_of_sweep(base, tmp_path)
+    staged.touch()
+    _check_green_of_sweep(base, tmp_path)
+
+
+@pytest.mark.parametrize("frequency", ["static", "dynamic"])
+def test_sweep_does_not_pick_up_an_unrequested_green(tmp_path, frequency):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["frequency"] = frequency
+    for idx, T in enumerate((0.02, 0.01)):
+        out = tmp_path / "tsweep" / f"{idx:03d}_T{T}" / "output"
+        out.mkdir(parents=True)
+        (out / "green.npz").touch()
+    with pytest.raises(ValueError, match="flex_green"):
+        _check_green_of_sweep(base, tmp_path)
+    base["eliashberg"]["flex_green"] = "green.npz"  # expressly staged
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_static_load_needs_the_chi0q_output_unless_it_computes_the_bubble(tmp_path):
+    base = _valid_base()
+    base["eliashberg"]["frequency"] = "static"
+    with pytest.raises(ValueError, match=r"\[file.output\] chi0q"):
+        _check_green_of_sweep(base, tmp_path)
+    base["file"]["output"]["chi0q"] = "bare.npz"
+    _check_green_of_sweep(base, tmp_path)
+    base["mode"]["param"]["iterationmax"] = 0
+    with pytest.raises(ValueError, match="IterationMax"):
+        _check_green_of_sweep(base, tmp_path)
+    _check_green_of_sweep(base, tmp_path, run_eliashberg=False)
+    base["eliashberg"]["chi0q_mode"] = "calc"
+    _check_green_of_sweep(base, tmp_path)
+    base["eliashberg"].update(chi0q_mode="load", bond_channels=True)
+    _check_green_of_sweep(base, tmp_path)
+
+
+def test_dynamic_bond_sweep_uses_the_bond_archive_instead(tmp_path):
+    base = _dynamic_flex_base()
+    base["eliashberg"]["bond_channels"] = True
+    base["file"]["output"].update(green="green", chiq_s="unused")
+    with pytest.raises(ValueError, match="flex_bond_archive"):
+        _check_green_of_sweep(base, tmp_path)
+    base["mode"]["param"].update(SubShape=[1, 1, 1], flex_hartree_fock=True,
+                                  longitudinal_bond_channels=True, longitudinal_bond_output_full=True)
+    _check_green_of_sweep(base, tmp_path)
+
+
+@pytest.mark.parametrize("frequency", ["static", "dynamic"])
 def test_preflight_checks_num_eigenvalues(frequency):
     base = _valid_base()
     base["eliashberg"]["frequency"] = frequency
@@ -395,6 +474,7 @@ def test_write_summary_schema(tmp_path):
 
 def _cont_base(tmp_path, temps, run_eli=True):
     base = _valid_base()
+    base["file"]["output"]["chi0q"] = "chi0q"  # used by the static load cases
     base["continuation"] = {"temperatures": temps, "output_dir": "sweep",
                             "run_eliashberg": run_eli, "warm_start": True,
                             "seed_gap": True, "summary_file": "lambda_vs_T.dat"}

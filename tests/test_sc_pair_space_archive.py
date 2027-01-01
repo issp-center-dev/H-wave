@@ -179,6 +179,22 @@ def test_chi0q_load_compact(two_site, monkeypatch):
     _assert_same(a, b)
 
 
+def test_chi0q_load_explicit_suffix(tmp_path, monkeypatch):
+    """The spin check, pair-space metadata and data all follow numpy.savez."""
+    d = str(tmp_path)
+    files = _write_two_site(d, offsite=True)
+    out = _run_flex(d, files, {"orbital_site": [0, 0, 1, 1]}, "compact",
+                    output_extra={"chi0q": "response.npz"})
+    # A stale file under the doubled suffix must never supply even the markers.
+    np.savez(os.path.join(out, "response.npz.npz"), spin_orbital=True,
+             chi_orbital_layout="pairs")
+    inp = _sc_input(d, files, out, {"chi0q_mode": "load"}, out=out)
+    inp["file"]["output"]["chi0q"] = "response"
+    stem = _static(monkeypatch, inp)
+    inp["file"]["output"]["chi0q"] = "response.npz"
+    _assert_same(_static(monkeypatch, inp), stem)
+
+
 def test_orbital_site_mismatch_refused(two_site):
     d, files, compact, _ = two_site
     for eli, out in ((STATIC, None), (DYNAMIC, None),

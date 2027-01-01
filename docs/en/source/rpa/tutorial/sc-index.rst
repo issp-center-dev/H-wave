@@ -1877,6 +1877,27 @@ every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung's ``sigma_init``/``seed_eigenvector`` files
 shape-compatible with the next rung.
 
+Check the files passed from FLEX to the pairing step before reusing an
+output directory. Even a fresh sweep can otherwise pick up an old
+susceptibility from a previous calculation at the same temperature.
+
+* For ordinary (non-spin-orbital) ``chi0q_mode = "flex"``, the default
+  inputs are ``chiq_s.npz``, ``chiq_c.npz`` and ``green.npz``. If you rename
+  a FLEX output, match its input name, e.g. ``[file.output] chiq_s = "spin"``
+  and ``[eliashberg] flex_chi_s = "spin.npz"``. The other pairs are
+  ``chiq_c`` / ``flex_chi_c`` and ``green`` / ``flex_green``. Dynamic bond
+  pairing reads ``flex_bond_archive`` in place of the two susceptibilities.
+* A sweep checks these names before the first rung. To use an existing
+  file that FLEX will not write, name it explicitly in ``[eliashberg]``
+  and place it at the specified path for every temperature. Check its
+  physical origin yourself. With no Green file the ordinary static solver
+  can still use the bare Green function. Dynamic pairing needs the file.
+* For the ordinary static ``chi0q_mode = "load"`` path, set
+  ``[file.output] chi0q = "chi0q"``. The optional ``.npz`` suffix is
+  added only once. A pairing step that reads the susceptibilities of a
+  FLEX rung requires ``[mode.param] IterationMax >= 1``. A zero-step FLEX
+  run produces no new susceptibilities.
+
 .. note::
 
    A general FLEX sweep whose orbitals form several sites (or a folded one)
