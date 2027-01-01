@@ -405,7 +405,16 @@ upper and lower case, is refused too.</p></li>
 orbitals in the header, or a table that is not Hermitian.</p></li>
 <li><p>Two output names in <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> that refer to the same file. v1.0
 overwrote the first output with the second.</p></li>
+<li><p>An unknown <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> in UHFk, for example a misspelled <code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>.
+v1.0 started from a Green function of zeros instead.</p></li>
+<li><p>A non-integer number of electrons together with a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> (UHFr and
+UHFk). Without a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> it is still accepted at <span class="math notranslate nohighlight">\(T &gt; 0\)</span>.</p></li>
+<li><p>An <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> or <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> that the lattice cannot hold (UHFr and UHFk). v1.0
+stopped in many of these cases, but could also write a meaningless energy.</p></li>
 </ul>
+<p>Files that v1.0 wrote with <code class="docutils literal notranslate"><span class="pre">export_hamiltonian</span></code> cannot be used as input, in
+v1.0 or now, because they number the orbitals from 0. Write them again with the
+present version.</p>
 <p>The program <code class="docutils literal notranslate"><span class="pre">hwave</span></code> also returns exit status 1 for an unknown <code class="docutils literal notranslate"><span class="pre">mode</span></code>; v1.0
 returned 0.</p>
 </section>
@@ -467,6 +476,14 @@ also <code class="docutils literal notranslate"><span class="pre">run_eliashberg
 Repeat calculations made with a version installed from the <code class="docutils literal notranslate"><span class="pre">develop</span></code> branch.
 The notes on individual changes are in the tutorials (for example
 <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-second-order-tutorial"><span class="std std-ref">Second order of the effective interaction (flex_second_order)</span></a> and <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>).</p>
+<p>Scripts that call <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> should note that it now returns exit status 1
+when the calculation at any temperature ended with an error, also with
+<code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>. A FLEX calculation that only did not converge is not an error;
+an Eliashberg eigenvalue that did not converge is.
+If the sweep solves the Eliashberg equation with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, its input needs <code class="docutils literal notranslate"><span class="pre">green</span></code> in <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>, with the
+name given by <code class="docutils literal notranslate"><span class="pre">flex_green</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;green.npz&quot;</span></code>). This is checked before
+the first calculation, unless the <code class="docutils literal notranslate"><span class="pre">flex_green</span></code> files already exist.</p>
 </section>
 </section>
 

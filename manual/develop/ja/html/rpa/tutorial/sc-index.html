@@ -104,13 +104,13 @@ G^{(0)}_{\beta\beta'}(-\mathbf{k}', -i\varepsilon_{n'})
 <span class="eqno">(6.6)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-5" title="Link to this equation">¶</a></span>\[\hat{P}^T = \hat{V}
 - \frac{1}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
-<p><span class="math notranslate nohighlight">\(\lambda_S = 1\)</span> (<span class="math notranslate nohighlight">\(\lambda_T = 1\)</span>) が超伝導転移点に対応します。
-<span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>（正の固有値）のとき常伝導状態は超伝導に対して不安定です。
-負の固有値は符号反転ギャップに対応しますが、
-自己無撞着条件<span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span>を満たさないため
-超伝導不安定性を示しません。</p>
-<p>Eliashberg方程式の数値解法として、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>では自己無撞着べき乗反復法
-（固有値が最大のモードに収束）とArnoldi法による固有値解析を実装しています。</p>
+<p>選んだペアリングチャネルで物理的に許されるモードについて、転移点では
+線形化した自己無撞着条件<span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span>より<span class="math notranslate nohighlight">\(\lambda = 1\)</span>となります。
+<span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>のとき、常伝導状態はそのチャネルの超伝導に対して不安定です。
+固有値の符号だけからギャップの成分間の相対符号を判定することはできません。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>ではArnoldi法による固有値解析と自己無撞着べき乗反復法を実装しています。
+初期ギャップの対称性によって、べき乗反復法で到達できるモードが制限されることがあります
+（<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="id7" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
@@ -640,11 +640,11 @@ hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 ...
 </pre></div>
 </div>
-<p>正の固有値<span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>は、その温度で超伝導不安定性が
-存在することを示します。負の固有値は符号反転ギャップに対応しますが、
-超伝導不安定性は示しません。</p>
-<p>表の 0 行目は要求したチャネルの報告される主固有値で、同じ対称性から始めて収束した
-自己無撞着反復の結果と一致します。静的な非スピン軌道経路でカーネルがパリティと
+<p>この例では、表の 0 行目の一重項の主固有値は収束した反復法の結果と一致し、
+その値<span class="math notranslate nohighlight">\(0.961079\)</span>は不安定性のしきい値を下回っています。
+6 行目の固有値<span class="math notranslate nohighlight">\(-1.351573\)</span>は絶対値がより大きいものの、
+負なので超伝導不安定性を示しません。</p>
+<p>静的な非スピン軌道経路でカーネルがパリティと
 可換な場合、パリティセクターの求解（<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）が成功すると
 0 行目は報告される主固有値（<code class="docutils literal notranslate"><span class="pre">match</span></code>1）で、その後の行は同じ全体の固有対を
 パリティ順に並べ替え、統合せずに並べたものです。その行数は通常
@@ -715,14 +715,69 @@ hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 図には超伝導不安定性の判定基準<span class="math notranslate nohighlight">\(\lambda = 1\)</span>に関連する
 正の固有値のみを示しています。
 一重項チャネルの主要な <strong>物理的</strong>（偶パリティ）固有値は
-<span class="math notranslate nohighlight">\(\lambda_S \approx 0.96 &lt; 1\)</span>で、自己無撞着反復法の結果と一致し、
-この温度で一重項SC不安定性は存在しません。</p>
+<span class="math notranslate nohighlight">\(\lambda_S \approx 0.96 &lt; 1\)</span>で、同じ周波数の打ち切りを用いた
+自己無撞着反復法の結果と一致します。</p>
 <p>三重項チャネルの主要な <strong>物理的</strong>（奇パリティ）固有値は
 <span class="math notranslate nohighlight">\(\lambda_T \approx 0.97 &lt; 1\)</span>です。三重項の計算に現れる
 <span class="math notranslate nohighlight">\(1.58\)</span>や<span class="math notranslate nohighlight">\(1.10\)</span>付近の大きな値は偶パリティの spurious モードであり、
 三重項不安定性では <strong>ありません</strong>。三重項がわずかに先行します
-（<span class="math notranslate nohighlight">\(\lambda_T &gt; \lambda_S\)</span>）が、この温度ではどちらのチャネルもしきい値を
-いくらか下回っています。</p>
+（<span class="math notranslate nohighlight">\(\lambda_T &gt; \lambda_S\)</span>）。</p>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p><strong>しきい値との比較には松原周波数の打ち切りの確認が必要です。</strong>
+反復法と固有値解析の結果が一致しても、カーネル自体が松原周波数の個数に
+依存する場合があります。温度を<span class="math notranslate nohighlight">\(T = 0.1\)</span>、格子を
+<span class="math notranslate nohighlight">\(32 \times 32 \times 1\)</span>に固定し、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を 512 から
+1024 に増やすと、三重項の固有値は<span class="math notranslate nohighlight">\(+1\)</span>を超えます。</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_S\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_T\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>512</p></td>
+<td><p>0.0</p></td>
+<td><p>0.96108</p></td>
+<td><p>0.97430</p></td>
+</tr>
+<tr class="row-odd"><td><p>1024</p></td>
+<td><p>0.0</p></td>
+<td><p>0.98784</p></td>
+<td><p>1.00157</p></td>
+</tr>
+<tr class="row-even"><td><p>2048</p></td>
+<td><p>0.0</p></td>
+<td><p>1.00207</p></td>
+<td><p>1.01608</p></td>
+</tr>
+<tr class="row-odd"><td><p>512</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01722</p></td>
+<td><p>1.03152</p></td>
+</tr>
+<tr class="row-even"><td><p>1024</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01701</p></td>
+<td><p>1.03130</p></td>
+</tr>
+<tr class="row-odd"><td><p>2048</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01696</p></td>
+<td><p>1.03125</p></td>
+</tr>
+</tbody>
+</table>
+<p>各行を再現するには、両方の入力ファイルの<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>で
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>と<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>を同じ値に設定します。
+<code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>で静的感受率を計算し直してから、それぞれの入力に
+対して<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を実行し、<code class="docutils literal notranslate"><span class="pre">leading_eigenvalue</span></code>の実部を読み取ります。
+1 行目は配布しているサンプルの設定です。この例では<span class="math notranslate nohighlight">\(\chi_0\)</span>の
+高周波数裾補正（<code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">1.0</span></code>）により打ち切りの影響が小さくなります。
+対バブルの補正（<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>）は全行で有効にしています。</p>
+</div>
 </section>
 <section id="id16">
 <h3>描画スクリプト<a class="headerlink" href="#id16" title="Link to this heading">¶</a></h3>
@@ -1131,22 +1186,20 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 </section>
 <section id="id18">
 <h2><span class="section-number">6.2.9. </span>物理的解釈<a class="headerlink" href="#id18" title="Link to this heading">¶</a></h2>
-<p>線形化Eliashberg方程式の最大固有値<span class="math notranslate nohighlight">\(\lambda\)</span>は
-超伝導の発生を判定します:</p>
-<ul class="simple">
-<li><p><span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>: 常伝導状態は超伝導に対して不安定です。
-対応する固有ベクトルがギャップ関数の対称性を与えます。</p></li>
-<li><p><span class="math notranslate nohighlight">\(\lambda &lt; 1\)</span>（全ての正の固有値について）:
-その温度では常伝導状態が安定です。</p></li>
-</ul>
-<p>負の固有値は、多軌道系における<span class="math notranslate nohighlight">\(s_\pm\)</span>波のような
-符号反転ペアリング対称性に対応しますが、
-自己無撞着条件<span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span>は<span class="math notranslate nohighlight">\(\lambda = 1\)</span>
-（<span class="math notranslate nohighlight">\(\lambda = -1\)</span>ではない）を要求するため、
-負の固有値はその大きさによらず超伝導不安定性を <strong>示しません</strong> 。</p>
-<p>温度を変化させて最大の正の固有値が<span class="math notranslate nohighlight">\(\lambda = 1\)</span>となる点を
-求めることで、超伝導転移温度<span class="math notranslate nohighlight">\(T_c\)</span>を決定できます。</p>
-<p>本チュートリアルでは、<span class="math notranslate nohighlight">\(T = 0.1\)</span>で両方の物理的チャネルが不安定性の
+<p>超伝導転移温度<span class="math notranslate nohighlight">\(T_c\)</span>を見積もるには、温度を下げながら、選んだチャネルで
+物理的に許されるモードの最大固有値を追います。この値が<span class="math notranslate nohighlight">\(+1\)</span>に達する温度が
+転移温度です。固有値が負の場合、カーネル<span class="math notranslate nohighlight">\(K\)</span>を 1 回作用させると、
+ギャップ全体の符号が反転します。これはフェルミ面上の異なる場所でギャップの
+符号が変わるかどうかとは別の性質です。</p>
+<p>例えば、重みの等しい 2 つのフェルミポケットを考え、各ポケット内でギャップは
+一定とします。ポケット間にのみ斥力が働くときのカーネルを次のように置きます。</p>
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
+<span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[K(\Delta_1,\Delta_2) = -g(\Delta_2,\Delta_1), \qquad g &gt; 0.\]</div>
+<p>同符号のギャップ<span class="math notranslate nohighlight">\((1,1)\)</span>の固有値は<span class="math notranslate nohighlight">\(-g\)</span>です。
+異符号のギャップ<span class="math notranslate nohighlight">\((1,-1)\)</span>の固有値は<span class="math notranslate nohighlight">\(+g\)</span>であり、
+<span class="math notranslate nohighlight">\(g = 1\)</span>で自己無撞着条件<span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span>を満たします。</p>
+<p>配布時の設定（<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>、<code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">0.0</span></code>）では、
+<span class="math notranslate nohighlight">\(T = 0.1\)</span>で両方の物理的チャネルが不安定性の
 しきい値を下回っており、<span class="math notranslate nohighlight">\(\lambda_S \approx 0.96\)</span>（一重項・偶）、
 <span class="math notranslate nohighlight">\(\lambda_T \approx 0.97\)</span>（三重項・奇）で、三重項がわずかに先行します。</p>
 <div class="admonition note">
@@ -1260,8 +1313,8 @@ Kanamori 型）として扱います。全レイアウトのアーカイブに F
 ギャップ<span class="math notranslate nohighlight">\(\Sigma(\mathbf{k})\)</span>は振動数依存性を持ちません。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
 セクションで<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>と設定すると、代わりに <strong>振動数に完全に
 依存する</strong> 線形化 Eliashberg 方程式</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
-<span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
+<span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
 = -\frac{T}{N_L} \sum_{\mathbf{k}', n'}
   V_{\alpha\beta}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
   [G G](\mathbf{k}', i\omega_{n'})\,
@@ -1571,8 +1624,8 @@ Tc 固有値として<code class="docutils literal notranslate"><span class="pre
 <span id="id28"></span><h3>チャネル分解（診断用）<a class="headerlink" href="#sc-channel-decomposition" title="Link to this heading">¶</a></h3>
 <p>ペアリング頂点は、スピンゆらぎ項・電荷ゆらぎ項・瞬間的な裸の項の和です。
 一重項・三重項チャネルではそれぞれ</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
-<span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
+<span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
     - \tfrac{1}{2}\, \hat C\, \chi_{\mathrm c}\, \hat C
     + \tfrac{1}{2}(\hat S + \hat C), \\
 V^{\mathrm t} &amp;= -\tfrac{1}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
@@ -2913,8 +2966,8 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 オンサイト交換交差の和）とスピンフル感受率<span class="math notranslate nohighlight">\(\chi\)</span>から作ります。
 <span class="math notranslate nohighlight">\(\Gamma\)</span>はスピン軌道 RPA・FLEX と同じものであり、そのため
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span></code>は<code class="docutils literal notranslate"><span class="pre">true</span></code>のままにする必要があります。</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
-<span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
+<span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
 \qquad
 \chi = \left[1 + \chi_0 \Gamma\right]^{-1} \chi_0 ,\]</div>
 <p>（ボソン振動数ゼロ）。<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>では<span class="math notranslate nohighlight">\(\chi\)</span>は右式の RPA の
@@ -2941,8 +2994,8 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">spin_block</span></code>）であり、Transfer ファイルのインターリーブ順
 ではありません。各軌道対<span class="math notranslate nohighlight">\((a, b)\)</span>について<span class="math notranslate nohighlight">\(2\times 2\)</span>のスピン
 ブロック<span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \Delta_{(s,a),(t,b)}\)</span>を</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
-<span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
+<span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
 \left[\psi_{ab}(\mathbf{k}) + \mathbf{d}_{ab}(\mathbf{k})\cdot
 \boldsymbol{\sigma}\right] i\sigma_y\]</div>
 <p>と分解します。すなわち
@@ -2952,8 +3005,8 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 <span class="math notranslate nohighlight">\(d_z = (\Delta_{\uparrow\downarrow} + \Delta_{\downarrow\uparrow})/2\)</span>です。
 <span class="math notranslate nohighlight">\(\psi\)</span>がスピン一重項成分、<span class="math notranslate nohighlight">\(\mathbf{d}\)</span>がスピン三重項成分です。
 4つのスピン重みは</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
-<span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
+<span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
 \qquad
 w_{d_j} = \frac{1}{W}\sum_{\mathbf{k},a,b} |d_{ab,j}(\mathbf{k})|^2 ,
 \qquad
@@ -3137,8 +3190,8 @@ Transfer・Extern のテーブルと<code class="docutils literal notranslate"><
 しません。ギャップのスピンブロックを<span class="math notranslate nohighlight">\(D_{st}\)</span>、
 <span class="math notranslate nohighlight">\(\psi = (D_{\uparrow\downarrow} - D_{\downarrow\uparrow})/2\)</span>、
 <span class="math notranslate nohighlight">\(d_z = (D_{\uparrow\downarrow} + D_{\downarrow\uparrow})/2\)</span>として</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
-<span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
+<span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
 w_{\downarrow\downarrow} = \frac{\sum |D_{\downarrow\downarrow}|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{singlet} = \frac{2\sum |\psi|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{triplet} = \frac{2\sum |d_z|^2}{W_\text{tot}},\qquad
@@ -3946,8 +3999,8 @@ Pauli 禁制モードは現れません。</p></li>
 スピン軌道相互作用のあるバンド、Zeeman 磁場のいずれにも、非スピン軌道のボンド
 カーネルの近似（一重項・三重項の組み合わせと<code class="docutils literal notranslate"><span class="pre">J_Exchange</span> <span class="pre">!=</span> <span class="pre">J_Hund</span> <span class="pre">-</span> <span class="pre">2</span> <span class="pre">J_Ising</span></code>の
 WARNING）は当てはまりません。対形成頂点は</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
-<span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
     \;-\; \Gamma_B\,\chi_B\,\Gamma_B ,
 \qquad
 \chi_B = \left[1 + \bar\chi_B \Gamma_B\right]^{-1} \bar\chi_B\]</div>
@@ -4728,8 +4781,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <span class="math notranslate nohighlight">\(n = 0, \ldots, N_\mathrm{mat} - 1\)</span>の上の
 <span class="math notranslate nohighlight">\(\Delta_{AB}(\mathbf{k}, i\omega_n)\)</span>を求め、pairing vertex はすべてのボソン
 振動数<span class="math notranslate nohighlight">\(\nu_m = (2m - N_\mathrm{mat})\pi T\)</span>で使います。</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
 \Gamma\,\chi(\mathbf{q}, i\nu_m)\,\Gamma .\]</div>
 <p>裸の部分<span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span>は振動数によりません。揺らぎの部分は
 <span class="math notranslate nohighlight">\(+\mathbf{q}\)</span>と、<span class="math notranslate nohighlight">\(\chi\)</span>と同じボソン添字で読みます。これは厳密対角化が
@@ -5070,13 +5123,13 @@ CPU、<code class="docutils literal notranslate"><span class="pre">fft_workers</
 ボンドチャネルで解きます。オフサイトの行（<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>）を、
 すべての松原振動数で、それぞれのボンド上で厳密に扱います。対形成頂点は、
 各ボソン振動数で</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
 \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B\]</div>
 <p>です。<span class="math notranslate nohighlight">\(\Gamma_B\)</span>と<span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span>は静的な経路のボンド頂点と
 その交換像です。カーネルは</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
-<span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-16">
+<span class="eqno">(6.17)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-16" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
 \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
 \sum_{\mathbf{k}' n' BC}
 V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,

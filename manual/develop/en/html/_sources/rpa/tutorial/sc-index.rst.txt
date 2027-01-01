@@ -99,16 +99,15 @@ For the triplet channel:
    - \frac{1}{2} \hat{U} \hat{X}^s \hat{U}
    - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})
 
-The superconducting transition corresponds to :math:`\lambda_S = 1`
-(:math:`\lambda_T = 1` for triplet). When :math:`\lambda > 1`,
-the normal state is unstable toward superconductivity.
-Note that only positive eigenvalues indicate SC instability;
-negative eigenvalues correspond to sign-changing gap functions
-but do not satisfy the self-consistency condition :math:`\Delta = K\Delta`.
+For a physical mode in the chosen pairing channel, the linearized
+self-consistency condition :math:`\Delta = K\Delta` requires
+:math:`\lambda = 1` at the transition. A value :math:`\lambda > 1` signals
+an instability of the normal state in that channel. The sign of
+:math:`\lambda` alone does not determine the relative signs of the gap components.
 
-``hwave_sc`` implements two numerical methods to solve the Eliashberg equation:
-self-consistent power iteration (converges to the mode with the largest eigenvalue)
-and Arnoldi eigenvalue analysis.
+``hwave_sc`` implements Arnoldi eigenvalue analysis and self-consistent
+power iteration. The symmetry of the initial gap can restrict which
+modes the iteration reaches (see :ref:`sc_eigen_convergence`).
 
 .. [1] K. Yoshimi, M. Nakamura, and H. Mori,
    J. Phys. Soc. Jpn. **76**, 024706 (2007);
@@ -606,13 +605,12 @@ followed by the eigenvalue analysis:
     hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
     ...
 
-An eigenvalue :math:`\lambda > 1` (positive) indicates a superconducting instability
-at the given temperature. Negative eigenvalues correspond to sign-changing gap symmetries
-but do not indicate SC instability.
+Here the singlet leader in row 0 agrees with the converged iteration.
+Its value :math:`0.961079` is below the instability threshold. The
+eigenvalue in row 6, :math:`-1.351573`, has a larger magnitude but is
+negative, so it does not signal an instability.
 
-Row 0 of the table is the reported leader of the requested channel, and it
-agrees with a converged self-consistent iteration started in the same
-symmetry. On the static non-spin-orbital path with a parity-commuting kernel
+On the static non-spin-orbital path with a parity-commuting kernel
 a successful parity-sector solve (see :ref:`sc_eigen_convergence`) puts the
 reported leader in row 0 (``match`` 1), and the following rows are the same
 global eigenpairs, parity-reordered and not merged -- normally
@@ -693,14 +691,62 @@ The figure shows only positive eigenvalues, which are relevant for the
 SC instability criterion :math:`\lambda = 1`.
 For the singlet channel, the leading **physical** (even-parity) eigenvalue is
 :math:`\lambda_S \approx 0.96 < 1`, matching the self-consistent iteration
-result, so there is no singlet SC instability at this temperature.
+result for the supplied frequency cutoff.
 
 For the triplet channel, the leading **physical** (odd-parity) eigenvalue is
 :math:`\lambda_T \approx 0.97 < 1`. The larger values near
 :math:`1.58` and :math:`1.10` that appear in the triplet calculation are
 even-parity (spurious) modes and are **not** triplet instabilities. The triplet
-leads narrowly (:math:`\lambda_T > \lambda_S`); both channels lie somewhat
-below the threshold at this temperature.
+leads narrowly (:math:`\lambda_T > \lambda_S`) in the supplied example.
+
+.. note::
+
+   **Check the frequency cutoff before interpreting a crossing.**
+   Both solvers can agree for a given kernel while that kernel still
+   depends on the number of Matsubara frequencies. At :math:`T = 0.1`
+   on the same :math:`32 \times 32 \times 1` grid, doubling ``Nmat`` from
+   512 to 1024 moves the triplet eigenvalue across :math:`+1`.
+
+   .. list-table::
+      :header-rows: 1
+
+      * - ``Nmat``
+        - ``coeff_tail``
+        - :math:`\lambda_S`
+        - :math:`\lambda_T`
+      * - 512
+        - 0.0
+        - 0.96108
+        - 0.97430
+      * - 1024
+        - 0.0
+        - 0.98784
+        - 1.00157
+      * - 2048
+        - 0.0
+        - 1.00207
+        - 1.01608
+      * - 512
+        - 1.0
+        - 1.01722
+        - 1.03152
+      * - 1024
+        - 1.0
+        - 1.01701
+        - 1.03130
+      * - 2048
+        - 1.0
+        - 1.01696
+        - 1.03125
+
+   To reproduce each row, set ``Nmat`` and ``coeff_tail`` in
+   ``[mode.param]`` in **both** input files. Regenerate the static
+   susceptibility with ``hwave input.toml``, then run ``hwave_sc`` on
+   each input and read the real part of ``leading_eigenvalue``.
+   The first row uses the supplied settings. The high-frequency
+   correction for :math:`\chi_0` (``coeff_tail = 1.0``) reduces the
+   cutoff dependence here. The separate pair-bubble correction
+   (``g2_tail``) stays enabled throughout.
 
 Plotting script
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1210,25 +1256,25 @@ table only for the eigenvalue solver.
 Physical interpretation
 ----------------------------
 
-The leading eigenvalue :math:`\lambda` of the linearized Eliashberg equation
-determines whether superconductivity emerges:
+To estimate :math:`T_c`, follow the largest physical eigenvalue of the
+chosen channel as the temperature decreases. The transition occurs when
+it reaches :math:`+1`. A negative eigenvalue reverses the overall sign of
+the gap under one application of :math:`K`, regardless of whether the gap
+changes sign between different parts of the Fermi surface.
 
-- :math:`\lambda > 1`: The normal state is unstable toward superconductivity.
-  The corresponding eigenvector gives the symmetry of the gap function.
-- :math:`\lambda < 1` (for all positive eigenvalues): The normal state is stable
-  at this temperature.
+For example, consider two Fermi pockets with equal weights and a constant
+gap on each. For repulsive scattering only between pockets, take
 
-Negative eigenvalues correspond to sign-changing gap functions
-(such as :math:`s_\pm`-wave in multi-orbital systems),
-but they do **not** indicate SC instability regardless of their magnitude.
-The self-consistency condition :math:`\Delta = K\Delta` requires :math:`\lambda = 1`
-(not :math:`\lambda = -1`).
+.. math::
 
-By varying the temperature and finding the point where the largest
-positive eigenvalue reaches :math:`\lambda = 1`, one can determine
-the superconducting transition temperature :math:`T_c`.
+   K(\Delta_1,\Delta_2) = -g(\Delta_2,\Delta_1), \qquad g > 0.
 
-In this example, at :math:`T = 0.1` both physical channels are below the
+The same-sign gap :math:`(1,1)` has eigenvalue :math:`-g`. The
+sign-changing gap :math:`(1,-1)` has eigenvalue :math:`+g` and satisfies
+:math:`\Delta = K\Delta` at :math:`g = 1`.
+
+With the supplied cutoff (``Nmat = 512``, ``coeff_tail = 0.0``) at
+:math:`T = 0.1`, both physical channels are below the
 instability threshold, with :math:`\lambda_S \approx 0.96` (singlet, even) and
 :math:`\lambda_T \approx 0.97` (triplet, odd); the triplet leads narrowly.
 

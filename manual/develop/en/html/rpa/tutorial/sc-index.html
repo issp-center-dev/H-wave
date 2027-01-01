@@ -106,15 +106,14 @@ G^{(0)}_{\beta\beta'}(-\mathbf{k}', -i\varepsilon_{n'})
 <span class="eqno">(6.6)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-5" title="Link to this equation">¶</a></span>\[\hat{P}^T = \hat{V}
 - \frac{1}{2} \hat{U} \hat{X}^s \hat{U}
 - \frac{1}{2} (\hat{U} + 2\hat{V}) \hat{X}^c (\hat{U} + 2\hat{V})\]</div>
-<p>The superconducting transition corresponds to <span class="math notranslate nohighlight">\(\lambda_S = 1\)</span>
-(<span class="math notranslate nohighlight">\(\lambda_T = 1\)</span> for triplet). When <span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>,
-the normal state is unstable toward superconductivity.
-Note that only positive eigenvalues indicate SC instability;
-negative eigenvalues correspond to sign-changing gap functions
-but do not satisfy the self-consistency condition <span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> implements two numerical methods to solve the Eliashberg equation:
-self-consistent power iteration (converges to the mode with the largest eigenvalue)
-and Arnoldi eigenvalue analysis.</p>
+<p>For a physical mode in the chosen pairing channel, the linearized
+self-consistency condition <span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span> requires
+<span class="math notranslate nohighlight">\(\lambda = 1\)</span> at the transition. A value <span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span> signals
+an instability of the normal state in that channel. The sign of
+<span class="math notranslate nohighlight">\(\lambda\)</span> alone does not determine the relative signs of the gap components.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> implements Arnoldi eigenvalue analysis and self-consistent
+power iteration. The symmetry of the initial gap can restrict which
+modes the iteration reaches (see <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>).</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="id2" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
@@ -677,12 +676,11 @@ hwave_sc:     8: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 ...
 </pre></div>
 </div>
-<p>An eigenvalue <span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span> (positive) indicates a superconducting instability
-at the given temperature. Negative eigenvalues correspond to sign-changing gap symmetries
-but do not indicate SC instability.</p>
-<p>Row 0 of the table is the reported leader of the requested channel, and it
-agrees with a converged self-consistent iteration started in the same
-symmetry. On the static non-spin-orbital path with a parity-commuting kernel
+<p>Here the singlet leader in row 0 agrees with the converged iteration.
+Its value <span class="math notranslate nohighlight">\(0.961079\)</span> is below the instability threshold. The
+eigenvalue in row 6, <span class="math notranslate nohighlight">\(-1.351573\)</span>, has a larger magnitude but is
+negative, so it does not signal an instability.</p>
+<p>On the static non-spin-orbital path with a parity-commuting kernel
 a successful parity-sector solve (see <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>) puts the
 reported leader in row 0 (<code class="docutils literal notranslate"><span class="pre">match</span></code> 1), and the following rows are the same
 global eigenpairs, parity-reordered and not merged – normally
@@ -757,13 +755,69 @@ The figure shows only positive eigenvalues, which are relevant for the
 SC instability criterion <span class="math notranslate nohighlight">\(\lambda = 1\)</span>.
 For the singlet channel, the leading <strong>physical</strong> (even-parity) eigenvalue is
 <span class="math notranslate nohighlight">\(\lambda_S \approx 0.96 &lt; 1\)</span>, matching the self-consistent iteration
-result, so there is no singlet SC instability at this temperature.</p>
+result for the supplied frequency cutoff.</p>
 <p>For the triplet channel, the leading <strong>physical</strong> (odd-parity) eigenvalue is
 <span class="math notranslate nohighlight">\(\lambda_T \approx 0.97 &lt; 1\)</span>. The larger values near
 <span class="math notranslate nohighlight">\(1.58\)</span> and <span class="math notranslate nohighlight">\(1.10\)</span> that appear in the triplet calculation are
 even-parity (spurious) modes and are <strong>not</strong> triplet instabilities. The triplet
-leads narrowly (<span class="math notranslate nohighlight">\(\lambda_T &gt; \lambda_S\)</span>); both channels lie somewhat
-below the threshold at this temperature.</p>
+leads narrowly (<span class="math notranslate nohighlight">\(\lambda_T &gt; \lambda_S\)</span>) in the supplied example.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>Check the frequency cutoff before interpreting a crossing.</strong>
+Both solvers can agree for a given kernel while that kernel still
+depends on the number of Matsubara frequencies. At <span class="math notranslate nohighlight">\(T = 0.1\)</span>
+on the same <span class="math notranslate nohighlight">\(32 \times 32 \times 1\)</span> grid, doubling <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> from
+512 to 1024 moves the triplet eigenvalue across <span class="math notranslate nohighlight">\(+1\)</span>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_S\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\lambda_T\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>512</p></td>
+<td><p>0.0</p></td>
+<td><p>0.96108</p></td>
+<td><p>0.97430</p></td>
+</tr>
+<tr class="row-odd"><td><p>1024</p></td>
+<td><p>0.0</p></td>
+<td><p>0.98784</p></td>
+<td><p>1.00157</p></td>
+</tr>
+<tr class="row-even"><td><p>2048</p></td>
+<td><p>0.0</p></td>
+<td><p>1.00207</p></td>
+<td><p>1.01608</p></td>
+</tr>
+<tr class="row-odd"><td><p>512</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01722</p></td>
+<td><p>1.03152</p></td>
+</tr>
+<tr class="row-even"><td><p>1024</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01701</p></td>
+<td><p>1.03130</p></td>
+</tr>
+<tr class="row-odd"><td><p>2048</p></td>
+<td><p>1.0</p></td>
+<td><p>1.01696</p></td>
+<td><p>1.03125</p></td>
+</tr>
+</tbody>
+</table>
+<p>To reproduce each row, set <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> in <strong>both</strong> input files. Regenerate the static
+susceptibility with <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>, then run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> on
+each input and read the real part of <code class="docutils literal notranslate"><span class="pre">leading_eigenvalue</span></code>.
+The first row uses the supplied settings. The high-frequency
+correction for <span class="math notranslate nohighlight">\(\chi_0\)</span> (<code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">1.0</span></code>) reduces the
+cutoff dependence here. The separate pair-bubble correction
+(<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>) stays enabled throughout.</p>
+</div>
 </section>
 <section id="plotting-script">
 <h3>Plotting script<a class="headerlink" href="#plotting-script" title="Link to this heading">¶</a></h3>
@@ -1239,23 +1293,20 @@ they emit no warning and will then be removed:</p>
 </section>
 <section id="physical-interpretation">
 <h2><span class="section-number">6.2.9. </span>Physical interpretation<a class="headerlink" href="#physical-interpretation" title="Link to this heading">¶</a></h2>
-<p>The leading eigenvalue <span class="math notranslate nohighlight">\(\lambda\)</span> of the linearized Eliashberg equation
-determines whether superconductivity emerges:</p>
-<ul class="simple">
-<li><p><span class="math notranslate nohighlight">\(\lambda &gt; 1\)</span>: The normal state is unstable toward superconductivity.
-The corresponding eigenvector gives the symmetry of the gap function.</p></li>
-<li><p><span class="math notranslate nohighlight">\(\lambda &lt; 1\)</span> (for all positive eigenvalues): The normal state is stable
-at this temperature.</p></li>
-</ul>
-<p>Negative eigenvalues correspond to sign-changing gap functions
-(such as <span class="math notranslate nohighlight">\(s_\pm\)</span>-wave in multi-orbital systems),
-but they do <strong>not</strong> indicate SC instability regardless of their magnitude.
-The self-consistency condition <span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span> requires <span class="math notranslate nohighlight">\(\lambda = 1\)</span>
-(not <span class="math notranslate nohighlight">\(\lambda = -1\)</span>).</p>
-<p>By varying the temperature and finding the point where the largest
-positive eigenvalue reaches <span class="math notranslate nohighlight">\(\lambda = 1\)</span>, one can determine
-the superconducting transition temperature <span class="math notranslate nohighlight">\(T_c\)</span>.</p>
-<p>In this example, at <span class="math notranslate nohighlight">\(T = 0.1\)</span> both physical channels are below the
+<p>To estimate <span class="math notranslate nohighlight">\(T_c\)</span>, follow the largest physical eigenvalue of the
+chosen channel as the temperature decreases. The transition occurs when
+it reaches <span class="math notranslate nohighlight">\(+1\)</span>. A negative eigenvalue reverses the overall sign of
+the gap under one application of <span class="math notranslate nohighlight">\(K\)</span>, regardless of whether the gap
+changes sign between different parts of the Fermi surface.</p>
+<p>For example, consider two Fermi pockets with equal weights and a constant
+gap on each. For repulsive scattering only between pockets, take</p>
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
+<span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[K(\Delta_1,\Delta_2) = -g(\Delta_2,\Delta_1), \qquad g &gt; 0.\]</div>
+<p>The same-sign gap <span class="math notranslate nohighlight">\((1,1)\)</span> has eigenvalue <span class="math notranslate nohighlight">\(-g\)</span>. The
+sign-changing gap <span class="math notranslate nohighlight">\((1,-1)\)</span> has eigenvalue <span class="math notranslate nohighlight">\(+g\)</span> and satisfies
+<span class="math notranslate nohighlight">\(\Delta = K\Delta\)</span> at <span class="math notranslate nohighlight">\(g = 1\)</span>.</p>
+<p>With the supplied cutoff (<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>, <code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">0.0</span></code>) at
+<span class="math notranslate nohighlight">\(T = 0.1\)</span>, both physical channels are below the
 instability threshold, with <span class="math notranslate nohighlight">\(\lambda_S \approx 0.96\)</span> (singlet, even) and
 <span class="math notranslate nohighlight">\(\lambda_T \approx 0.97\)</span> (triplet, odd); the triplet leads narrowly.</p>
 <div class="admonition note">
@@ -1380,8 +1431,8 @@ frequency (the Nakano–Kuroki Eq. 9 static approximation) and the gap
 <span class="math notranslate nohighlight">\(\Sigma(\mathbf{k})\)</span> carries no frequency dependence. Setting
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section instead solves the
 <strong>full frequency-dependent</strong> linearized Eliashberg equation,</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-6">
-<span class="eqno">(6.7)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-6" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
+<span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\lambda\, \phi_{\alpha\beta}(\mathbf{k}, i\omega_n)
 = -\frac{T}{N_L} \sum_{\mathbf{k}', n'}
   V_{\alpha\beta}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
   [G G](\mathbf{k}', i\omega_{n'})\,
@@ -1720,8 +1771,8 @@ unprojected dynamic eigenvalue calculations in both channels (issue
 <span id="sc-channel-decomposition"></span><h3>Channel decomposition (diagnostic)<a class="headerlink" href="#channel-decomposition-diagnostic" title="Link to this heading">¶</a></h3>
 <p>The pairing vertex is a sum of a spin-fluctuation, a charge-fluctuation, and an
 instantaneous bare term. For the singlet and triplet channels,</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-7">
-<span class="eqno">(6.8)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-7" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
+<span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[\begin{split}V^{\mathrm s} &amp;= \tfrac{3}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
     - \tfrac{1}{2}\, \hat C\, \chi_{\mathrm c}\, \hat C
     + \tfrac{1}{2}(\hat S + \hat C), \\
 V^{\mathrm t} &amp;= -\tfrac{1}{2}\, \hat S\, \chi_{\mathrm s}\, \hat S
@@ -3158,8 +3209,8 @@ set: there is only one gap.</p>
 same <span class="math notranslate nohighlight">\(\Gamma\)</span> that spin-orbital RPA and FLEX use, which is why
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span></code> must stay <code class="docutils literal notranslate"><span class="pre">true</span></code> – and the
 spinful susceptibility <span class="math notranslate nohighlight">\(\chi\)</span>:</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-8">
-<span class="eqno">(6.9)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-8" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
+<span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{2}\,\Gamma \;-\; \Gamma\,\chi(\mathbf{q})\,\Gamma ,
 \qquad
 \chi = \left[1 + \chi_0 \Gamma\right]^{-1} \chi_0 ,\]</div>
 <p>at zero bosonic frequency. For <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> <span class="math notranslate nohighlight">\(\chi\)</span> is the
@@ -3189,8 +3240,8 @@ antisymmetric to round-off.</p>
 <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">spin_block</span></code>), not the interleaved order of the
 Transfer file. For each orbital pair <span class="math notranslate nohighlight">\((a, b)\)</span> the <span class="math notranslate nohighlight">\(2\times 2\)</span>
 spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \Delta_{(s,a),(t,b)}\)</span> is decomposed as</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-9">
-<span class="eqno">(6.10)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-9" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
+<span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[\Delta_{ab}(\mathbf{k}) =
 \left[\psi_{ab}(\mathbf{k}) + \mathbf{d}_{ab}(\mathbf{k})\cdot
 \boldsymbol{\sigma}\right] i\sigma_y ,\]</div>
 <p>that is
@@ -3200,8 +3251,8 @@ spin block <span class="math notranslate nohighlight">\([\Delta_{ab}]_{st} = \De
 <span class="math notranslate nohighlight">\(d_z = (\Delta_{\uparrow\downarrow} + \Delta_{\downarrow\uparrow})/2\)</span>.
 <span class="math notranslate nohighlight">\(\psi\)</span> is the spin-singlet and <span class="math notranslate nohighlight">\(\mathbf{d}\)</span> the spin-triplet
 component. The four spin weights are</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-10">
-<span class="eqno">(6.11)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-10" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
+<span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_\psi = \frac{1}{W}\sum_{\mathbf{k},a,b} |\psi_{ab}(\mathbf{k})|^2 ,
 \qquad
 w_{d_j} = \frac{1}{W}\sum_{\mathbf{k},a,b} |d_{ab,j}(\mathbf{k})|^2 ,
 \qquad
@@ -3394,8 +3445,8 @@ index, which is the axis of the Transfer spin labels and of Extern’s
 axis. With the spin blocks <span class="math notranslate nohighlight">\(D_{st}\)</span> of the gap,
 <span class="math notranslate nohighlight">\(\psi = (D_{\uparrow\downarrow} - D_{\downarrow\uparrow})/2\)</span> and
 <span class="math notranslate nohighlight">\(d_z = (D_{\uparrow\downarrow} + D_{\downarrow\uparrow})/2\)</span>,</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-11">
-<span class="eqno">(6.12)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-11" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
+<span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[w_{\uparrow\uparrow} = \frac{\sum |D_{\uparrow\uparrow}|^2}{W_\text{tot}},\quad
 w_{\downarrow\downarrow} = \frac{\sum |D_{\downarrow\downarrow}|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{singlet} = \frac{2\sum |\psi|^2}{W_\text{tot}},\quad
 w^{S_z=0}_\text{triplet} = \frac{2\sum |d_z|^2}{W_\text{tot}},\qquad
@@ -4257,8 +4308,8 @@ assumed: each row enters with its own spin structure, so <code class="docutils l
 Zeeman field need none of the approximations of the non-spin-orbital bond
 kernel (its singlet/triplet combination and the <code class="docutils literal notranslate"><span class="pre">J_Exchange</span> <span class="pre">!=</span> <span class="pre">J_Hund</span> <span class="pre">-</span> <span class="pre">2</span>
 <span class="pre">J_Ising</span></code> WARNING do not apply here). The pairing vertex is</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-12">
-<span class="eqno">(6.13)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-12" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
     \;-\; \Gamma_B\,\chi_B\,\Gamma_B ,
 \qquad
 \chi_B = \left[1 + \bar\chi_B \Gamma_B\right]^{-1} \bar\chi_B ,\]</div>
@@ -5102,8 +5153,8 @@ fermionic Matsubara frequency as well,
 <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>,
 <span class="math notranslate nohighlight">\(n = 0, \ldots, N_\mathrm{mat} - 1\)</span>, and the pairing vertex is used at
 every bosonic frequency <span class="math notranslate nohighlight">\(\nu_m = (2m - N_\mathrm{mat})\pi T\)</span>:</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-13" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{2}\,\Gamma \;-\;
 \Gamma\,\chi(\mathbf{q}, i\nu_m)\,\Gamma .\]</div>
 <p>The bare part <span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span> does not depend on frequency. The
 fluctuation part is read at <span class="math notranslate nohighlight">\(+\mathbf{q}\)</span> and at the same bosonic index
@@ -5487,13 +5538,13 @@ the gap equation of <a class="reference internal" href="#sc-spin-orbital-dynamic
 <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>, so off-site rows (<span class="math notranslate nohighlight">\(\mathbf{R} \neq 0\)</span>) are
 treated exactly on their bonds at every Matsubara frequency. The pairing
 vertex is, at every bosonic frequency,</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-14" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
 \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B ,\]</div>
 <p>with the bond vertex <span class="math notranslate nohighlight">\(\Gamma_B\)</span> and its exchanged form
 <span class="math notranslate nohighlight">\(\Gamma_B^{P}\)</span> of the static path, and the kernel is</p>
-<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-15">
-<span class="eqno">(6.16)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-15" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+<div class="math notranslate nohighlight" id="equation-rpa-tutorial-sc-index-16">
+<span class="eqno">(6.17)<a class="headerlink" href="#equation-rpa-tutorial-sc-index-16" title="Link to this equation">¶</a></span>\[\lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
 \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
 \sum_{\mathbf{k}' n' BC}
 V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,

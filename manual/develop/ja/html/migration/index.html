@@ -304,7 +304,11 @@ v1.0.1 では、相互作用のある模型で配列の添字エラーにより�
 <li><p>行末のコメントなど、相互作用ファイルの余分な列。</p></li>
 <li><p>模型の範囲外の軌道番号、ヘッダーの軌道数の誤り、エルミートでない表のいずれかを含む<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイル。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>の 2 つの出力名が同じファイルを指すもの。v1.0 では先の出力が後の出力で上書きされていました。</p></li>
+<li><p>UHFk の未知の<code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>の綴り間違いなど)。v1.0 では、代わりにすべて 0 のグリーン関数から計算を始めていました。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">2Sz</span></code>を固定した計算での、整数でない電子数 (UHFr と UHFk)。<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>を固定しなければ、<span class="math notranslate nohighlight">\(T &gt; 0\)</span>では引き続き使えます。</p></li>
+<li><p>格子に収まらない<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>または<code class="docutils literal notranslate"><span class="pre">2Sz</span></code> (UHFr と UHFk)。v1.0 でも多くの場合は停止しましたが、意味のないエネルギーを出力することもありました。</p></li>
 </ul>
+<p>v1.0 の<code class="docutils literal notranslate"><span class="pre">export_hamiltonian</span></code>が出力したファイルは、軌道番号が 0 から始まっているため、v1.0 でも現在の版でも入力として使えません。現在の版で出力し直してください。</p>
 <p>また、<code class="docutils literal notranslate"><span class="pre">hwave</span></code>は未知の<code class="docutils literal notranslate"><span class="pre">mode</span></code>に対して終了コード 1 を返します。v1.0 は 0 を返していました。</p>
 </section>
 <section id="flex">
@@ -341,6 +345,7 @@ v1.0.1 では、相互作用のある模型で配列の添字エラーにより�
 <section id="id9">
 <h2><span class="section-number">3.8. </span>開発版の計算結果<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h2>
 <p>FLEX、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、リリースまでに何度も変更されました。<code class="docutils literal notranslate"><span class="pre">develop</span></code>ブランチからインストールした版で行った計算はやり直してください。個々の変更はチュートリアルに記載しています (<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-second-order-tutorial"><span class="std std-ref">有効相互作用の2次（flex_second_order）</span></a>、<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>など)。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>をスクリプトから呼び出している場合は、終了コードに注意してください。いずれかの温度の計算がエラーで終わると、<code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>を付けた場合も終了コード 1 を返すようになりました。FLEX が収束しなかっただけの計算はエラーに含めませんが、Eliashberg 方程式の固有値が収束しなかった場合はエラーになります。<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>で Eliashberg 方程式も解く場合は、入力の<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>に、<code class="docutils literal notranslate"><span class="pre">flex_green</span></code> (既定値は<code class="docutils literal notranslate"><span class="pre">&quot;green.npz&quot;</span></code>) と同じ名前の<code class="docutils literal notranslate"><span class="pre">green</span></code>が必要です。これは、<code class="docutils literal notranslate"><span class="pre">flex_green</span></code>のファイルがすでにある場合を除き、最初の計算の前に検査されます。</p>
 </section>
 </section>
 
