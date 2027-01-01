@@ -449,7 +449,12 @@ def make_rung_dicts(base, T, rung_out, run_eliashberg,
     canon.pop("continuation", None)
     canon.setdefault("file", {}).setdefault("input", {})
     canon["file"].setdefault("output", {})
-    canon["file"]["input"].pop("sigma_init", None)
+    # FLEX reads sigma_init case-insensitively. The sweep owns this seed
+    # (it is deliberately absent from the resume fingerprint).
+    fin = canon["file"]["input"]
+    for key in list(fin):
+        if key.lower() == "sigma_init":
+            del fin[key]
     if "eliashberg" in canon:
         canon["eliashberg"].pop("seed_eigenvector", None)
     canon["mode"]["param"]["T"] = T
@@ -801,6 +806,25 @@ def _file_digest(path):
         return "unreadable:" + os.path.basename(str(path))
 
 
+def _sweep_inputs(fin, base_dir):
+    """Resolve the two independent input directories for both the manifest
+    and the solvers. An omitted directory means the base TOML's directory,
+    even when the process was started somewhere else."""
+    from hwave.solver.rpa import _case_insensitive_file_input
+    # qlms.run inserts a literal path_to_input if missing, so use that
+    # spelling here even for mixed-case input. Keep interaction keys as
+    # written: the k-space reader already canonicalizes that whole table.
+    checked = _case_insensitive_file_input(
+        fin, ("path_to_input", "trans_mod", "green_init", "sigma_init"))
+    fin = {k: v for k, v in fin.items() if k.lower() != "path_to_input"}
+    fin["path_to_input"] = _abspath(base_dir, checked.get("path_to_input", "."))
+    if "interaction" in fin:
+        inter = fin["interaction"] = dict(fin["interaction"])
+        key = next((k for k in inter if k.lower() == "path_to_input"), "path_to_input")
+        inter[key] = _abspath(base_dir, inter.get(key, "."))
+    return fin
+
+
 def config_fingerprint(base, run_eli, base_dir="."):
     """A stable hash of the shape/physics-relevant configuration (everything
     that must NOT change between the original sweep and a resume, except the
@@ -810,9 +834,9 @@ def config_fingerprint(base, run_eli, base_dir="."):
 
     The fingerprint covers the FULL ``[mode.param]`` (minus the per-rung ``T``),
     the FULL ``[eliashberg]`` block (minus per-rung/operational keys), the
-    continuation seeding flags, the interaction file *names*, and -- crucially
-    -- a content digest of each interaction file, so an in-place edit of a
-    Geometry/Transfer/Coulomb/... file also invalidates the resume.
+    continuation seeding flags, the requested FLEX scheme, and the names
+    and contents of the interaction and mean-field files. An in-place edit
+    of a Geometry/Transfer/Coulomb/... file also invalidates the resume.
 
     The known ``[eliashberg]`` keys enter in their lower-case spelling. A
     sweep recorded by a version that hashed them as written has another
@@ -820,8 +844,9 @@ def config_fingerprint(base, run_eli, base_dir="."):
     (``hwave_sc`` ignored such a key outside spin-orbital mode, so its rungs
     need not match a run that reads it).
 
-    ``[mode] enable_spin_orbital`` enters only when it is true, so the
-    fingerprint of every other sweep is unchanged."""
+    ``[mode] enable_spin_orbital`` enters only when true. Even the default
+    FLEX scheme enters explicitly, since older fingerprints were shared by
+    distinct schemes."""
     from hwave.solver.eliashberg.config import (
         _resolve_spin_orbital_flag, canonicalize_shape_keys)
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
@@ -849,20 +874,20 @@ def config_fingerprint(base, run_eli, base_dir="."):
     eli = {k: v for k, v in base.get("eliashberg", {}).items()
            if k not in _ELI_OPERATIONAL_KEYS and k.lower() != "g2_tail"}
     cont = base.get("continuation", {})
-    fin = base.get("file", {}).get("input", {})
+    fin = _sweep_inputs(base.get("file", {}).get("input", {}), base_dir)
     # CaseInsensitiveDict (third surfacing of this defect class): a
     # lowercase 'coulombinter' key EXECUTES correctly but a case-sensitive
     # lookup here omitted it from the fingerprint -- the resume would then
     # silently reuse results computed with a DIFFERENT interaction file.
     from requests.structures import CaseInsensitiveDict
-    inter = CaseInsensitiveDict(fin.get("interaction", {}))
-    ipath = _abspath(base_dir,
-                     inter.get("path_to_input", fin.get("path_to_input", ".")))
+    from hwave.qlmsio.keys import canonicalize_interaction_keys
+    inter = CaseInsensitiveDict(canonicalize_interaction_keys(fin.get("interaction", {})))
+    ipath = inter.get("path_to_input", base_dir)
     digests = {}
     for key in _INTERACTION_KEYS:
         fn = inter.get(key)
         if fn:
-            digests[key] = _file_digest(_abspath(ipath, fn))
+            digests[key] = _file_digest(os.path.join(ipath, fn))
     # The RESOLVED tail switch, not just the raw [eliashberg] dict: with the
     # key omitted the dict is identical across package versions while the
     # physics default is not, so any future default flip must change the
@@ -892,6 +917,19 @@ def config_fingerprint(base, run_eli, base_dir="."):
         "interaction_files": {k: inter.get(k) for k in _INTERACTION_KEYS},
         "interaction_digests": digests,
     }
+    if src["mode"] == "FLEX":
+        from hwave.solver.rpa import canonical_scheme_name
+        # Include even the default: a pre-fix manifest without this field
+        # might hold a reduced or general solution, not necessarily auto.
+        src["calc_scheme"] = canonical_scheme_name(base["mode"].get("calc_scheme", "auto"))
+        # These are inputs to FLEX at every temperature. The per-rung
+        # sigma_init, in contrast, is supplied by the sweep itself.
+        inputs = CaseInsensitiveDict(fin)
+        src["mean_field_files"] = {}
+        for key in ("trans_mod", "green_init"):
+            if key in inputs:
+                path = os.path.join(fin["path_to_input"], inputs[key])
+                src["mean_field_files"][key] = (inputs[key], _file_digest(path))
     if _resolve_spin_orbital_flag(base):
         src["enable_spin_orbital"] = True
     blob = json.dumps(src, sort_keys=True, default=str)
@@ -963,11 +1001,11 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
         raise ValueError(
             "resume configuration mismatch: the shape/physics fingerprint of "
             "this run differs from the recorded sweep (CellShape/SubShape/"
-            "Nmat/filling/Ncond/enable_spin_orbital/interaction/eliashberg). "
-            "Resume only a sweep "
-            "with an identical configuration, or start fresh in a new "
-            "output_dir. (A sweep started by an earlier version with a known "
-            "[eliashberg] key not in lower case may also differ.)")
+            "Nmat/filling/Ncond/enable_spin_orbital/calc_scheme/interaction/"
+            "trans_mod/green_init/eliashberg). Older FLEX manifests did not "
+            "record the scheme or mean-field inputs and cannot be resumed. "
+            "Resume only a sweep with an identical configuration, or start "
+            "fresh in a new output_dir.")
 
 
 def _eig_parseable(rout, eig_name, row=None):
@@ -1207,20 +1245,8 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     sigma_name = resolve_sigma_name(input_dict)
     gap_name = resolve_gap_name(input_dict)
 
-    # resolve base input paths to absolute so CWD does not matter. The
-    # key match is case-insensitive (sixth surfacing of this defect
-    # class): the reader and the fingerprint accept 'Path_To_Input', so
-    # an exact-case check here hashed the right file while the solver
-    # executed against the UNRESOLVED relative path.
-    def _absolutize_path_key(mapping):
-        for k in list(mapping.keys()):
-            if k.lower() == "path_to_input":
-                mapping[k] = _abspath(base_dir, mapping[k])
-
-    fin = input_dict.setdefault("file", {}).setdefault("input", {})
-    _absolutize_path_key(fin)
-    inter = fin.get("interaction", {})
-    _absolutize_path_key(inter)
+    files = input_dict.setdefault("file", {})
+    files["input"] = _sweep_inputs(files.get("input", {}), base_dir)
 
     os.makedirs(out_dir, exist_ok=True)
     summary_path = os.path.join(out_dir, summary_file)

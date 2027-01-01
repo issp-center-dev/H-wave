@@ -34,6 +34,36 @@ def test_e2e_flex_only_two_rungs(tmp_path):
     assert os.path.exists(os.path.join(tmp_path, "sweep", "lambda_vs_T.dat"))
 
 
+@pytest.mark.parametrize("from_elsewhere", [False, True])
+def test_resume_hashes_the_interactions_flex_reads(tmp_path, monkeypatch, from_elsewhere):
+    """The band directory and the interaction directory are independent."""
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=False)
+    fin = base["file"]["input"]
+    fin["path_to_input"] = "bands"
+    del fin["interaction"]["path_to_input"]
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere if from_elsewhere else tmp_path)
+    rows = ts.run(base, base_dir=tmp_path)
+    assert rows[0]["status"] == "ok"
+    # Simulate an interruption after the first row was recorded. A stale
+    # resume would combine two different interactions in the same ladder.
+    summary = tmp_path / "sweep" / "lambda_vs_T.dat"
+    ts.write_summary(summary, ts.read_summary_rows(summary)[:1])
+    checkpoint = summary.read_bytes()
+    u = tmp_path / "coulombintra.dat"
+    original = u.read_text()
+    u.write_text(original.replace("4.0", "3.0"))
+    with pytest.raises(ValueError, match="configuration mismatch"):
+        ts.run(base, base_dir=tmp_path, resume=True)
+    assert summary.read_bytes() == checkpoint
+    # The explicit default locates the same files.
+    u.write_text(original)
+    fin["interaction"]["Path_To_Input"] = "."
+    resumed = ts.run(base, base_dir=tmp_path, resume=True)
+    assert [r["status"] for r in resumed] == [r["status"] for r in rows]
+
+
 def test_e2e_reentrancy_no_leakage(tmp_path):
     """Two identical rungs run back-to-back in one process give identical FLEX
     iteration counts / convergence (guards against cross-rung shared state)."""

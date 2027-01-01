@@ -2095,19 +2095,31 @@ Three flags control the run:
   every rung after it, is recomputed). Resume is guarded by a small manifest
   (``tsweep_manifest.json``, written on the first run) recording the resolved
   ladder and a fingerprint of the shape/physics configuration
-  (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
-  files/``[eliashberg]`` frequency/pairing). Resuming against a different
-  ladder or configuration **fails fast** rather than mixing incompatible
-  results. A sweep started by an earlier version whose ``[eliashberg]`` table
-  has a known key not in lower case may be refused too: that version recorded
-  the keys as written, and its ``hwave_sc`` ignored such a key outside
-  spin-orbital mode. Start it again in a fresh ``output_dir``. Sweeps that solve the dynamic Eliashberg equation require manifest
+  (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``, interaction
+  files, ``[mode] calc_scheme``, the ``trans_mod`` and ``green_init`` inputs,
+  ``[eliashberg]`` frequency and pairing). Resuming against a different
+  ladder or configuration **fails fast**. The scheme is the requested one.
+  Omitting it and writing ``"auto"`` are equivalent. Changing ``"reduced"``
+  to ``"general"`` requires a fresh sweep.
+
+  The sweep checks the names and contents of the interaction files and
+  mean-field archives. Their directories are independent. Set
+  ``[file.input.interaction] path_to_input`` for the interaction files
+  and ``[file.input] path_to_input`` for ``trans_mod`` or ``green_init``.
+  Each defaults to the directory containing the base TOML.
+
+  Older FLEX manifests that did not fingerprint the scheme and mean-field
+  inputs cannot be resumed, even with the same manifest version. Start
+  again in a fresh ``output_dir`` without ``--resume`` and with
+  ``[continuation] resume = false``.
+
+  Sweeps that solve the dynamic Eliashberg equation require manifest
   version **5** for the channel selection change (#404), or **6** if they
   use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
   the first rung has no seed. This applies both to ``run_eliashberg = true``
   with ``frequency = "dynamic"`` and to pairing within FLEX
   (``longitudinal_bond_pairing``). Other static and
-  FLEX-only sweeps still use and resume version **4**. If the version is incompatible,
+  FLEX-only sweeps still use version **4**. If the version is incompatible,
   start in a fresh ``output_dir`` without ``--resume`` and with
   ``[continuation] resume = false``.
   The summary is written atomically after every rung and the
