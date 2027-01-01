@@ -1717,10 +1717,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 感受率を誤って読み込むことがあります。
 
 * スピン軌道を有効にしない通常の ``chi0q_mode = "flex"`` では、入力ファイルの
-  既定値は ``chiq_s.npz``、``chiq_c.npz``、``green.npz`` です。FLEX の出力名を
+  既定値は ``chiq_s.npz``\ 、``chiq_c.npz``\ 、``green.npz`` です。FLEX の出力名を
   変えるときは、例えば ``[file.output] chiq_s = "spin"`` と
   ``[eliashberg] flex_chi_s = "spin.npz"`` のように入力名も合わせます。
-  ほかの組は ``chiq_c`` と ``flex_chi_c``、``green`` と ``flex_green`` です。
+  ほかの組は ``chiq_c`` と ``flex_chi_c``\ 、``green`` と ``flex_green`` です。
   動的ボンド計算では、2 つの感受率ファイルの代わりに ``flex_bond_archive``
   を読みます。
 * ファイル名は最初の段の前に検査されます。FLEX が書き出さない既存ファイルを
