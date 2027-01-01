@@ -1,7 +1,7 @@
 """Runs found in a directory, and runs without an input file.
 
 :func:`discover_run` opens the run of a directory: its H-wave input file
-(a ``*.toml`` file with an exact-case ``[mode]`` table) when it has one,
+(a ``*.toml`` file with a ``[mode]`` table) when it has one,
 else the output files found there and in its ``output`` subdirectory, by
 content. :func:`find_runs` lists the H-wave input files under a directory.
 
@@ -54,8 +54,8 @@ _NOTE = ("files are grouped by directory and content only; this does not prove "
 
 def _looks_like_input(path, kind=None):
     """Whether ``path`` is an H-wave input file: a text file of unknown
-    kind, at most 1 MiB, which parses as TOML (the whole file) with an
-    exact-case ``[mode]`` table, the rule of :func:`discover_run` and
+    kind, at most 1 MiB, which parses as TOML (the whole file) with a
+    ``[mode]`` table, the rule of :func:`discover_run` and
     :func:`find_runs`. A larger file is never parsed."""
     path = Path(path)
     if kind is None:
@@ -270,7 +270,6 @@ _OUTPUT_SUBDIR = "output"
 _SOLVER_KEYS = ("energy", "scf_status", "print_check", "green")
 
 _UNREADABLE_HINT = "fix it, or pass input_file= to choose the input"
-_OTHER_CASE = "not an input: the solver matches [mode] with its exact case"
 
 
 def _read_toml_candidate(path):
@@ -294,12 +293,9 @@ def _read_toml_candidate(path):
 
 def _not_an_input(raw):
     """Why the parsed TOML ``raw`` is not an H-wave input, or None when it
-    is one (an exact-case ``[mode]`` table, as ``open_run`` requires)."""
-    if isinstance(raw.get("mode"), dict):
+    is one (a ``[mode]`` table, in any case, as ``open_run`` requires)."""
+    if any(k.lower() == "mode" and isinstance(v, dict) for k, v in raw.items()):
         return None
-    if any(k != "mode" and k.lower() == "mode" and isinstance(v, dict)
-           for k, v in raw.items()):
-        return _OTHER_CASE
     return "not an input: no [mode] table"
 
 
@@ -353,8 +349,8 @@ def find_runs(root, *, recursive=True) -> tuple:
     """The H-wave input files under the directory ``root``, sorted by
     ``str(path)``.
 
-    An input file is a ``*.toml`` file that parses as TOML and has an
-    exact-case ``[mode]`` table (the solver's rule). With
+    An input file is a ``*.toml`` file that parses as TOML and has a
+    ``[mode]`` table. With
     ``recursive=False`` only the files directly in ``root`` are read.
 
     ``root`` is resolved first (it may be a symlink to a directory); below
@@ -422,8 +418,8 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
     wherever it points, as without ``input_file``) or once resolved. The other TOML files are not read.
 
     Otherwise every ``*.toml`` file directly in ``directory`` is read. The
-    ones with an exact-case ``[mode]`` table are H-wave input files (the
-    others are ignored; ``[Mode]`` is not read by the solver): one input
+    ones with a ``[mode]`` table are H-wave input files (the
+    others are ignored): one input
     file gives its run (:func:`open_run` with ``base_dir``); two or more
     raise AmbiguousRunError.
 

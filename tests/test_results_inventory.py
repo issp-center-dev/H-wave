@@ -393,13 +393,13 @@ class TestInventoryUHFk(_Case):
     def test_toml_that_is_not_an_input(self):
         tmp = self.tmpdir()
         path = tmp / "input.toml"
-        path.write_text('[Mode]\nmode = "UHFk"\n')
+        path.write_text('[model]\nmode = "UHFk"\n')
         inv = inventory(path)
         self.assertIsNone(inv.run)
         (entry,) = inv.unclaimed
         self.assertEqual([p for p in entry.problems if p.startswith("info: listed as")],
                          ["info: listed as a file, not opened as an H-wave input: not an "
-                          "input: the solver matches [mode] with its exact case"])
+                          "input: no [mode] table"])
         path.write_text("[mode\n")
         (entry,) = inventory(path).unclaimed
         self.assertTrue([p for p in entry.problems if "not valid TOML" in p])

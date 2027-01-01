@@ -99,8 +99,8 @@ not a proof of the ground state.
 
 各実行の ``input.toml`` は入力を次のように書き換えたものです。
 ``[file.input] path_to_input = ""`` と ``initial = "initial.npz"``\ 、
-``[mode.param] SubShape`` の設定（既存のキーはその綴りのまま置き換え）、
-``initial_uhf`` と ``initial_mode`` の削除、入力ファイル（相互作用の
+``[mode.param] SubShape`` の設定、セクションとキーの名前をこのマニュアルの綴りに
+統一、``initial_uhf`` と ``initial_mode`` の削除、入力ファイル（相互作用の
 ファイル、 ``geometry_uhf``, ``onebodyg_uhf``\ ）を ``inputs/`` に
 **コピー**\ （ ``[file.input.interaction] path_to_input = "inputs"``\ ）、
 ``[file.output] energy`` がなければ ``"energy.dat"`` を追加。元の TOML の
@@ -109,12 +109,8 @@ not a proof of the ground state.
 する出力名は拒否されます。入力はリンクではなくコピーなので、WORK を移動
 したり元のファイルを削除したりしても、実行と collect ができます。
 
-キーはソルバーと同じ大文字・小文字の規則で読みます。 ``[mode]``,
-``[file]``, ``[file.input]``, ``[file.output]`` の各テーブルとそのキーは
-大文字・小文字を区別し、 ``[mode.param]`` と ``[file.input.interaction]``
-のキーは区別しません。区別するテーブルで既知のキーの綴りが違う場合（例:
-``[file.input] Initial``\ ）は、ソルバーがそのキーを無視するため、正しい
-綴りを示して拒否します。
+セクションとキーは、ソルバーと同じく大文字・小文字を区別せずに読みます。未知の
+名前、誤ったテーブルにあるキー、大文字・小文字を変えて二度書いた名前は拒否します。
 
 同じ WORK に同じコマンド・同じ入力で ``prepare`` を再実行しても何も
 しません。コマンドや入力が違う場合、または ``prepare`` が書いたものでない

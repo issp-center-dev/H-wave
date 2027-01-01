@@ -9,6 +9,7 @@ import os
 
 import numpy as np
 
+from hwave import input_spec
 from hwave.solver import backend
 from hwave.solver import matsubara as ms
 from hwave.solver.eliashberg.input_keys import (
@@ -3415,9 +3416,7 @@ def solve_dynamic(input_dict):
                                             _archive_pair_space,
                                             _require_vertex_in_pair_space)
 
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    # CellShape / SubShape are case-insensitive keys (#306)
-    input_dict = canonicalize_shape_keys(input_dict)
+    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
 
     # spin-orbital mode has its own solver (issue #284); solve_dynamic is
     # publicly callable, so route a direct call there too (its configuration
@@ -3425,8 +3424,6 @@ def solve_dynamic(input_dict):
     if _resolve_spin_orbital_flag(input_dict):
         from hwave.solver.eliashberg import dynamic_so as eliashberg_dynamic_so
         return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
     read_max_iter(input_dict.get("eliashberg"))
     read_num_eigenvalues(input_dict.get("eliashberg"))
     from hwave.solver.eliashberg.output import check_dynamic_output_names

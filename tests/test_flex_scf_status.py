@@ -325,13 +325,12 @@ class TestPlain(_Base):
         self.assertEqual(t["iterations"], "3")
 
     def test_key_case_variant(self):
-        # [file.output] keys are matched with their exact case
+        # [file.output] keys are read in any case
         out = self._out("o")
         inp = _plain_input(out, IterationMax=3)
         inp["file"]["output"]["SCF_status"] = "x.dat"
         self._run(inp)
-        self.assertNotIn("x.dat", os.listdir(out))
-        t, _ = self._status(out)
+        t, _ = self._status(out, "x.dat")
         self.assertEqual(t["iterations"], "3")
 
     def test_run_return_unchanged(self):

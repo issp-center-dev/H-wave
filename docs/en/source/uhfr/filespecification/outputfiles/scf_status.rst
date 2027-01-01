@@ -171,9 +171,8 @@ The ``print_check`` log of ``log`` section (step, residual, energy,
 
 .. note::
 
-   The key name ``scf_status`` is matched exactly, like the other keys of
-   ``file.output``: ``SCF_Status`` is not the same key. Its value must be a
-   string, and the status file must not be the same file as another result
+   The value of ``scf_status`` must be a string, and the status file
+   must not be the same file as another result
    file of the run or the ``print_check`` file. Files are compared as they
    are written: after resolving the path (``./check.dat`` is ``check.dat``)
    and ignoring case on every platform (``Energy.dat`` is ``energy.dat``,

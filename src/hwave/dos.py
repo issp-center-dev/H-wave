@@ -15,6 +15,7 @@ import re
 import numpy as np
 
 import hwave
+from hwave import input_spec
 
 logger = logging.getLogger("hwave.dos")
 
@@ -238,9 +239,12 @@ def calc_dos(
 
     Raises
     ------
+    hwave.input_spec.InputError
+        If a section or key of ``input_dict`` is wrong
     ImportError
         If required libtetrabz package is not installed
     """
+    input_dict = input_spec.checked(input_dict, "hwave_dos", logger.name)
     try:
         import libtetrabz
     except ImportError:
@@ -267,10 +271,7 @@ def calc_dos(
         print("Lx, Ly, Lz, norb: ", Lx, Ly, Lz, norb)
         print("Lxsub, Lysub, Lzsub, norb: ", Lxsub, Lysub, Lzsub, norb)
 
-    # the interaction keys are case-insensitive ('geometry' == 'Geometry')
-    from hwave.qlmsio.keys import canonicalize_interaction_keys
-    input_info_dict = canonicalize_interaction_keys(
-        input_dict["file"]["input"]["interaction"])
+    input_info_dict = input_dict["file"]["input"]["interaction"]
     file_name = os.path.join(
         input_info_dict["path_to_input"], input_info_dict["Geometry"]
     )
@@ -352,6 +353,8 @@ If omitted, [ene_min - 0.2, ene_max + 0.2]""",
             input_dict = tomli.load(f)
     else:
         raise ValueError("Input file does not exist")
+    with input_spec.exit_on_input_error(logger.name):
+        input_dict = input_spec.checked(input_dict, "hwave_dos", logger.name)
 
     mu = None
     if args.subtract_mu:

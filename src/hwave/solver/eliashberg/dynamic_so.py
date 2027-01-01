@@ -66,6 +66,7 @@ import numpy as np
 from requests.structures import CaseInsensitiveDict
 from scipy.sparse.linalg import LinearOperator
 
+from hwave import input_spec
 from hwave.solver import backend
 from hwave.solver.eliashberg.dynamic import (
     _fix_gauge, _ir_axes_for_run, _ir_compress, _ir_keep_static_requested,
@@ -1160,16 +1161,12 @@ def solve_dynamic_so(input_dict):
     from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
     from hwave.solver import so_pairing, spin_orbital
 
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    # CellShape / SubShape are case-insensitive keys (#306)
-    input_dict = canonicalize_shape_keys(input_dict)
+    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
     t_start = time.time()
     # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
     # called directly, without a frequency key): check the configuration as a
     # dynamic one, before anything is read
-    eli_raw = {k: v for k, v in (input_dict.get("eliashberg", {}) or {}).items()
-               if str(k).lower() != "frequency"}
-    eli_raw["frequency"] = "dynamic"
+    eli_raw = dict(input_dict.get("eliashberg") or {}, frequency="dynamic")
     so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
     eli = CaseInsensitiveDict(eli_raw)
     # the options are checked before anything is read (issue #391)

@@ -272,6 +272,21 @@ class TestRunPara(_Tmp):
             fa.run_para(toml, T=0.1, start_G=start, work_dir=os.path.join(self.tmp, "r"))
         self.assertEqual(bs.call_args.kwargs["param"]["EPS"], 13)
 
+    def test_names_are_reported_once(self):
+        from hwave.input_spec import InputError
+        from hwave.solver import initial_facade as fa
+        toml = _square_v(self.dest(), param={"RndSeed": 3, "Nmat": 8})
+        with self.assertLogs(fa.__name__, "WARNING") as log, \
+                self.assertRaisesRegex(ValueError, "start_G"):
+            fa.run_para(toml, T=0.1, start_G=np.zeros(1), work_dir=self.tmp)
+        self.assertEqual(sum("'Nmat'" in line for line in log.output), 1, log.output)
+        wrong = _square_v(self.dest(), param={"Nmatt": 8})
+        for read in (fa.load_problem, fa.para_eps):
+            with self.subTest(read=read.__name__), self.assertRaises(InputError) as cm:
+                read(wrong)
+            self.assertEqual([f.key for f in cm.exception.findings], ["Nmatt"])
+            self.assertTrue(str(cm.exception).startswith(str(wrong)))
+
     def test_run_para_drives_the_solver_on_the_primitive_cell(self):
         from hwave.solver import initial_facade as fa
         toml = _square_v(self.dest(), subshape=(2, 2, 1))

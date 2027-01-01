@@ -110,6 +110,19 @@ class TestReadChemicalPotentialAbsent(unittest.TestCase):
         self.assertIsNone(result)
 
 
+class TestCalcDosInput(unittest.TestCase):
+    """calc_dos refuses a wrong key name before it needs libtetrabz."""
+
+    def test_wrong_key(self):
+        from unittest import mock
+        from hwave.dos import calc_dos
+        from hwave.input_spec import InputError
+
+        with mock.patch.dict("sys.modules", libtetrabz=None), \
+                self.assertRaisesRegex(InputError, "CellShapes"):
+            calc_dos({"mode": {"param": {"CellShapes": [2, 2, 1]}}})
+
+
 class TestCalcDosMuShift(unittest.TestCase):
     """calc_dos(mu=X) shifts the energy axis by exactly X."""
 

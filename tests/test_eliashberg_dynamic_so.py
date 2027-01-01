@@ -1390,7 +1390,7 @@ class TestRefusals(unittest.TestCase):
     def test_case_insensitive_frequency_dispatch(self):
         """``Frequency = "dynamic"`` reaches the spin-orbital dynamic solver
         (the configuration checks read it case-insensitively)."""
-        self._refused("matsubara_basis", {"Frequency": "dynamic",
+        self._refused("matsubara_basis", {"frequency": None, "Frequency": "dynamic",
                                           "matsubara_basis": "dlr"})
 
     def test_tsweep(self):

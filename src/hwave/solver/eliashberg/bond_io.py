@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.lib import format as _npfmt
 
+from hwave import input_spec
+
 logger = logging.getLogger("qlms").getChild("solver").getChild("eliashberg_bond")
 
 
@@ -602,13 +604,9 @@ def solve_dynamic_bond(input_dict):
     from hwave.solver.eliashberg import dynamic as _ed
     from hwave.solver import flex_bond as _fb
 
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    # CellShape / SubShape are case-insensitive keys (#306)
-    input_dict = canonicalize_shape_keys(input_dict)
+    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
     # publicly callable, so guard the unsupported mode here too (issue #83)
     reject_spin_orbital_mode(input_dict)
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
     from hwave.solver.eliashberg.output import check_dynamic_output_names
     check_dynamic_output_names(input_dict)
     mode_param = input_dict["mode"]["param"]

@@ -11,45 +11,22 @@ directory is therefore, in this order:
    file (``"run_record"``);
 3. the directory of the TOML file (``"toml_directory"``).
 
-Output names follow the solvers exactly: ``[file.output]`` and
-``[log] print_check`` keys are matched with their exact case, as the solvers
-read them (uhfk.py:1796-1897, uhfr.py:1271-1375, uhfk.py:816-823,
-uhfr.py:575-577); a key that differs only in case is not written by the
-solver, so it is not configured here, and it is listed in
-``Run.meta["ignored_output_keys"]``. RPA (rpa.py ``RPA.save_results``) and
-FLEX (flex.py ``FLEX.save_results``) read their ``[file.output]`` keys the
-same way and have no ``print_check``.
+Output names follow the solvers (uhfk.py, uhfr.py, rpa.py, flex.py
+``save_results``). RPA and FLEX have no ``print_check``.
 
 One input file can serve a solver and hwave_sc: the outputs of an
 ``[eliashberg]`` table (``eliashberg:eigenvalue``, ``eliashberg:gap``,
 ``eliashberg:gap_npz``, ``eliashberg:gap_dynamic``) are resolved for any
 mode, also for one no solver has (such as ``mode = "SC"``, which hwave_sc
-accepts because it never reads ``[mode] mode``). hwave_sc reads the keys of
-``[eliashberg]`` case-insensitively, and so does :meth:`Run.eliashberg`. A
-table with two spellings of one key, which hwave_sc refuses, is refused when
-one of its keys or outputs is asked for (the solver's own outputs are read);
-in spin-orbital mode the last spelling is used, as in hwave_sc.
+accepts because it never reads ``[mode] mode``).
 
-:attr:`Run.config` reads each layer of the TOML file the way the solver
-does:
-
-* exact-case: the top-level tables ``[mode]``, ``[file]``, ``[log]``
-  (qlms.py:98-111), the keys of ``[mode]`` (qlms.py:20-53: a key in other
-  case makes the solver stop), of ``[file]`` (qlms.py:104-111), of
-  ``[file.input]`` (UHFk: read_input_k.py:152-190; UHFr: ``path_to_input``
-  and ``interaction``, qlms.py:108, 146), of ``[file.output]`` and of
-  ``[log]``;
-* case-insensitive: ``[mode.param]`` (``ParamDict``, base.py:16,
-  qlms.py:137) and ``[file.input.interaction]`` (qlms.py:146-149;
-  read_input_k.py:93). UHFr also matches ``[file.input]`` ``initial`` and
-  ``onebodyg`` in any case (qlms.py:155-159); in :attr:`Run.config` that
-  table stays exact-case, so look these two up case-insensitively.
-
-A key of an exact-case layer that matches a key the solver reads only when
-case is ignored is not read by the solver. It is listed in
-``Run.meta["ignored_keys"]`` (which also holds the ``ignored_output_keys``)
-and logged once as a WARNING. A ``[Mode]`` table in other case is an
-UnsupportedLayoutError, as the solver stops without a ``[mode]`` table.
+:attr:`Run.config` has the sections and keys in the spelling of
+:mod:`hwave.input_spec`, as the programs read them: their case in the file
+does not matter, and a file that gives one name in two spellings is an
+UnsupportedLayoutError, as the programs refuse it. An unknown or misplaced
+name, which the programs refuse as well, does not prevent a run from being
+opened (an earlier version may have produced it): it is listed in
+``Run.meta["ignored_keys"]`` and logged once as a WARNING.
 """
 from __future__ import annotations
 
@@ -67,6 +44,7 @@ import tomli
 from requests.structures import CaseInsensitiveDict
 
 import hwave
+from hwave import input_spec
 from hwave.results._frozen import _read_only
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, RunRecordError,
@@ -118,7 +96,7 @@ _NO_DEFAULT = object()
 #: modes whose outputs are resolved
 SUPPORTED_MODES = ("UHFr", "UHFk", "RPA", "FLEX")
 
-#: ``[file.output]`` keys each solver reads (exact case)
+#: ``[file.output]`` keys each solver reads
 _OUTPUT_KEYS = {
     "UHFr": ("path_to_output", "energy", "eigen", "green", "initial", "fij",
              "scf_status"),
@@ -128,11 +106,6 @@ _OUTPUT_KEYS = {
     "FLEX": ("path_to_output", "energy", "chi0q", "chiq", "chiq_s", "chiq_c",
              "sigma", "green", "longitudinal_bond", "scf_status"),
 }
-
-#: ``[log]`` keys each solver reads (exact case); RPA and FLEX write no
-#: ``print_check`` trace
-_LOG_KEYS = {"UHFr": ("print_check",), "UHFk": ("print_check",),
-             "RPA": (), "FLEX": ()}
 
 #: the defaults of hwave_sc for the output names (eliashberg/static.py
 #: ``_read_static_options``; dynamic.py and dynamic_so.py read the same keys)
@@ -194,8 +167,8 @@ def _exact_copy(obj):
 
 
 def _solver_view(raw):
-    """``raw`` with the solver's case rules: CaseInsensitiveDicts at
-    ``[mode.param]`` and ``[file.input.interaction]``, plain dicts
+    """``raw`` with CaseInsensitiveDicts at ``[mode.param]`` and
+    ``[file.input.interaction]``, as the solvers hold them, and plain dicts
     elsewhere."""
     config = _exact_copy(raw)
     mode = config.get("mode")
@@ -208,50 +181,21 @@ def _solver_view(raw):
     return config
 
 
-#: the top-level tables qlms.run reads (qlms.py:98-104), exact-case
-_TOP_TABLES = ("mode", "file", "log")
-#: the keys of [file] qlms.run reads (qlms.py:104-111)
-_FILE_KEYS = ("input", "output")
-#: the exact-case [file.input] keys of each solver: UHFk read_input_k.py:93,
-#: 152-190; UHFr qlms.py:108, 146 (UHFr matches initial and onebodyg in any
-#: case, qlms.py:155-159, so they are not listed)
-_INPUT_KEYS = {
-    "UHFk": ("path_to_input", "interaction", "initial", "initial_uhf",
-             "initial_mode", "geometry_uhf", "onebodyg_uhf"),
-    "UHFr": ("path_to_input", "interaction"),
-}
-# RPA and FLEX read [file.input] through the UHFk reader (qlms.py:195-221);
-# trans_mod, green_init and chi0q_init, which they match in any case
-# (rpa.py ``_case_insensitive_file_input``), are not listed
-_INPUT_KEYS["RPA"] = _INPUT_KEYS["FLEX"] = _INPUT_KEYS["UHFk"]
-
-
-def _case_variants(table, keys, where, is_table=False):
-    """The entries of ``table`` that equal one of ``keys`` only when case
-    is ignored."""
-    lower = {k.lower() for k in keys}
-    found = []
-    for key in table:
-        if key not in keys and key.lower() in lower:
-            found.append("[{}]".format(key) if is_table else "{} {}".format(where, key))
-    return found
-
-
-def _ignored_input_keys(raw, mode):
-    """The keys of the exact-case layers above [file.output] and [log]
-    that the solver does not read because of their case."""
-    from hwave.qlms import MODE_TABLE_KEYS
-    ignored = _case_variants(raw, _TOP_TABLES, "", is_table=True)
-    info_mode = raw.get("mode")
-    if isinstance(info_mode, dict):
-        ignored += _case_variants(info_mode, MODE_TABLE_KEYS, "[mode]")
-    info_file = raw.get("file")
-    if isinstance(info_file, dict):
-        ignored += _case_variants(info_file, _FILE_KEYS, "[file]")
-        info_input = info_file.get("input")
-        if isinstance(info_input, dict) and mode in _INPUT_KEYS:
-            ignored += _case_variants(info_input, _INPUT_KEYS[mode], "[file.input]")
-    return ignored
+def _canonical(raw, toml):
+    """``raw`` in the spelling of ``hwave.input_spec``, and the names no
+    program reads (``"[table] key"``). Values and the mode are not judged
+    here: the run exists, and its outputs are to be read."""
+    raw, findings = input_spec.normalise(raw, "hwave")
+    ignored = []
+    for finding in findings:
+        if finding.code == "duplicate-key":
+            raise UnsupportedLayoutError("{} (in {})".format(finding.message, toml),
+                                         path=toml, hint="keep one spelling")
+        if finding.code in ("unknown-key", "unknown-section", "misplaced-key"):
+            logger.warning("%s: %s", toml, finding.message)
+            ignored.append("[{}] {}".format(finding.table, finding.key)
+                           if finding.table else finding.key)
+    return raw, ignored
 
 
 @dataclass(frozen=True)
@@ -274,20 +218,19 @@ class Run:
         The canonical path of the input TOML file; None for a run opened
         without it (``config_source == "none"``).
     config : Mapping
-        Read-only. The TOML content, with the case rules of the solver
-        (module text): ``config["mode"]["param"]`` and ``config["file"]
-        ["input"]["interaction"]`` are matched case-insensitively, every
-        other table with its exact case. Every table is a read-only mapping
-        (``types.MappingProxyType``) and every array a tuple, so the readers,
-        which consult it after :func:`open_run`, see the file as it was read.
-        Use ``dict(...)`` or a deep copy for a mutable one.
+        Read-only. The TOML content, with the sections and keys in the
+        spelling of :mod:`hwave.input_spec`, whatever their case in the
+        file. ``config["mode"]["param"]`` and ``config["file"]["input"]
+        ["interaction"]`` can be looked up in any case. Every table is a
+        read-only mapping (``types.MappingProxyType``) and every array a
+        tuple, so the readers, which consult it after :func:`open_run`, see
+        the file as it was read. Use ``dict(...)`` or a deep copy for a
+        mutable one.
     mode : str or None
         ``[mode] mode`` (e.g. ``"UHFk"``); None without the input file.
     spin_orbital : bool or None
-        ``[mode] enable_spin_orbital``, parsed as the solvers do (exact-case
-        key); None without the input file. hwave_sc matches the key in any
-        case; the readers of its outputs follow that rule, so for a key in
-        other case this attribute and the hwave_sc readers can differ.
+        ``[mode] enable_spin_orbital``, parsed as the solvers do; None
+        without the input file.
     output_dir : Path
         ``root / path_to_output``.
     outputs : Mapping[str, Path]
@@ -321,13 +264,8 @@ class Run:
         Other modes have only these.
     meta : Mapping
         Read-only. Notes: ``run_record_path``, ``run_record_note`` (a record bypassed by
-        ``base_dir=``), ``unsupported_mode``, ``ignored_output_keys`` (keys
-        in other case, which the solver does not read), ``ignored_keys``
-        (every such key of an exact-case layer, these included, and the
-        earlier of two spellings of an ``[eliashberg]`` key in spin-orbital
-        mode), ``duplicate_eliashberg_keys`` (hwave_sc's refusal of an
-        ``[eliashberg]`` table with two spellings of one key; reading its
-        outputs is then refused),
+        ``base_dir=``), ``unsupported_mode``, ``ignored_keys`` (the unknown and
+        misplaced names, which no program reads),
         ``invalid_output_keys`` (a value that is not a file name) and
         ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
         not resolved for a spin-resolved Transfer). Without the input file,
@@ -392,11 +330,7 @@ class Run:
         """The file of output ``key``. Raises MissingOutputError when the
         output is not configured, or when its file does not exist, and
         AmbiguousRunError when the run, opened without its input file, has
-        several candidate files for ``key``. An ``eliashberg:`` output of a
-        table hwave_sc refuses for two spellings of one key raises
-        UnsupportedLayoutError."""
-        if key.startswith("eliashberg:"):
-            self._refuse_duplicate_eliashberg()
+        several candidate files for ``key``."""
         found = self.candidates.get(key, ())
         if len(found) >= 2:
             hint = "pass the input TOML file"
@@ -450,35 +384,18 @@ class Run:
         return path
 
     def param(self, name, default=_NO_DEFAULT):
-        """``[mode.param] name`` as the program that reads the run's mode
-        reads it: case-insensitively for the solver modes
-        (:data:`SUPPORTED_MODES`, ``ParamDict``), with its exact case for a
-        mode no solver has (such as ``"SC"``), whose only reader is
-        hwave_sc, which reads ``[mode.param]`` with its exact case
-        (eliashberg/static.py ``_read_mode_params``, dynamic.py,
-        dynamic_so.py) except ``CellShape`` and ``SubShape``, which it reads
-        case-insensitively. When the key is absent, ``default`` is returned if
-        the caller gives one, else the solver default of the run's mode
-        (:data:`MODE_PARAM_DEFAULTS` for RPA and FLEX,
-        :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else ``None``
-        (also for every key of a mode no solver has). ``2Sz = "free"``
-        gives ``None``, as in the solver. ``EPS`` is returned as written
-        (the exponent). A run opened without its input file raises
-        MissingConfigError."""
+        """``[mode.param] name``, in any case. When the key is absent,
+        ``default`` is returned if the caller gives one, else the solver
+        default of the run's mode (:data:`MODE_PARAM_DEFAULTS` for RPA and
+        FLEX, :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else
+        ``None`` (also for every key of a mode no solver has).
+        ``2Sz = "free"`` gives ``None``, as in the solver. ``EPS`` is
+        returned as written (the exponent). A run opened without its input
+        file raises MissingConfigError."""
         if self.config_free:
             self._refuse_config("[mode.param] {}".format(name))
         params = self.config.get("mode", {}).get("param", {})
-        if self.mode in SUPPORTED_MODES:
-            found = name in params
-        elif name.lower() in ("cellshape", "subshape"):
-            # hwave_sc reads these two case-insensitively (#306)
-            self._refuse_duplicate_shape(name)
-            name = next((key for key in params
-                         if key.lower() == name.lower()), name)
-            found = name in params
-        else:
-            found = any(key == name for key in params)
-        if found:
+        if name in params:
             value = params[name]
         elif default is not _NO_DEFAULT:
             value = default
@@ -492,36 +409,12 @@ class Run:
             value = None
         return value
 
-    def _refuse_duplicate_shape(self, name):
-        """UnsupportedLayoutError when the input wrote ``CellShape`` /
-        ``SubShape`` in two spellings (hwave_sc refuses such a file)."""
-        for canon, text in self.meta.get("duplicate_shape_keys", {}).items():
-            if canon.lower() == name.lower():
-                raise UnsupportedLayoutError(
-                    "{} (in {})".format(text, self.input_path),
-                    path=self.input_path,
-                    hint="keep one spelling of {}".format(canon))
-
-    def _refuse_duplicate_eliashberg(self):
-        """UnsupportedLayoutError when the ``[eliashberg]`` table wrote a key
-        in two spellings and hwave_sc refuses it."""
-        text = self.meta.get("duplicate_eliashberg_keys")
-        if text is not None:
-            raise UnsupportedLayoutError(
-                "{} (in {})".format(text, self.input_path), path=self.input_path,
-                hint="keep one spelling of each key")
-
     def eliashberg(self, name, default=None):
-        """``[eliashberg] name``, in any case, as hwave_sc reads it.
-        ``default`` when the key, or the table, is absent: hwave_sc's
-        defaults are not applied here. A table with two spellings of one key
-        raises UnsupportedLayoutError, as hwave_sc refuses it; in spin-orbital
-        mode the last one is returned, as in hwave_sc, and the others are
-        listed in ``meta["ignored_keys"]``. A run opened without its input
-        file raises MissingConfigError."""
+        """``[eliashberg] name``, in any case. ``default`` when the key, or
+        the table, is absent: hwave_sc's defaults are not applied here. A run
+        opened without its input file raises MissingConfigError."""
         if self.config_free:
             self._refuse_config("[eliashberg] {}".format(name))
-        self._refuse_duplicate_eliashberg()
         table = self.config.get("eliashberg")
         if not isinstance(table, Mapping):
             return default
@@ -627,16 +520,6 @@ def _resolve_outputs(mode, info_output, info_log, info_param, spin_orbital,
                      output_dir, meta):
     """``{key: Path}`` of the files the ``mode`` solver writes."""
     known = _OUTPUT_KEYS[mode]
-    ignored = []
-    for where, table, keys in (("[file.output]", info_output, known),
-                               ("[log]", info_log, _LOG_KEYS[mode])):
-        lower = {k.lower(): k for k in keys}
-        for key in table:
-            if key not in keys and key.lower() in lower:
-                ignored.append("{} {}".format(where, key))
-    for entry in ignored:
-        logger.warning("%s is not read by the solver: keys are matched with their "
-                       "exact case", entry)
     invalid = []
 
     def name(table, where, key, default=None):
@@ -657,8 +540,6 @@ def _resolve_outputs(mode, info_output, info_log, info_param, spin_orbital,
     if mode in ("RPA", "FLEX"):
         _resolve_k_outputs(mode, out, name, info_output, info_param, spin_orbital,
                            output_dir, outputs)
-        if ignored:
-            meta["ignored_output_keys"] = tuple(ignored)
         if invalid:
             meta["invalid_output_keys"] = tuple(invalid)
         return outputs
@@ -696,8 +577,6 @@ def _resolve_outputs(mode, info_output, info_log, info_param, spin_orbital,
     check = name(info_log, "[log]", "print_check")
     if check:
         outputs["print_check"] = output_dir / check
-    if ignored:
-        meta["ignored_output_keys"] = tuple(ignored)
     if invalid:
         meta["invalid_output_keys"] = tuple(invalid)
     return outputs
@@ -739,10 +618,9 @@ def _resolve_k_outputs(mode, out, name, info_output, info_param, spin_orbital,
         outputs["scf_status"] = output_dir / status
 
 
-def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored):
+def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta):
     """The hwave_sc outputs of an ``[eliashberg]`` table into ``outputs``;
     returns ``[mode] enable_spin_orbital`` as hwave_sc reads it."""
-    ignored += _case_variants(raw, ("eliashberg",), "", is_table=True)
     eli = raw.get("eliashberg")
     if eli is None:
         return False
@@ -751,35 +629,15 @@ def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored
                                      path=toml)
     from hwave.solver.spin_orbital import resolve_flag
     try:
-        # hwave_sc matches the [mode] key case-insensitively
-        # (eliashberg/config.py _resolve_spin_orbital_flag)
         spin_orbital = resolve_flag(info_mode)
     except (TypeError, ValueError) as exc:
         raise UnsupportedLayoutError(
             "[mode] enable_spin_orbital in {}, as hwave_sc reads it: {}".format(
                 toml, exc), path=toml) from None
-    from hwave.solver.eliashberg.input_keys import (
-        ELIASHBERG_KEYS, canonicalize_eliashberg_table)
-    if spin_orbital:
-        # hwave_sc reads the last of two spellings of one key
-        known = {name.lower() for name in ELIASHBERG_KEYS}
-        last = {key.lower(): key for key in eli}
-        ignored += ["[eliashberg] {}".format(key) for key in eli
-                    if key.lower() in known and last[key.lower()] != key]
-    else:
-        try:
-            canonicalize_eliashberg_table(eli)
-        except ValueError as exc:
-            # the solver's own outputs stay readable: Run.path and
-            # Run.eliashberg refuse the hwave_sc ones
-            meta["duplicate_eliashberg_keys"] = str(exc)
-            logger.warning("%s hwave_sc refuses this table (%s), and so do the readers "
-                           "of its outputs", exc, toml)
-    table = CaseInsensitiveDict(eli)
     invalid = []
 
     def name(key, default):
-        value = table.get(key, default)
+        value = eli.get(key, default)
         if not isinstance(value, str):
             invalid.append("[eliashberg] {}".format(key))
             return None
@@ -787,7 +645,7 @@ def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored
 
     eigenvalue = name("output_eigenvalue", _ELIASHBERG_EIGENVALUE)
     gap = name("output_gap", _ELIASHBERG_GAP)
-    frequency = table.get("frequency", "static")
+    frequency = eli.get("frequency", "static")
     if eigenvalue:
         outputs["eliashberg:eigenvalue"] = output_dir / eigenvalue
     if gap:
@@ -854,15 +712,9 @@ def open_run(toml_path, *, base_dir=None):
         raise UnsupportedLayoutError("{} is not a valid TOML file: {}".format(toml, exc),
                                      path=toml) from None
 
-    # the tables and keys that place the files are read as qlms.run reads them
+    raw, ignored = _canonical(raw, toml)
     info_mode = raw.get("mode")
     if not isinstance(info_mode, dict):
-        variants = [k for k in raw if k.lower() == "mode" and isinstance(raw[k], dict)]
-        if variants:
-            raise UnsupportedLayoutError(
-                "{} has no [mode] table: [{}] is not read, the solver matches the "
-                "table names with their exact case (qlms.py:103, 122-124)"
-                .format(toml, variants[0]), path=toml)
         raise UnsupportedLayoutError("{} has no [mode] table; it is not an H-wave input "
                                      "file".format(toml), path=toml)
     mode = info_mode.get("mode")
@@ -880,27 +732,12 @@ def open_run(toml_path, *, base_dir=None):
 
     from hwave.solver.spin_orbital import resolve_flag
     try:
-        # [mode] keys are exact-case for the solver (qlms.py:26-53), which
-        # resolve_flag itself does not enforce
-        spin_orbital = resolve_flag(
-            {k: v for k, v in info_mode.items() if k == "enable_spin_orbital"},
-            allow_float=(mode == "UHFk"))
+        spin_orbital = resolve_flag(info_mode, allow_float=(mode == "UHFk"))
     except (TypeError, ValueError) as exc:
         raise UnsupportedLayoutError("[mode] enable_spin_orbital in {}: {}".format(toml, exc),
                                      path=toml) from None
 
     meta = {}
-    # two spellings of CellShape / SubShape: hwave_sc refuses the file, but
-    # the solver view below holds one spelling, so note them here (raw table)
-    from hwave.solver.eliashberg.config import _SHAPE_KEYS, find_shape_key
-    duplicate_shape = {}
-    for canon in _SHAPE_KEYS:
-        try:
-            find_shape_key(info_param, canon)
-        except ValueError as exc:
-            duplicate_shape[canon] = str(exc)
-    if duplicate_shape:
-        meta["duplicate_shape_keys"] = MappingProxyType(duplicate_shape)
     record = None
     if base_dir is not None:
         root = Path(os.fspath(base_dir)).resolve()
@@ -922,10 +759,6 @@ def open_run(toml_path, *, base_dir=None):
     logger.debug("run %s: base directory %s (source: %s)", toml, root, source)
 
     output_dir = root / path_to_output
-    ignored = _ignored_input_keys(raw, mode)
-    for entry in ignored:
-        logger.warning("%s is not read by the solver: keys are matched with their "
-                       "exact case", entry)
     if mode in SUPPORTED_MODES:
         outputs = _resolve_outputs(mode, info_output, info_log,
                                    CaseInsensitiveDict(info_param), spin_orbital,
@@ -933,15 +766,8 @@ def open_run(toml_path, *, base_dir=None):
     else:
         outputs = {}
         meta["unsupported_mode"] = mode
-    ignored += list(meta.get("ignored_output_keys", ()))
-    eli_ignored = []
     sc_spin_orbital = _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs,
-                                          meta, eli_ignored)
-    for entry in eli_ignored:
-        logger.warning("%s is not used: [eliashberg] keys are matched in any case, "
-                       "and in spin-orbital mode the last of two spellings of one key "
-                       "is read, as in hwave_sc", entry)
-    ignored += eli_ignored
+                                          meta)
     if ignored:
         meta["ignored_keys"] = tuple(ignored)
 

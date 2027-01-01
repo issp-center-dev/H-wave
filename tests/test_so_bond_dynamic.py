@@ -431,7 +431,9 @@ class TestEntry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             inp = _calc_case(d, F.SU2_4X4, max_iter=5000)
             lam = dynamic_so.solve_dynamic_so(inp)
-            eli = dict(inp["eliashberg"], solver_mode="iteration")
+            eli = {key: value for key, value in inp["eliashberg"].items()
+                   if key.lower() != "solver_mode"}
+            eli["solver_mode"] = "iteration"
             it = dynamic_so.solve_dynamic_so(dict(inp, eliashberg=eli))
         self.assertGreater(abs(lam), 1e-3)
         self.assertAlmostEqual(it, lam, delta=1e-6)

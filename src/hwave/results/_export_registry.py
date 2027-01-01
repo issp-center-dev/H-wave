@@ -1263,7 +1263,7 @@ def _mode_matches(entry, run):
 
 def _configured_extra_keys(run):
     """Output keys configured but never in ``run.outputs``: UHFk
-    ``export_hamiltonian`` from ``[file.output]`` (exact case)."""
+    ``export_hamiltonian`` from ``[file.output]``."""
     if run.mode != "UHFk":
         return ()
     file_table = run.config.get("file")

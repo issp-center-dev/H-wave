@@ -98,8 +98,8 @@ TOML file itself. Options:
 
 Each run's ``input.toml`` is the input rewritten as follows:
 ``[file.input] path_to_input = ""`` and ``initial = "initial.npz"``;
-``[mode.param] SubShape`` set (an existing key is replaced in its own
-spelling); ``initial_uhf`` and ``initial_mode`` removed; every input file
+``[mode.param] SubShape`` set; sections and keys written in the spelling of
+this manual; ``initial_uhf`` and ``initial_mode`` removed; every input file
 (the interaction files, ``geometry_uhf``, ``onebodyg_uhf``) **copied** into
 ``inputs/``, with ``[file.input.interaction] path_to_input = "inputs"``;
 ``[file.output] energy = "energy.dat"`` added when absent. Comments of the
@@ -109,12 +109,8 @@ overwrite the run directory's own files. Because the inputs are copied, not
 linked, WORK can be moved, or its sources deleted, and still be run and
 collected.
 
-Keys are read with the solver's case rules: the tables ``[mode]``,
-``[file]``, ``[file.input]``, ``[file.output]`` and their keys are
-case-sensitive, ``[mode.param]`` and ``[file.input.interaction]`` keys are
-not. A case variant of a known key in a case-sensitive table (for example
-``[file.input] Initial``) is refused with the correct spelling, because the
-solver would ignore it.
+Sections and keys are read in any case, as the solver does. An unknown name,
+a key in the wrong table and a name given twice in different case are refused.
 
 Running ``prepare`` again with the same command and inputs on its own WORK
 does nothing; a different command, changed inputs or a non-empty directory

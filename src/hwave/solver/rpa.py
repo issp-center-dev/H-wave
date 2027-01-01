@@ -27,6 +27,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 #import read_input_k
+from hwave import input_spec
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.vertex_table import fierz_coefficients, ring_spin_table
@@ -6771,9 +6772,14 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     ------
     RuntimeError
         If input_dict is None.
+    hwave.input_spec.InputError
+        If the names in input_dict are refused or the mode is not "RPA".
+        Nothing is written in this case.
 
     Notes
     -----
+    input_dict is not changed. Keys may be in any case.
+
     The input dictionary should contain the following sections:
     - log: Logging configuration
         - print_level: Verbosity level (default: 1)
@@ -6798,13 +6804,20 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     if input_dict is None:
         raise RuntimeError("input_dict not passed")
 
+    input_dict = input_spec.checked(input_dict, "hwave", logger.name)
+    mode = input_dict["mode"]["mode"]
+    if mode != "RPA":
+        raise input_spec.InputError([input_spec.Finding(
+            "error", "wrong-mode", "mode is incorrect: mode={}. This function runs "
+            "'RPA' only.".format(mode), "mode", "mode")])
+
     # Initialize information about log
     info_log = input_dict.get("log", {})
     info_log["print_level"] = info_log.get("print_level", 1)
     info_log["print_step"] = info_log.get("print_step", 1)
 
     # Initialize information about mode
-    info_mode = input_dict.get("mode", {})
+    info_mode = input_dict["mode"]
     info_file = input_dict.get("file", {"input": {}, "output": {}})
     # Initialize information about input files
     info_inputfile = info_file.get("input", {})
@@ -6816,40 +6829,28 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     path_to_output = info_outputfile["path_to_output"]
     os.makedirs(path_to_output, exist_ok=True)
 
-    if "mode" not in info_mode:
-        logger.error("mode is not defined in [mode].")
-        sys.exit(1)
+    logger.info("RPA mode")
 
-    mode = info_mode["mode"]
+    logger.info("Read interaction definitions from files")
+    read_io = read_input_k.QLMSkInput(info_inputfile)
+    ham_info = read_io.get_param("ham")
 
-    if mode == "RPA":
-        logger.info("RPA mode")
+    solver = RPA(ham_info, info_log, info_mode)
 
-        logger.info("Read interaction definitions from files")
-        read_io = read_input_k.QLMSkInput(info_inputfile)
-        ham_info = read_io.get_param("ham")
+    green_info = read_io.get_param("green")
+    green_info.update( solver.read_init(info_inputfile) )
 
-        solver = RPA(ham_info, info_log, info_mode)
+    # an unusable output name is refused before any work
+    solver.check_output_paths(info_outputfile)
 
-        green_info = read_io.get_param("green")
-        green_info.update( solver.read_init(info_inputfile) )
+    logger.info("Start RPA calculation")
+    solver.solve(green_info, path_to_output)
 
-        # an unusable output name is refused before any work
-        solver.check_output_paths(info_outputfile)
+    logger.info("Save calculation results")
+    solver.save_results(info_outputfile, green_info)
 
-        logger.info("Start RPA calculation")
-        solver.solve(green_info, path_to_output)
+    logger.info("all done.")
 
-        logger.info("Save calculation results")
-        solver.save_results(info_outputfile, green_info)
-
-        logger.info("all done.")
-
-    else:
-        logger.error("mode is incorrect: mode={}.".format(mode))
-        sys.exit(1)
-
-    pass
 
 if __name__ == '__main__':
 
@@ -6871,4 +6872,5 @@ if __name__ == '__main__':
         print(e)
         sys.exit(1)
 
-    run(input_dict=params)
+    with input_spec.exit_on_input_error("run"):
+        run(input_dict=params)

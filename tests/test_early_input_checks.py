@@ -15,6 +15,7 @@ import unittest
 from unittest import mock
 
 import hwave.qlms as qlms
+from hwave.input_spec import InputError
 from hwave.solver import rpa as sol_rpa
 from hwave.solver.flex import FLEX
 from hwave.solver.rpa import RPA
@@ -86,17 +87,17 @@ class EarlyInputChecks(unittest.TestCase):
 
     # --- [mode] mode -------------------------------------------------------
 
-    def test_unknown_mode_exits_with_status_1(self):
+    def test_unknown_mode_is_refused(self):
         for name in ("bogus", "uhfk"):
             params = self._input("UHFk")
             params["mode"]["mode"] = name
-            for run, logger in ((qlms.run, "qlms"), (sol_rpa.run, "run")):
-                with self.subTest(name=name, logger=logger), \
-                        self.assertLogs(logger, logging.ERROR) as log, \
-                        self.assertRaises(SystemExit) as cm:
-                    run(input_dict=copy.deepcopy(params))
-                self.assertEqual(cm.exception.code, 1)
-                self.assertIn("mode is incorrect: mode=" + name, "\n".join(log.output))
+            text = "mode is incorrect: mode=" + name
+            with self.subTest(name=name, run="qlms.run"), \
+                    self.assertRaisesRegex(InputError, text):
+                qlms.run(input_dict=copy.deepcopy(params))
+            with self.subTest(name=name, run="rpa.run"), \
+                    self.assertRaisesRegex(InputError, text):
+                sol_rpa.run(input_dict=copy.deepcopy(params))
 
     # --- Ncond and 2Sz of the UHF solvers ----------------------------------
 
@@ -273,6 +274,28 @@ class EarlyInputChecks(unittest.TestCase):
         with mock.patch.object(RPA, "solve", side_effect=_Stop), \
                 self.assertRaisesRegex(ValueError, "chiq = 3"):
             sol_rpa.run(input_dict=self._input("RPA", output={"chiq": 3}))
+
+    def test_rpa_module_run_checks_the_names(self):
+        """It is another entry to the solver, with the rules of ``hwave``."""
+        output = os.path.join(self.dir, "output")
+        wrong = self._input("RPA", {"Nmatt": 8})
+        with self.assertRaisesRegex(InputError, "Nmatt"):
+            sol_rpa.run(input_dict=wrong)
+        with self.assertRaisesRegex(InputError, "mode=UHFk.*'RPA' only"):
+            sol_rpa.run(input_dict=self._input("UHFk"))
+        self.assertFalse(os.path.exists(output))
+
+        params = self._input("RPA")
+        params["mode"]["param"]["nmat"] = params["mode"]["param"].pop("Nmat")
+        params["FILE"] = params.pop("file")
+        del params["log"]["print_level"]
+        given = copy.deepcopy(params)
+        with mock.patch.object(RPA, "solve", autospec=True, side_effect=_Stop) as solve, \
+                self.assertRaises(_Stop):
+            sol_rpa.run(input_dict=params)
+        self.assertEqual(solve.call_args.args[0].nmat, 16)
+        self.assertEqual(params, given)
+        self.assertTrue(os.path.isdir(output))
 
     def test_unused_chiq_name_is_not_looked_at(self):
         for value in (False, "chiq"):

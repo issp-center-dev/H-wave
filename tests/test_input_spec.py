@@ -364,13 +364,6 @@ class TestAgainstTheSources(unittest.TestCase):
         self.assertEqual(
             {name.lower() for name in _listed(table, "UHFr")} | {"initial", "onebodyg"},
             set(QLMSInput.valid_namelist))
-        # the names qlms.run accepts for UHFr
-        lists = [[e.value for e in node.comparators[0].elts]
-                 for node in ast.walk(_parse(os.path.join(_SRC, "qlms.py")))
-                 if isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.In)
-                 and isinstance(node.comparators[0], ast.List)]
-        self.assertEqual([set(names) for names in lists],
-                         [{name.lower() for name in _listed(table, "UHFr")}])
         for program in ("UHFk", "RPA", "FLEX", "hwave_sc", "hwave_dos"):
             self.assertLessEqual(_listed(table, program), set(keys.KSPACE_KEYS))
         self.assertEqual(set(input_spec.key_names(table)), set(keys.ALL_KEYS))
@@ -378,20 +371,13 @@ class TestAgainstTheSources(unittest.TestCase):
     def test_key_tuples(self):
         """The tuples other modules publish, with their order: it is the
         order of the messages that list the keys."""
-        from hwave.qlms import MODE_TABLE_KEYS
         from hwave.qlmsio import keys
-        from hwave.solver.eliashberg import input_keys
-        self.assertEqual(MODE_TABLE_KEYS, ("mode", "param", "calc_scheme", "calc_type",
-                                           "enable_spin_orbital", "flag_fock"))
         self.assertEqual(keys.KSPACE_KEYS, (
             "path_to_input", "Geometry", "Transfer", "Coulomb", "CoulombIntra",
             "CoulombInter", "Hund", "Ising", "PairLift", "Exchange", "PairHop", "Extern"))
         self.assertEqual(keys.REALSPACE_KEYS, (
             "path_to_input", "Trans", "CoulombIntra", "CoulombInter", "Hund", "Ising",
             "PairLift", "Exchange", "PairHop", "InterAll"))
-        for names in (input_keys.ELIASHBERG_KEYS, input_keys.PARAM_KEYS):
-            self.assertIsInstance(names, tuple)
-            self.assertEqual(list(names), sorted(names))
 
 
 def _constants():

@@ -657,18 +657,16 @@ class TestRPAFlexEntry(unittest.TestCase):
                     self.assertEqual(_compiles(entry, CROSS_SITE, orbital_site=value), 1)
 
     def test_unused_key_still_reported(self):
-        # the RPA and FLEX entries report a [mode.param] key the run never
-        # read; orbital_site counts as read
+        # the RPA and FLEX entries report a [mode.param] key of another
+        # solver once, at the start; orbital_site counts as read
         for entry in ("rpa", "flex"):
             for extra in ({}, {"Orbital_Site": [0, 1]}):
                 with self.subTest(entry=entry, extra=extra):
-                    logs = _run(entry, CROSS_SITE, Foo_Bar=1, **extra)[1]
-                    lines = [m for _, m in logs if "not read by this" in m]
+                    logs = _run(entry, CROSS_SITE, rndseed=1, **extra)[1]
+                    lines = [m for _, m in logs
+                             if "has no effect in" in m or "not read by this" in m]
                     self.assertEqual(lines, [
-                        "[mode.param] key(s) not read by this {} run: Foo_Bar. A "
-                        "misspelled or misplaced key has no effect; keys that only "
-                        "apply to other settings of the solver are listed as "
-                        "well.".format(entry.upper())])
+                        "[mode.param] 'RndSeed' has no effect in {}.".format(entry.upper())])
 
     def test_offsite_info_text(self):
         from hwave.solver.rpa import SO_OFFSITE_INFO

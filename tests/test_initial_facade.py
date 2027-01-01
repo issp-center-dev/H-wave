@@ -453,56 +453,35 @@ class TestProblem(_Cases):
 class TestConfigLayers(_Cases):
 
     def test_config_layers_like_solver(self):
-        from hwave.qlms import check_mode_tables
+        """A table or key in another case gives the same problem, as for
+        hwave; what hwave refuses is refused."""
         from hwave.solver import initial_facade as fac
 
-        def respell(key):
+        def respell(path, new):
             def edit(doc):
-                param = doc["mode"]["param"]
-                param[key] = param.pop("SubShape")
+                table = doc
+                for name in path[:-1]:
+                    table = table[name]
+                table[new] = table.pop(path[-1])
             return edit
 
         base = fac.load_problem(self.cases["uhfk_2sz0"])
-        for key in ("subshape", "SUBSHAPE"):
-            with self.subTest(key=key):
-                p = fac.load_problem(self._variant(respell(key)))
+        for path, new in ((("mode", "param", "SubShape"), "subshape"),
+                          (("mode", "param", "SubShape"), "SUBSHAPE"),
+                          (("mode", "param"), "Param"), (("mode", "mode"), "Mode"),
+                          (("mode",), "Mode"), (("file", "input", "initial"), "Initial"),
+                          (("file", "output", "energy"), "Energy")):
+            with self.subTest(path=path, new=new):
+                p = fac.load_problem(self._variant(respell(path, new)))
                 self.assertEqual(p.subshape, base.subshape)
                 _assert_bitwise(self, p.ham_trans_k, base.ham_trans_k)
-                _blocks_equal(self, p.blocks.block_info, base.blocks.block_info, key)
+                _blocks_equal(self, p.blocks.block_info, base.blocks.block_info, new)
 
-        def mode_table_case(doc):
-            doc["Mode"] = doc.pop("mode")
-
-        def param_case(doc):
-            doc["mode"]["Param"] = doc["mode"].pop("param")
-
-        def mode_key_case(doc):
-            doc["mode"]["Mode"] = doc["mode"].pop("mode")
-
-        for edit in (param_case, mode_key_case):
-            with self.subTest(edit=edit.__name__):
-                toml = self._variant(edit)
-                doc = capture._read_toml(toml)
-                msgs = check_mode_tables(doc["mode"])
-                self.assertTrue(msgs)
-                with self.assertRaises(ValueError) as cm:
-                    fac.load_problem(toml)
-                for m in msgs:
-                    self.assertIn(m, str(cm.exception))
-        with self.assertRaisesRegex(ValueError, r"\[Mode\].*\[mode\]"):
-            fac.load_problem(self._variant(mode_table_case))
-
-        def initial_case(doc):
-            doc["file"]["input"]["Initial"] = doc["file"]["input"].pop("initial")
-
-        with self.assertRaisesRegex(ValueError, r"Initial.*'initial'"):
-            fac.load_problem(self._variant(initial_case))
-
-        def output_case(doc):
-            doc["file"]["output"]["Energy"] = doc["file"]["output"].pop("energy")
-
-        with self.assertRaisesRegex(ValueError, r"Energy.*'energy'"):
-            fac.load_problem(self._variant(output_case))
+        for path, new in ((("mode", "param", "SubShape"), "SubShap"),
+                          (("file", "output", "energy"), "enrgy")):
+            with self.subTest(path=path, new=new):
+                with self.assertRaisesRegex(ValueError, "'{}'.*'{}'".format(new, path[-1])):
+                    fac.load_problem(self._variant(respell(path, new)))
 
         uhfr = os.path.join(_REPO, "tests", "uhfr", "coulombintra", "input.toml")
         with self.assertRaisesRegex(ValueError, "UHFr"):

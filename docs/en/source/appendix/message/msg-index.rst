@@ -44,16 +44,18 @@ Two points are easy to miss.
   (``converged = true`` or ``false``) after every run; see
   :ref:`troubleshooting_convergence`.
 
-- **A key that no program reads is reported at the end of the run**, as a
-  warning, after the results are written. Read the last lines of the log also
-  when the run has finished normally.
+- **A key that the run did not use is reported at the end**, as a warning,
+  after the results are written, if it belongs to the solver but not to the
+  chosen settings. Read the last lines of the log also when the run has
+  finished normally. An unknown key stops the program at the start.
 
 .. _troubleshooting_toml:
 
 The parameter file
 ------------------
 
-These messages come from ``hwave`` before any interaction file is read.
+These messages come before any interaction file is read. The line **Program**
+names the programs that print them.
 
 - ``tomli._parser.TOMLDecodeError:`` *description* ``(at line`` *L*\ ``, column`` *C*\ ``)``
 
@@ -61,61 +63,97 @@ These messages come from ``hwave`` before any interaction file is read.
 
   **What to do :** Correct the line. Strings need quotation marks (``mode = "UHFk"``); booleans are ``true`` and ``false`` in lower case.
 
-  **Program :** hwave, hwave_sc, hwave_tsweep [error]
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos [error]
 
-- ``mode is not defined in [mode].``
+- ``mode is not defined in [mode]. The values are UHFr, UHFk, RPA, FLEX.``
 
-  **Cause :** The ``[mode]`` section has no ``mode`` key.
+  **Cause :** The ``[mode]`` section, or its ``mode`` key, is missing.
 
   **What to do :** Set ``mode`` to ``"UHFr"``, ``"UHFk"``, ``"RPA"`` or ``"FLEX"``.
 
   **Program :** hwave [error]
 
-- ``mode is incorrect: mode=``\ *mode*\ ``.``
+- ``mode is incorrect: mode=``\ *mode*\ ``. Write it as '``\ *name*\ ``'.``
 
-  **Cause :** ``mode`` is none of ``UHFr``, ``UHFk``, ``RPA`` and ``FLEX``. The value is case-sensitive.
+  ``mode is incorrect: mode=``\ *mode*\ ``. The values are UHFr, UHFk, RPA, FLEX.``
+
+  **Cause :** ``mode`` is none of ``UHFr``, ``UHFk``, ``RPA`` and ``FLEX``. The value is case-sensitive, unlike the names of sections and keys.
 
   **What to do :** Correct the spelling.
 
   **Program :** hwave [error]
 
-- ``[mode]`` *key* ``is not a [mode] key and would be ignored; solver parameters belong in [mode.param].``
+- ``[``\ *table*\ ``] unknown key '``\ *key*\ ``'. Did you mean '``\ *name*\ ``'?``
 
-  ``[mode]`` *key* ``is not read: keys of [mode] are case-sensitive, write it as`` *name*\ ``.``
+  ``top level: unknown section '``\ *name*\ ``'.``
 
-  ``[mode.param]`` *key* ``is read from [mode], not from [mode.param]; move it to [mode] as`` *name*\ ``.``
+  **Cause :** H-wave has no section or key of this name. This and the following messages begin with ``top level:`` instead of a table name when the name is not inside a section. The case of a name does not matter. A similar name is suggested if there is one.
 
-  **Cause :** A key is in the wrong table, or a key of ``[mode]`` is written in another case. ``[mode]`` holds only ``mode``, ``calc_scheme``, ``calc_type``, ``enable_spin_orbital`` and ``flag_fock`` (and the table ``param``); every other parameter of a solver belongs in ``[mode.param]``.
+  **What to do :** Correct the spelling or remove the key. For notes of your own, use a top-level section whose name starts with ``x-``, such as ``[x-notes]``; H-wave does not read it.
 
-  **What to do :** Move or rename the key as the message says.
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
 
-  **Program :** hwave [error]
+- ``[``\ *table*\ ``] '``\ *key*\ ``' is not read here; write it as '``\ *name*\ ``' in [``\ *other table*\ ``].``
 
-- ``[mode.param] key(s) not read by this`` *mode* ``run:`` *keys*\ ``. A misspelled or misplaced key has no effect; keys that only apply to other settings of the solver are listed as well.``
+  ``[``\ *table*\ ``] '``\ *key*\ ``' is not read here; write it as the section [``\ *section*\ ``].``
 
-  **Cause :** The listed keys of ``[mode.param]`` were never looked up during the run, so they had no effect. The warning is printed after the results are written. It also lists correctly spelled keys that the chosen settings do not use (for example a key of another ``calc_scheme``).
+  ``[mode.param] 'param': [mode.param] has no nested param table.``
 
-  **What to do :** Compare each key with the parameter list of the solver. If a key is misspelled, the run used the default value instead: correct the key and run again.
+  **Cause :** A key or a section is in the wrong table. For example, ``calc_scheme`` belongs in ``[mode]``, and ``Nmat`` in ``[mode.param]``.
 
-  **Program :** hwave [warning]
+  **What to do :** Move it as the message says.
 
-- *section* *key* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
 
-  **Cause :** The keys of ``[file.input.interaction]`` (and, for ``hwave_sc``, of ``[eliashberg]``) are read without regard to case, and the table writes one key twice, for example ``CoulombIntra`` and ``coulombintra``.
+- ``[``\ *table*\ ``]`` *name* ``is given more than once with different spellings (``\ *spellings*\ ``); the case of a name does not matter.``
+
+  ``[``\ *table*\ ``]`` *name* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+
+  **Cause :** Sections and keys are read without regard to case, and a table gives one name twice, for example ``CoulombIntra`` and ``coulombintra``. The second form appears when a solver class is used directly from Python.
 
   **What to do :** Keep one of them.
 
-  **Program :** hwave, hwave_sc [error]
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
 
-- ``Keyword`` *key* ``is incorrect.``
+- ``[``\ *table*\ ``]`` *name* ``must be a table, got`` *value*\ ``.``
 
-  ``Unknown keyword`` *key*
+  **Cause :** The name of a section was given a value, for example ``file = "a.toml"``.
 
-  **Cause :** ``[file.input.interaction]`` has a key that the mode does not know. The first message is that of UHFr, the second (followed by ``Invalid input.``) that of UHFk, RPA and FLEX. The key names differ between the modes: UHFr reads ``Trans``, the k-space modes read ``Transfer`` and ``Geometry``.
+  **What to do :** Write it as a section, such as ``[file]``, with its keys below it.
+
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
+
+- ``[file.input.interaction] '``\ *key*\ ``' is not a key of`` *mode or program*\ ``. Write '``\ *name*\ ``'.``
+
+  **Cause :** The key belongs to the other input format: UHFr reads real-space files (``Trans``, ``InterAll``, ...), the other solvers read Wannier90 files (``Geometry``, ``Transfer``, ...). The second sentence appears if the format of this solver has a corresponding key.
+
+  **What to do :** Use the key of this solver, with a file in its format.
+
+  **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
+
+- ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
+
+  **Cause :** The key is valid, but only other solvers read it. The warning is printed at the start.
+
+  **What to do :** Nothing, if the file is shared between solvers. Otherwise remove the key, or choose the solver it belongs to.
+
+  **Program :** hwave [warning]
+
+- ``[mode.param] key(s) not read by this`` *mode* ``run:`` *keys*\ ``. They only apply to other settings of the solver.``
+
+  **Cause :** The listed keys belong to this solver, but the run did not use them, for example keys of another ``calc_scheme``. The warning is printed after the results are written.
+
+  **What to do :** Check the description of each key in the parameter list of the solver. Nothing needs to be changed if the key is not meant for this run.
+
+  **Program :** hwave [warning]
+
+- ``Unknown keyword`` *key*
+
+  **Cause :** The Python class ``hwave.qlmsio.read_input_k.QLMSkInput`` was called directly with an interaction key that it does not know (followed by ``Invalid input.``). The command-line programs refuse such a key earlier, with one of the messages above.
 
   **What to do :** Correct the key. See the section on the parameter file of the mode for the keys it reads.
 
-  **Program :** UHFr; UHFk, RPA, FLEX [error]
+  **Program :** QLMSkInput, called from Python [error]
 
 - ``[file.output] values must be file names (strings); got`` *key = value*
 
@@ -1398,30 +1436,10 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 hwave_sc (Eliashberg equation)
 ------------------------------
 
-A refusal of ``hwave_sc`` is usually a Python traceback. A missing parameter file, and a check in the file readers or in the RPA step of ``chi0q_mode = "calc"``, give a log line instead (``hwave_sc: ...`` or ``qlms...: ...``, without the word ``ERROR``). Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
+A refusal of ``hwave_sc`` is usually a Python traceback. A missing parameter file, a wrong name of a section or key (:ref:`troubleshooting_toml`), and a check in the file readers or in the RPA step of ``chi0q_mode = "calc"``, give a log line instead (``hwave_sc: ...`` or ``qlms...: ...``, without the word ``ERROR``). Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
 
 Configuration
 ^^^^^^^^^^^^^
-
-- ``Configuration keys to correct for hwave_sc:`` *messages*
-
-  ``[eliashberg] unknown key(s):`` *keys*\ ``.``
-
-  ``[mode.param]`` *key*\ ``: hwave_sc looks up`` *name* ``with this exact case and misses the key, but the chi0q calculation of chi0q_mode = "calc" ignores case and may use it. Write`` *name* ``only.``
-
-  **Cause :** The first line introduces a list of keys of ``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that have an unknown name, are in the wrong table, or (``T``, ``Nmat``, ``filling``, ``mu``, ``coeff_tail``) are written in a case that ``hwave_sc`` does not look up. The run continues **without** these keys, that is, with their default values; ``T`` and ``filling`` have no default, and the run stops if they are missing.
-
-  **What to do :** Correct every listed key and run again; a result obtained after this warning was computed with other settings than the file suggests.
-
-  **Program :** hwave_sc [warning]
-
-- ``[file.input.interaction] unknown key(s):`` *keys*\ ``. The keys are`` *valid* ``(case-insensitive).``
-
-  **Cause :** A key of ``[file.input.interaction]`` is not one that ``hwave_sc`` reads.
-
-  **What to do :** Correct the spelling; the message lists the valid keys.
-
-  **Program :** hwave_sc [error]
 
 - ``[eliashberg]`` *key* ``must be an integer, got`` *value*
 
@@ -1634,7 +1652,7 @@ The eigenvalue
 hwave_tsweep (temperature sweep)
 --------------------------------
 
-``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
+``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key gives log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
 
 - ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 
@@ -1656,7 +1674,7 @@ hwave_tsweep (temperature sweep)
 
   **Program :** hwave_tsweep [error]
 
-- ``A static sweep with chi0q_mode = "load" (the default) reads chi0q from the output of each rung. Set [file.output] chi0q = "chi0q" (in lower case) so FLEX writes it.``
+- ``A static sweep with chi0q_mode = "load" (the default) reads chi0q from the output of each rung. Set [file.output] chi0q = "chi0q" so FLEX writes it.``
 
   ``The pairing step reads [eliashberg]`` *key* ``=`` *name* ``in '``\ *dir*\ ``', but the FLEX step does not write it.``
 

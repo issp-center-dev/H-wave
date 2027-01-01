@@ -148,29 +148,20 @@ The file contains the following sections:
 - ``[file.input.interaction]``: Specifies files for geometry, transfer integrals,
   and interaction parameters. These files are shared with the RPA step.
   A key that this table does not have (in any case), such as ``CoulombIntr``,
-  is refused with an error that lists the valid keys.
+  is refused with an error that names the nearest valid key.
 - ``[file.output]``: Output directory and filenames for :math:`\chi_0(\mathbf{q})`
   and :math:`\chi(\mathbf{q})`.
 
 ``[eliashberg]`` section
 """"""""""""""""""""""""""""""""
 
-This section controls the Eliashberg solver. ``hwave_sc`` warns, under
-``Configuration keys to correct for hwave_sc``, about the keys of
-``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that it does not find: an
-unknown name, a key in the wrong section, or a ``[mode.param]`` key written
-in another case. The ``[eliashberg]`` keys are read in any case (outside
-spin-orbital mode this is new in this version: a key such as
-``Bond_Channels`` used to be ignored). A table that writes one key twice in
-different case is refused with ``[eliashberg]`` *key* ``is given more than
-once with different spellings``, except in spin-orbital mode, where the last
-one is used. The in-process pairing of FLEX (``[mode.param]
-longitudinal_bond_pairing``) reads this table by the same rule and refuses
-such a table too. ``T``, ``Nmat``, ``filling``, ``mu`` and ``coeff_tail`` of
-``[mode.param]`` are case-sensitive in every mode. Correct such a key: with
-``chi0q_mode = "calc"`` the calculation of :math:`\chi_0(\mathbf{q})`
-ignores case and may use the value that the rest of ``hwave_sc`` misses. A
-valid key that has no effect in the chosen mode is not listed. Key
+This section controls the Eliashberg solver. Its keys, like all sections and
+keys of the input, are read in any case. ``hwave_sc`` stops with an error when
+the input has an unknown key, a key in the wrong section, or one name given
+twice in different case. (Earlier versions only warned about such keys, or
+ignored them without a message.) The in-process pairing of FLEX
+(``[mode.param] longitudinal_bond_pairing``) reads this table by the same
+rules. A valid key that has no effect in the chosen mode is not reported. Key
 parameters:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi eigenvalue analysis; the
@@ -2098,10 +2089,10 @@ Three flags control the run:
   (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
-  results. A sweep started by an earlier version whose ``[eliashberg]`` table
-  has a known key not in lower case may be refused too: that version recorded
-  the keys as written, and its ``hwave_sc`` ignored such a key outside
-  spin-orbital mode. Start it again in a fresh ``output_dir``. Sweeps that solve the dynamic Eliashberg equation require manifest
+  results. A sweep started by an earlier version from an input
+  with a key in another case than this manual uses may be refused too: that
+  version ignored some of these keys. Start it again in a fresh
+  ``output_dir``. Sweeps that solve the dynamic Eliashberg equation require manifest
   version **5** for the channel selection change (#404), or **6** if they
   use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
   the first rung has no seed. This applies both to ``run_eliashberg = true``
@@ -4163,8 +4154,7 @@ producer:
    * - ``<head>: longitudinal_bond_output_full = true needs [file.output]
        green ...`` (``<head>`` = ``[mode] enable_spin_orbital = true with
        [mode.param] longitudinal_bond_channels = true (FLEX)``)
-     - The bond archive needs its companion green file; the ``[file.output]``
-       keys are case-sensitive.
+     - The bond archive needs its companion green file.
      - ``[file.output] green``
    * - ``<head>: the bond archive '<archive>' and its companion green file
        '<green>' must be in the same directory or the green file below it

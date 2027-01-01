@@ -3979,7 +3979,7 @@ def _refusal_rows():
                      "_read_interaction_files"))
     rows += [
         ("bond_precondition_atol", F.SOC_ALL_TYPES, {"Bond_Precondition_ATOL": 1e-12},
-         _SO_BOND_PRECONDITION_REFUSAL.format(key="Bond_Precondition_ATOL"),
+         _SO_BOND_PRECONDITION_REFUSAL.format(key="bond_precondition_atol"),
          "_read_interaction_files"),
         ("gpu_required", F.SOC_ALL_TYPES, {"GPU_Required": True, "Gpu": True},
          _SO_BOND_GPU_REQUIRED_REFUSAL, "_read_interaction_files"),
@@ -4137,7 +4137,7 @@ WARNING_ROWS = (
     ("gpu", {}, {"Gpu": True}, _SO_BOND_GPU_IGNORED),
     ("chi0q_tensor", {}, {"Chi0q_Tensor": "reduced"},
      _SO_BOND_CHI0Q_UNUSED % ("unset", "reduced")),
-    ("flex_chi_c", {}, {"Flex_Chi_C": "x.npz"}, _SO_BOND_FLEX_KEYS_UNUSED % ("Flex_Chi_C",)),
+    ("flex_chi_c", {}, {"Flex_Chi_C": "x.npz"}, _SO_BOND_FLEX_KEYS_UNUSED % ("flex_chi_c",)),
     ("sigma_shift (packed)", {}, {"Sigma_Shift": 0.1}, sc_eigen._SIGMA_SHIFT_IGNORED),
 )
 #: the cheap state point of the warning runs (a fixed cap: no cap WARNING)

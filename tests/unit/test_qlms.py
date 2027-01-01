@@ -27,18 +27,18 @@ class TestQLMSMain(unittest.TestCase):
         """Set up test fixtures."""
         self.test_input_dict = {
             "mode": {
-                "solver": "UHFr"
+                "mode": "UHFr",
+                "param": {
+                    "Nsite": 4,
+                    "Ncond": 4,
+                    "T": 0.0,
+                    "EPS": 8,
+                    "IterationMax": 1000
+                }
             },
             "log": {
                 "print_level": 1,
                 "print_step": 1
-            },
-            "param": {
-                "Nsite": 4,
-                "Ncond": 4,
-                "T": 0.0,
-                "EPS": 1e-8,
-                "IterationMax": 1000
             }
         }
     
@@ -73,14 +73,14 @@ class TestQLMSMain(unittest.TestCase):
     def test_run_with_invalid_solver(self):
         """Test run function with invalid solver type."""
         invalid_input = self.test_input_dict.copy()
-        invalid_input["mode"]["solver"] = "InvalidSolver"
+        invalid_input["mode"]["mode"] = "InvalidSolver"
         
         with self.assertRaises((ValueError, KeyError, AttributeError, SystemExit)):
             run(input_dict=invalid_input)
     
     def test_run_with_missing_parameters(self):
         """Test run function with missing required parameters."""
-        incomplete_input = {"mode": {"solver": "UHFr"}}
+        incomplete_input = {"mode": {"mode": "UHFr"}}
         
         with self.assertRaises((KeyError, ValueError, SystemExit)):
             run(input_dict=incomplete_input)

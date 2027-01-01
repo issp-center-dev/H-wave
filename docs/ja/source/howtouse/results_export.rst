@@ -1255,7 +1255,7 @@ JSON の値と上限
 入力ファイルがあるとき、 ``inputs`` は TOML ファイル（役割 ``toml``\ ）を最初に、
 続いて ``[file.input.interaction]`` の相互作用ファイル（役割はキーの小文字）と
 ``[file.input]`` の開始ファイルをまとめて、役割（大文字小文字を区別せず）、
-キーの順に並べます。各記録のキーは ``role``\ 、 ``key``\ （TOML に書かれたとおり）、
+キーの順に並べます。各記録のキーは ``role``\ 、 ``key``\ （このマニュアルの綴り）、
 ``value``\ 、 ``source``\ （字句どおりのパスのパス対応表のキー）、 ``resolved``
 （実パスのパス対応表のキー、同じなら ``null``\ ）、 ``symlink``\ 、 ``exists``\ 、
 ``size``\ 、 ``sha256``\ 、 ``copied_as``\ （ ``"input/..."`` または ``null``\ ）、
@@ -1277,20 +1277,11 @@ JSON の値と上限
   ``source``\ 、 ``resolved``\ 、 ``symlink``\ 、 ``exists``\ 、 ``size``\ 、
   ``sha256``\ 、 ``copied_as`` は ``null`` です。
 
-ソルバーが大文字小文字を区別せずに読む開始ファイルのキー（ ``trans_mod``\ 、
-``green_init``\ 、 ``chi0q_init``\ ）が二通りに書かれている（例: ``trans_mod`` と
-``Trans_Mod``\ ）と、 ``key`` と ``value`` が ``null`` でソルバーのメッセージを
-``note`` に持つ ``"invalid"`` の記録が一つできます。UHFr は ``initial`` や
-``onebodyg`` の二通りの書き方のうち最後のものを読みます。それを
-``"not_copied"``\ 、前のものを読まれる方を挙げた注記付きの ``"invalid"`` として
-記録します。
-
-開始ファイルはソルバーが読むとおりに探します: UHFr の ``initial`` と
-``onebodyg`` は大文字小文字を区別せず、UHFk、RPA、FLEX は ``[file.input]`` の
-キーを大文字小文字どおりに、RPA と FLEX はさらに ``trans_mod``\ 、
-``green_init``\ 、 ``chi0q_init`` を大文字小文字を区別せずに探します。これらの
-モードでない ``hwave_sc`` の計算では ``trans_mod`` と ``green_init``\ 、
-``chi0q_mode = "calc"`` なら ``chi0q_init`` も探します。
+開始ファイルは、UHFr では ``initial`` と ``onebodyg``\ 、UHFk、RPA、FLEX では
+``initial``\ 、 ``initial_uhf``\ 、 ``geometry_uhf``\ 、 ``onebodyg_uhf`` です。
+RPA と FLEX ではさらに ``trans_mod``\ 、 ``green_init``\ 、 ``chi0q_init`` も
+対象です。これらのモードでない ``hwave_sc`` の計算では ``trans_mod`` と
+``green_init``\ 、 ``chi0q_mode = "calc"`` なら ``chi0q_init`` も対象です。
 
 コピーの名前は ``input/<役割>__<ファイル名>`` で、TOML ファイルには ``.copy`` が
 付きます。 ``[A-Za-z0-9._-]`` 以外の文字は ``_`` になり、先頭のドットと末尾の

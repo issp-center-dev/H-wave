@@ -239,62 +239,44 @@ class TestEigenvalues(unittest.TestCase):
         self.assertEqual(ev.header["zero_chi_c"], "false")
         self.assertFalse(any("zero_chi" in note for note in ev.notes))
 
-    def test_mode_param_exact_case(self):
-        # hwave_sc reads [mode.param] with its exact case (a plain dict)
+    def test_keys_in_any_case(self):
+        """The keys of every table are read in any case, as in hwave_sc, and
+        two spellings of one key are refused when the run is opened."""
         def rename(old, new):
             def edit(c):
                 c["mode"]["param"][new] = c["mode"]["param"].pop(old)
             return edit
 
-        toml = _edit_toml(copy_fixture("so_rpa"), rename("T", "t"))
-        with self.assertRaises(UnsupportedLayoutError) as cm:
-            read_pairing_gap(toml)
-        self.assertIn("exact case", str(cm.exception))
-        self.assertIn("'t'", str(cm.exception))
-        with self.assertRaises(UnsupportedLayoutError):
-            read_pairing_eigenvalues(toml)
-        # CellShape / SubShape are the exception: hwave_sc reads them
-        # case-insensitively, and so does the reader (#306)
-        ref = read_pairing_gap(copy_fixture("sc_static"))
-        toml = _edit_toml(copy_fixture("sc_static"), rename("CellShape", "cellshape"))
-        got = read_pairing_gap(toml)
-        self.assertEqual(got.gap.shape, ref.gap.shape)
-        self.assertEqual(read_pairing_eigenvalues(toml).leading,
-                         read_pairing_eigenvalues(copy_fixture("sc_static")).leading)
+        for name, old, new in (("so_rpa", "T", "t"), ("sc_static", "CellShape", "cellshape"),
+                               ("flex_1orb_dynamic", "Nmat", "nmat")):
+            with self.subTest(name=name, new=new):
+                ref = copy_fixture(name)
+                toml = _edit_toml(copy_fixture(name), rename(old, new))
+                np.testing.assert_array_equal(read_pairing_gap(toml).gap,
+                                              read_pairing_gap(ref).gap)
+                self.assertEqual(read_pairing_eigenvalues(toml).leading,
+                                 read_pairing_eigenvalues(ref).leading)
 
-        # a TOML with two spellings of one key: hwave_sc refuses it, and so
-        # do the readers, with the layout error naming the input
-        from hwave.results._lattice import sc_mesh
+        def both(table, key, extra, mode):
+            def edit(c):
+                c["mode"]["mode"] = mode
+                tab = c["eliashberg"] if table == "eliashberg" else c["mode"]["param"]
+                tab.setdefault(key, "gap.dat")
+                tab[extra] = tab[key]
+            return edit
+
         for mode in ("SC", "RPA"):
-            for key, extra in (("CellShape", "cellshape"), ("CellShape", "CELLSHAPE"),
-                               ("SubShape", "subshape"), ("SubShape", "SUBSHAPE")):
-                def both(c, mode=mode, key=key, extra=extra):
-                    c["mode"]["mode"] = mode
-                    c["mode"]["param"][extra] = c["mode"]["param"][key]
-                toml = _edit_toml(copy_fixture("sc_static"), both)
-                run = open_run(toml)
-                calls = [lambda: sc_mesh(run), lambda: read_pairing_gap(toml),
-                         lambda: read_pairing_eigenvalues(toml),
-                         lambda: read_pairing_eigenvalues(run)]
-                if mode == "SC":
-                    calls.append(lambda: run.param(key))
-                for call in calls:
-                    with self.subTest(mode=mode, key=key, extra=extra):
+            for table, key, extra in (("mode.param", "CellShape", "cellshape"),
+                                      ("mode.param", "SubShape", "SUBSHAPE"),
+                                      ("mode.param", "T", "t"),
+                                      ("eliashberg", "output_gap", "Output_Gap")):
+                toml = _edit_toml(copy_fixture("sc_static"), both(table, key, extra, mode))
+                for call in (open_run, read_pairing_gap, read_pairing_eigenvalues):
+                    with self.subTest(mode=mode, key=key, call=call.__name__):
                         with self.assertRaises(UnsupportedLayoutError) as cm:
-                            call()
+                            call(toml)
                         self.assertIn("more than once", str(cm.exception))
                         self.assertIn(str(toml.name), str(cm.exception))
-
-        # the same for a key of [eliashberg]
-        def both(c):
-            c["eliashberg"]["Output_Gap"] = "other.dat"
-            c["eliashberg"].setdefault("output_gap", "gap.dat")
-        toml = _edit_toml(copy_fixture("sc_static"), both)
-        for call in (read_pairing_gap, read_pairing_eigenvalues):
-            with self.subTest(call=call.__name__):
-                with self.assertRaisesRegex(
-                        UnsupportedLayoutError, "output_gap is given more than once"):
-                    call(toml)
 
         def drop(c):
             del c["mode"]["param"]["CellShape"]
@@ -302,12 +284,6 @@ class TestEigenvalues(unittest.TestCase):
         with self.assertRaises(UnsupportedLayoutError) as cm:
             read_pairing_gap(toml)
         self.assertIn("CellShape is not set", str(cm.exception))
-        self.assertNotIn("exact case", str(cm.exception))
-        # hwave_sc takes Nmat = 1024 for "nmat": the stored gap does not fit
-        toml = _edit_toml(copy_fixture("flex_1orb_dynamic"), rename("Nmat", "nmat"))
-        with self.assertRaises(UnsupportedLayoutError) as cm:
-            read_pairing_gap(toml)
-        self.assertIn("1024", str(cm.exception))
 
     def test_table_row_column_count(self):
         toml = copy_fixture("sc_static")

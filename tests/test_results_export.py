@@ -283,7 +283,7 @@ class TestInputRecords(_StageCase):
         start = [r for r in records if r["status"] == "not_copied"]
         self.assertEqual(len(start), 1)
         self.assertEqual(start[0], {
-            "role": "chi0q_init", "key": "Chi0q_Init", "value": "chi0q_source.npz",
+            "role": "chi0q_init", "key": "chi0q_init", "value": "chi0q_source.npz",
             "status": "not_copied",
             "note": "a [file.input] file; not resolved or copied",
             **{name: None for name in NULL_FIELDS}})
@@ -293,8 +293,8 @@ class TestInputRecords(_StageCase):
         records = self.records(open_run(copy_fixture("uhfr_u8")))
         start = {r["role"]: r for r in records if r["status"] == "not_copied"}
         self.assertEqual(sorted(start), ["initial", "onebodyg"])
-        self.assertEqual(start["onebodyg"]["key"], "OneBodyG")
-        self.assertEqual(start["initial"]["key"], "Initial")
+        self.assertEqual(start["onebodyg"]["key"], "onebodyg")
+        self.assertEqual(start["initial"]["key"], "initial")
         self.assertEqual(start["initial"]["value"], "output_ref/green_init.dat")
         # UHFr joins the interaction files to [file.input] path_to_input
         self.assertEqual(self.by_role(records)["trans"]["source"], "trans.def")
@@ -312,22 +312,23 @@ class TestInputRecords(_StageCase):
         self.assert_file_record(records["trans"], run, run.root / "defs" / "trans.def")
         self.assertEqual(records["coulombintra"]["status"], "copied")
 
-    def test_start_files_uhfk_exact_case(self):
+    def test_start_files_uhfk_any_case(self):
         toml = copy_fixture("uhfk_u8")
         _edit_toml(toml, "initial =", "Initial =")
         records = self.records(open_run(toml))
-        self.assertEqual([r for r in records if r["status"] == "not_copied"], [])
+        self.assertEqual([(r["role"], r["key"]) for r in records
+                          if r["status"] == "not_copied"], [("initial", "initial")])
 
-    def test_start_file_two_spellings_invalid(self):
-        toml = copy_fixture("rpa_1orb_from_init")
-        _edit_toml(toml, 'chi0q_init = "chi0q_source.npz"',
-                   'chi0q_init = "chi0q_source.npz"\n  CHI0Q_INIT = "x.npz"')
-        records = [r for r in self.records(open_run(toml)) if r["role"] == "chi0q_init"]
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0]["status"], "invalid")
-        self.assertIn("more than once", records[0]["note"])
-        for name in NULL_FIELDS:
-            self.assertIsNone(records[0][name])
+    def test_start_file_two_spellings_refused(self):
+        for name, old, new in (
+                ("rpa_1orb_from_init", 'chi0q_init = "chi0q_source.npz"',
+                 'chi0q_init = "chi0q_source.npz"\n  CHI0Q_INIT = "x.npz"'),
+                ("uhfr_u8", "Initial =", 'initial = "other.dat"\n  Initial =')):
+            with self.subTest(name=name):
+                toml = copy_fixture(name)
+                _edit_toml(toml, old, new)
+                with self.assertRaisesRegex(UnsupportedLayoutError, "more than once"):
+                    open_run(toml)
 
     def test_copy_inputs_false(self):
         run = open_run(copy_fixture("uhfk_u8"))
@@ -393,9 +394,7 @@ class TestInputRecords(_StageCase):
                 records = [r for r in self.records(run) if r["status"] == "not_copied"]
                 self.assertEqual([r["role"] for r in records], expected)
                 keys = {r["role"]: r["key"] for r in records}
-                self.assertEqual(keys["trans_mod"], "Trans_Mod")
-                if "chi0q_init" in keys:
-                    self.assertEqual(keys["chi0q_init"], "CHI0Q_INIT")
+                self.assertEqual(keys, {role: role for role in expected})
                 for record in records:
                     self.assertEqual(record["note"],
                                      "a [file.input] file; not resolved or copied")
@@ -403,11 +402,8 @@ class TestInputRecords(_StageCase):
                         self.assertIsNone(record[name])
 
     def test_sc_start_file_two_spellings(self):
-        run = self._sc_run(start=(("trans_mod", "a.dat"), ("TRANS_MOD", "b.dat")))
-        records = [r for r in self.records(run) if r["role"] == "trans_mod"]
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0]["status"], "invalid")
-        self.assertIn("more than once", records[0]["note"])
+        with self.assertRaisesRegex(UnsupportedLayoutError, "more than once"):
+            self._sc_run(start=(("trans_mod", "a.dat"), ("TRANS_MOD", "b.dat")))
 
     def test_directory_value_invalid(self):
         toml = copy_fixture("uhfk_u8")
@@ -472,16 +468,6 @@ class TestInputRecords(_StageCase):
         geometry = self.by_role(records)["geometry"]
         self.assertEqual(geometry["sha256"], _sha256(run.root / "geom.dat"))
 
-
-    def test_start_file_uhfr_two_spellings(self):
-        # UHFr reads the last spelling (a case-insensitive dict, qlms.py); the
-        # earlier one is invalid and names the one read
-        toml = copy_fixture("uhfr_u8")
-        _edit_toml(toml, "Initial =", 'initial = "other.dat"\n  Initial =')
-        records = [r for r in self.records(open_run(toml)) if r["role"] == "initial"]
-        self.assertEqual([(r["key"], r["status"]) for r in records],
-                         [("Initial", "not_copied"), ("initial", "invalid")])
-        self.assertIn("the solver reads 'Initial' only", records[1]["note"])
 
     def test_unreadable_input_propagates(self):
         # only "does not exist" is missing: a permission error is not

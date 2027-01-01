@@ -60,8 +60,8 @@ from hwave.results import _optional
 from hwave.results._inventory import INVENTORY_SCHEMA_VERSION, _PathRule, inventory
 from hwave.results._scan import ORDER_OPTION_KEYS
 from hwave.results.discovery import discover_run
-from hwave.results.errors import ResultsError, UnsupportedLayoutError
-from hwave.results.run import _INPUT_KEYS, SUPPORTED_MODES, Run, open_run
+from hwave.results.errors import UnsupportedLayoutError
+from hwave.results.run import SUPPORTED_MODES, Run, open_run
 from hwave.results.symmetry import _DEFAULT_LATTICE_TOL, POINT_GROUPS, _check_tol
 
 #: block size of the single read that hashes and copies an input file
@@ -263,8 +263,8 @@ def _record(**fields):
     return record
 
 
-def _exact(mapping, key, default=None):
-    return _io._exact(mapping, key, default) if isinstance(mapping, Mapping) else default
+def _get(mapping, key, default=None):
+    return mapping.get(key, default) if isinstance(mapping, Mapping) else default
 
 
 def _interaction_items(run):
@@ -272,7 +272,7 @@ def _interaction_items(run):
     files, resolved as the solver resolves them (``reader="hwave_sc"``
     when the mode is not one of :data:`SUPPORTED_MODES`)."""
     reader = None if run.mode in SUPPORTED_MODES else "hwave_sc"
-    table = _exact(_exact(_exact(run.config, "file", {}), "input", {}), "interaction", {})
+    table = _get(_get(_get(run.config, "file", {}), "input", {}), "interaction", {})
     if not isinstance(table, Mapping):
         return [("interaction", "interaction", table, None,
                  "[file.input.interaction] is not a table in the input file")]
@@ -290,76 +290,27 @@ def _interaction_items(run):
 
 
 def _start_items(run):
-    """``[(role, key, value, error)]`` of the ``[file.input]`` start files,
-    with the solver's case rules: UHFr ``initial`` and ``onebodyg`` in any
-    case; UHFk, RPA and FLEX the exact-case keys of ``_INPUT_KEYS`` (minus
-    ``path_to_input``, ``interaction``, ``initial_mode``); RPA and FLEX
-    also ``trans_mod``, ``green_init``, ``chi0q_init`` in any case (two
-    spellings: an error record). A run whose mode is not one of
+    """``[(key, value)]`` of the ``[file.input]`` start files
+    that the run's program reads. A run whose mode is not one of
     :data:`SUPPORTED_MODES` is read by hwave_sc alone, which reads
-    ``trans_mod`` and ``green_init`` in any case for its one-body band
-    (eliashberg/band.py ``_ONE_BODY_FILE_KEYS``, io.py, two spellings
-    refused) and, with ``[eliashberg] chi0q_mode = "calc"`` (default
-    ``"load"``), ``chi0q_init`` through the RPA ``read_init``
-    (eliashberg/io.py); a ``chi0q_mode`` that cannot be read gives an error
-    item for ``chi0q_init``. UHFr reads the last of two spellings of
-    ``initial`` or ``onebodyg`` (qlms.py, a case-insensitive dict): the
-    earlier one is an error item naming the one read."""
-    info_input = _exact(_exact(run.config, "file", {}), "input", {})
+    ``trans_mod`` and ``green_init`` for its one-body band
+    (eliashberg/band.py ``_ONE_BODY_FILE_KEYS``, io.py) and, with
+    ``[eliashberg] chi0q_mode = "calc"`` (default ``"load"``),
+    ``chi0q_init`` through the RPA ``read_init`` (eliashberg/io.py)."""
+    info_input = _get(_get(run.config, "file", {}), "input", {})
     if not isinstance(info_input, Mapping):
         return []
-    items = []
     if run.mode == "UHFr":
-        spellings = {}
-        for key in info_input:
-            if str(key).lower() in ("initial", "onebodyg"):
-                spellings.setdefault(str(key).lower(), []).append(key)
-        for key, value in info_input.items():
-            role = str(key).lower()
-            if role not in spellings:
-                continue
-            last = spellings[role][-1]
-            if key == last:
-                items.append((role, key, value, None))
-            else:
-                items.append((role, key, value,
-                              "{!r} is given again as {!r}; the solver reads {!r} only"
-                              .format(key, last, last)))
+        keys = ("initial", "onebodyg")
     elif run.mode not in SUPPORTED_MODES:
-        keys = ["trans_mod", "green_init"]
-        try:
-            calc = run.eliashberg("chi0q_mode", "load") == "calc"
-        except ResultsError as exc:
-            items.append(("chi0q_init", None, None, str(exc)))
-            calc = False
-        if calc:
-            keys.append("chi0q_init")
-        items += _any_case_items(run, info_input, keys)
-    elif run.mode in _INPUT_KEYS:
-        for key in _INPUT_KEYS[run.mode]:
-            if key in ("path_to_input", "interaction", "initial_mode"):
-                continue
-            if key in info_input:
-                items.append((key, key, info_input[key], None))
+        keys = ("trans_mod", "green_init")
+        if run.eliashberg("chi0q_mode", "load") == "calc":
+            keys += ("chi0q_init",)
+    else:
+        keys = ("initial", "initial_uhf", "geometry_uhf", "onebodyg_uhf")
         if run.mode in ("RPA", "FLEX"):
-            items += _any_case_items(run, info_input, _io.CASE_INSENSITIVE_FILE_INPUT)
-    return items
-
-
-def _any_case_items(run, info_input, keys):
-    """The start-file items of ``keys``, matched in any case through
-    :func:`_io.file_input_value`; two spellings give one error item."""
-    items = []
-    for key in keys:
-        try:
-            _io.file_input_value(run, key)
-        except UnsupportedLayoutError as exc:
-            items.append((key, None, None, str(exc)))
-            continue
-        for spelling in info_input:
-            if str(spelling).lower() == key:
-                items.append((key, spelling, info_input[spelling], None))
-    return items
+            keys += ("trans_mod", "green_init", "chi0q_init")
+    return [(key, info_input[key]) for key in keys if key in info_input]
 
 
 def _hash_copy(real, target):
@@ -429,8 +380,7 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     items = [(0, "toml", None, None, Path(run.input_path), None)]
     items += [(1, role, key, value, path, note)
               for role, key, value, path, note in _interaction_items(run)]
-    items += [(2, role, key, value, None, note)
-              for role, key, value, note in _start_items(run)]
+    items += [(2, key, key, value, None, None) for key, value in _start_items(run)]
     items.sort(key=lambda it: (it[0] != 0, it[1].casefold(), it[1],
                                "" if it[2] is None else str(it[2]), it[0]))
     directory = Path(stage) / "input"
@@ -438,12 +388,8 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     taken, done, records = set(), {}, []
     for kind, role, key, value, path, note in items:
         if kind == 2:
-            if note is not None:
-                records.append(_record(role=role, key=key, value=value,
-                                       status="invalid", note=note))
-            else:
-                records.append(_record(role=role, key=key, value=value,
-                                       status="not_copied", note=START_FILE_NOTE))
+            records.append(_record(role=role, key=key, value=value,
+                                   status="not_copied", note=START_FILE_NOTE))
             continue
         if path is None:
             records.append(_record(role=role, key=key, value=value, status="invalid",

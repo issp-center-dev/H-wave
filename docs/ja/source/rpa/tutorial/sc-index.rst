@@ -144,28 +144,19 @@ TOML形式のパラメータファイル\ ``input.toml``\ を作成します:
 - ``[file.input.interaction]``: 幾何情報、トランスファー積分、
   相互作用パラメータのファイルを指定します。RPAステップと共通です。
   このテーブルにないキー（大文字・小文字は区別しません）、たとえば\ ``CoulombIntr``\ は、
-  使えるキーの一覧を示すエラーで拒否されます。
+  最も近い名前のキーを示すエラーで拒否されます。
 - ``[file.output]``: :math:`\chi_0(\mathbf{q})`\ および
   :math:`\chi(\mathbf{q})`\ の出力先ディレクトリとファイル名。
 
 ``[eliashberg]``\ セクション
 """"""""""""""""""""""""""""""""
 
-Eliashberg方程式ソルバーの設定です。\ ``hwave_sc``\ は、\ ``[eliashberg]``\ 、
-``[mode]``\ 、\ ``[mode.param]``\ のキーのうち見つけられないもの（未知の名前、
-セクションの誤り、\ ``[mode.param]``\ のキーの大文字・小文字の表記の違い）を、
-``Configuration keys to correct for hwave_sc``\ という警告で知らせます。
-\ ``[eliashberg]``\ のキーは大文字・小文字を区別せずに読みます（スピン軌道モード以外
-では、この版からです。以前は\ ``Bond_Channels``\ のようなキーは無視されました）。一つの
-キーを表記を変えて二度書いたテーブルは、\ ``[eliashberg]`` *キー* ``is given more than
-once with different spellings``\ というエラーで拒否します（スピン軌道モードでは最後の
-ものを使います）。FLEX 実行内のペアリング（\ ``[mode.param] longitudinal_bond_pairing``\ ）も
-同じ規則でこのテーブルを読み、このようなテーブルを拒否します。\ ``[mode.param]``\ の\ ``T``\ 、
-``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ は、どのモードでも区別します。
-警告された\ ``[mode.param]``\ のキーは表記を直してください。\ ``chi0q_mode = "calc"``\ では、
-:math:`\chi_0(\mathbf{q})`\ の計算が大文字・小文字を区別しないため、\ ``hwave_sc``\ の
-ほかの部分が見つけられない値を使うことがあります。正しいキーで、選んだモードでは
-効果がないだけのものは表示しません。主なパラメータ:
+Eliashberg方程式ソルバーの設定です。入力のほかのセクションやキーと同じく、ここのキーも
+大文字・小文字を区別せずに読みます。未知のキー、セクションの誤ったキー、大文字・小文字を
+変えて二度書いた名前があると、\ ``hwave_sc``\ はエラーで停止します（以前の版では、警告する
+だけか、何も表示せずに無視していました）。FLEX 実行内のペアリング（\ ``[mode.param]
+longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読みます。正しいキーで、選んだ
+モードでは効果がないだけのものは表示しません。主なパラメータ:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi固有値解析。既定 -- この版からの
   ``hwave_sc``\ の既定であり、FLEX 実行内のボンドペアリング
@@ -1925,10 +1916,9 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   形状・物理設定=\ ``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/相互作用
   ファイル/``[eliashberg]`` frequency・pairing のフィンガープリントを記録）で保護されます。
   異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに **即時停止** します。
-  以前の版で始めた掃引で、\ ``[eliashberg]``\ の既知のキーに大文字を含むものがある場合も、
-  再開できないことがあります（以前の版はキーを書かれたとおりに記録し、スピン軌道モード以外の
-  ``hwave_sc``\ はそのようなキーを無視していました）。その場合は、新しい\ ``output_dir``\ で
-  始め直してください。
+  大文字・小文字がこのマニュアルと異なるキーを含む入力で、以前の版を使って始めた掃引も、
+  再開できないことがあります（以前の版は、そのようなキーの一部を無視していました）。
+  その場合は、新しい\ ``output_dir``\ で始め直してください。
   チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
   **版 5** が必要です。動的 shift-invert 固有値計算では **版 6** を使います（#439）。
   ``seed_gap = true``\ でも最初の段にはシードがありません。
@@ -3876,8 +3866,7 @@ chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz`
    * - ``<head>: longitudinal_bond_output_full = true needs [file.output]
        green ...``\ （\ ``<head>`` = ``[mode] enable_spin_orbital = true with
        [mode.param] longitudinal_bond_channels = true (FLEX)``\ ）
-     - ボンドアーカイブには対となる green ファイルが必要です。\ ``[file.output]``\ の
-       キーは大文字小文字を区別します。
+     - ボンドアーカイブには対となる green ファイルが必要です。
      - ``[file.output] green``
    * - ``<head>: the bond archive '<archive>' and its companion green file
        '<green>' must be in the same directory or the green file below it
