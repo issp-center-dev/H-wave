@@ -139,7 +139,10 @@ class TestPublishedInputs(unittest.TestCase):
 
     def test_published_uhfk_output_is_that_of_the_input(self):
         """Same files, lines and array names as a run, and the same values
-        (the eigenvectors of degenerate levels are not unique)."""
+        (the eigenvectors of degenerate levels are not unique).
+
+        With the published EPS = 8 the run stops 2e-5 above the converged
+        energy, and how far above depends on the platform."""
         published = TUTORIAL / "Hubbard/UHFk/output"
         run = fixture("uhfk_cdw").parent / "output"
         self.assertEqual(sorted(p.name for p in published.iterdir()),
@@ -151,7 +154,7 @@ class TestPublishedInputs(unittest.TestCase):
         old, new = (table(folder / "energy.dat") for folder in (published, run))
         self.assertEqual([key for key, _ in old], [key for key, _ in new])
         np.testing.assert_allclose([float(v) for _, v in old],
-                                   [float(v) for _, v in new], rtol=0, atol=1e-6)
+                                   [float(v) for _, v in new], rtol=0, atol=1e-4)
         self.assertEqual(dict(table(published / "scf_status.dat"))["converged"], "true")
         for name in ("green.npz", "eigen.npz"):
             with np.load(published / name) as old, np.load(run / name) as new:
@@ -159,7 +162,7 @@ class TestPublishedInputs(unittest.TestCase):
                 for key in set(new.files) - {"eigenvector"}:
                     with self.subTest(file=name, key=key):
                         if new[key].dtype.kind in "fc":
-                            np.testing.assert_allclose(old[key], new[key], rtol=0, atol=1e-6)
+                            np.testing.assert_allclose(old[key], new[key], rtol=0, atol=1e-5)
                         else:
                             np.testing.assert_array_equal(old[key], new[key])
 
