@@ -574,7 +574,7 @@ def _build_bond_operator(topo, split, green_carrier, norb, kx_array, ky_array,
 
 def _build_bond_green(eigenvalues, eigenvectors, mu, beta, nmat,
                       coeff_tail_requested, bond_green_path,
-                      spin_orbital_mode=False):
+                      spin_orbital_mode=False, *, interactions=None):
     """Build the bond path's :class:`_BondGreen` carrier.
 
     Internal branch (``bond_green_path is None``): flattens sc.py's
@@ -623,6 +623,10 @@ def _build_bond_green(eigenvalues, eigenvectors, mu, beta, nmat,
         ``False`` (the non-spin-orbital bond path): an external file is
         checked for spin-orbital markers first and refused (the #271
         preflight does not run on the bond path). ``True`` skips the check.
+    interactions : dict, optional
+        The run's raw declaration tables; with them an external file is
+        checked for the bond placement of issue #232 (see
+        :func:`_load_green_npz`).
 
     Returns
     -------
@@ -636,7 +640,7 @@ def _build_bond_green(eigenvalues, eigenvectors, mu, beta, nmat,
         Nx, Ny, Nz, norb = eigenvalues.shape
         green_sc, nfreq = _load_green_npz(
             bond_green_path, norb, Nx, Ny, Nz, label="bond_green",
-            run_beta=beta)
+            run_beta=beta, interactions=interactions)
         _validate_bond_green_nmat(nfreq, bond_green_path)
         if green_sc.dtype != np.complex128:
             green_sc = green_sc.astype(np.complex128)
