@@ -66,6 +66,80 @@ class TestValidatorUnit(unittest.TestCase):
         self.assertIn("#133", str(cm.exception))
 
 
+class TestWavevectorIndex(unittest.TestCase):
+    """A flattened FFT grid needs more than its volume and Fourier sign."""
+
+    def test_index_is_periodic_and_ordered(self):
+        shape = (3, 4, 2)
+        payload = np.ones((1, 24, 1, 1))
+        grid = np.indices(shape).reshape(3, -1).T
+        signed = (grid + np.array(shape) // 2) % shape - np.array(shape) // 2
+        for index in (grid.astype(np.uint32), signed, signed + 2 * np.array(shape)):
+            validate_momentum_convention(
+                {"wavevector_index": index}, "legacy.npz", payload, 1, shape)
+
+        for index in (grid[::-1], grid[:-1], grid.astype(float), grid.T,
+                      np.zeros_like(grid), np.indices((4, 3, 2)).reshape(3, -1).T):
+            with self.subTest(shape=index.shape, dtype=index.dtype):
+                with self.assertRaisesRegex(ValueError, "legacy.npz.*wavevector_index"):
+                    validate_momentum_convention(
+                        {"wavevector_index": index}, "legacy.npz", payload, 1, shape)
+
+    def test_flex_green_checks_row_order_even_with_a_valid_sign(self):
+        # Reordering the labelled rows leaves the set of k points intact.
+        # The solver reads the payload positionally, so it cannot use it.
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {"mode": {"param": {"T": 2.0}},
+                   "file": {"output": {"path_to_output": d}},
+                   "eliashberg": {}}
+            order = [0, 1, 3, 2]
+            green = np.arange(16, dtype=float).reshape(1, 4, 4, 1, 1)
+            grid = np.indices((4, 1, 1)).reshape(3, -1).T
+            np.savez(os.path.join(d, "green.npz"), green=green[:, :, order],
+                     beta=0.5, momentum_convention=MOMENTUM_CONVENTION,
+                     wavevector_index=grid[order])
+            # The first wrong point is in the second scan block.
+            with patch("hwave.solver.rpa._MOMENTUM_SCAN_BLOCK", 2):
+                with self.assertRaisesRegex(ValueError, "green.npz.*wavevector_index row 2"):
+                    sc_io._load_flex_green(cfg, 1, 4, 1, 1)
+
+    def test_rpa_and_sc_reject_relabelled_momenta(self):
+        from tests import test_rpa_fourier_sign as fs
+
+        with tempfile.TemporaryDirectory() as d:
+            fs._write_chain(d, so=False, norb_phys=1)
+            solver, gi = fs._solver(d, so=False, with_v=False, nmat=8)
+            solver.solve(gi, d)
+            solver.save_results({"path_to_output": d, "chi0q": "chi0q.npz"}, gi)
+            source = {"path_to_input": d, "chi0q_init": "chi0q.npz"}
+            cfg = {"mode": {"param": {"Nmat": 8, "CellShape": [fs.LX, 1, 1]}},
+                   "file": {"output": {"path_to_output": d}}}
+            solver.read_init(source)
+            expected, _ = sc_io._load_chi0q(cfg, norb=1)
+
+            # Same point count, different grid. The archive's convention
+            # marker and all of the payload dimensions still match.
+            cfg["mode"]["param"]["CellShape"] = [1, fs.LX, 1]
+            with self.assertRaisesRegex(ValueError, "chi0q.npz.*wavevector_index"):
+                sc_io._load_chi0q(cfg, norb=1)
+
+            path = os.path.join(d, "chi0q.npz")
+            with np.load(path) as data:
+                members = dict(data)
+            members["wavevector_index"] = members["wavevector_index"][:, [1, 0, 2]]
+            np.savez(path, **members)
+            with self.assertRaisesRegex(ValueError, "chi0q.npz.*wavevector_index"):
+                solver.read_init(source)
+
+            # Older archives lack the grid. Keep their existing checks.
+            del members["wavevector_index"]
+            np.savez(path, **members)
+            cfg["mode"]["param"]["CellShape"] = [fs.LX, 1, 1]
+            actual, _ = sc_io._load_chi0q(cfg, norb=1)
+            np.testing.assert_array_equal(actual, expected)
+
+
 class TestValidatorHardening(unittest.TestCase):
     """Round-2 attack surface: pair-local tolerance, non-finite content,
     three-axis layouts, and the spin-diag axis collision."""
