@@ -32,10 +32,6 @@ Each function returns a :class:`matplotlib.figure.Figure`. The figures are
 made without :mod:`matplotlib.pyplot`, and nothing is shown or saved: you
 choose where the figure goes (see `Drawing and saving`_).
 
-.. contents::
-   :local:
-   :depth: 1
-
 Installing the extra
 ====================
 

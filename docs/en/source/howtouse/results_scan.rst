@@ -10,10 +10,6 @@ parameter or observable. A value that cannot be read is left missing and the
 reason is recorded as a ``Problem``. One run that fails does not stop the
 scan.
 
-.. contents::
-   :local:
-   :depth: 1
-
 A first table
 =============
 
