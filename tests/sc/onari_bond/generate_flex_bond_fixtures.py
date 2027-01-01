@@ -4,10 +4,12 @@ functions of the Onari-type trend milestone
 (``tests/test_flex_bond_onari_trend.py``) and the compact observables file
 ``flex_bond_observables.json`` that is committed in their place.
 
+The H-wave filling of 0.7 corresponds to 1.4 electrons per site.
+
 Setting (frozen, spec 2026-09-06 section 5 "Onari-type trend milestone")
 ------------------------------------------------------------------------
 Single-band square lattice, ``t = 1`` nearest neighbour only, ``U = 4``,
-``V`` on the four nearest-neighbour bonds, filling ``n = 0.7``, ``T = 0.02``,
+``V`` on the four nearest-neighbour bonds, ``filling = 0.7``, ``T = 0.02``,
 ``L = 16``, ``Nmat = 2048``, ``V in {0, 0.4, 0.8, 1.0, 1.2}``; FLEX
 ``calc_scheme = "general"`` with ``flex_hartree_fock = true`` and
 ``longitudinal_bond_channels = true``, Anderson mixing (depth 8), ``Mix =
