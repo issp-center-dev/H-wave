@@ -20,10 +20,6 @@ memory.
    only, not a symmetry of the model. ``meta["hamiltonian_symmetry"]`` is
    ``"not checked"`` and ``meta["notes"]`` says so in every result.
 
-.. contents::
-   :local:
-   :depth: 1
-
 A worked example
 ================
 
