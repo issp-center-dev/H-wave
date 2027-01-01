@@ -22,7 +22,8 @@ Model (single-band square lattice, full C4v point group)
   only ONE of the two diagonals would break C4 and lift the odd-parity E
   doublet the milestone tracks);
 * ``U = 4`` on site, ``V`` on the four nearest-neighbour bonds;
-* ``filling n = 0.7``, ``T = 0.02`` (``beta = 50``).
+* ``filling = 0.7``, ``T = 0.02`` (``beta = 50``). With two spin states
+  per site, this filling gives 1.4 electrons per site.
 
 FLEX run (per V point, independently self-consistent -- Onari's Green function
 is self-consistent, so the milestone regenerates it at every V rather than

@@ -3,13 +3,14 @@ increases in the single-band Onari model. Compare the bond-resolved static
 Eliashberg kernel and its collapsed-bond (scalar) counterpart (spec S7.7).
 
 Reference: Onari, Arita, Kuroki, Aoki, cond-mat/0312314 / PRB 70, 094523
-(2004); spec ``docs/superpowers/specs/
-2026-07-25-bond-channels-eliashberg-design.md`` S7.7.
+(2004).
 
 Setup and scope
 ---------------
 Single-band square lattice with nearest-neighbour hopping t = 1, U = 4,
-filling n = 0.7 and T = 0.02. Two sets of inputs serve different purposes.
+T = 0.02 and filling = 0.7. H-wave counts both spin states, so the
+mean electron number per site is 1.4. Two sets of inputs serve different
+purposes.
 
 * Fast regression tests keep the exact L = 16, Nmat = 256 files, hashes
   and operator outputs. At V = 1.0 and 1.2 these saved inputs violate
