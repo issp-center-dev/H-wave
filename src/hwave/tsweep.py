@@ -12,6 +12,8 @@ import logging
 import math
 import os
 import sys
+import zipfile
+import zlib
 
 import numpy as np
 
@@ -562,6 +564,8 @@ def parse_leading_eig(path):
             continue
         if idx != 0:
             continue
+        if len(cols) < 3:
+            raise ValueError("incomplete index-0 eigenvalue row in %s" % path)
         re, im = float(cols[1]), float(cols[2])
         match = int(cols[4]) if len(cols) >= 5 else -1
         if leading is not None:
@@ -928,23 +932,50 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "[eliashberg] key not in lower case may also differ.)")
 
 
-def _eig_parseable(rout, eig_name):
+def _eig_parseable(rout, eig_name, row=None):
+    """If a checkpoint row is given, its leader must match the rung's file."""
     try:
-        parse_leading_eig(os.path.join(rout, eig_name))
-        return True
+        lead = parse_leading_eig(os.path.join(rout, eig_name))
     except (ValueError, OSError):
         return False
+    if row is None:
+        return True
+    # Reproduce the rounding of write_summary. The solver usually writes
+    # more significant figures in eigenvalue.dat than the summary keeps.
+    return (row["re"] == float("%.6f" % lead[0])
+            and row["im"] == float("%.6f" % lead[1])
+            and row["match"] == lead[2])
 
 
-def _npz_parseable(path, key):
-    """Return whether an NPZ seed can be opened and contains readable data."""
+# A partly written ZIP or damaged compressed member can raise an exception
+# outside NumPy's usual OSError / ValueError cases.
+_ARCHIVE_ERRORS = (OSError, ValueError, KeyError, EOFError, TypeError,
+                   zipfile.BadZipFile, zlib.error)
+
+
+def _npz_parseable(path, key, *, source_T=None):
+    """A seed must be readable, finite and consistent with its producing rung."""
     try:
         with np.load(path, allow_pickle=False) as data:
+            if key == "gap":
+                if "eigen_converged" in data:
+                    flag = data["eigen_converged"]
+                    if flag.shape != () or flag.dtype.kind != "b" or not bool(flag):
+                        return False
+                if source_T is not None and "T" in data:
+                    t = data["T"]
+                    if (t.shape != () or t.dtype.kind not in "iuf"
+                            or not math.isclose(float(t), source_T, rel_tol=1e-12)):
+                        return False
             value = data[key]
-            # Force NumPy/zipfile to read and CRC-check the payload instead of
-            # merely accepting a valid archive header.
-            return value.size > 0
-    except (OSError, ValueError, KeyError, EOFError):
+            if not value.size or value.dtype.kind not in "iufc":
+                return False
+            # Bound the extra memory for the finiteness check even on a
+            # large 3-D lattice. The member itself is read once (with CRC).
+            chunks = np.nditer(value, flags=["external_loop", "buffered"],
+                               buffersize=65536)
+            return all(np.isfinite(chunk).all() for chunk in chunks)
+    except _ARCHIVE_ERRORS:
         return False
 
 
@@ -972,7 +1003,7 @@ def _archive_past_pole(rout):
                     if (flag.shape == () and flag.dtype == np.bool_
                             and bool(flag)):
                         return True
-        except (OSError, ValueError, KeyError, EOFError):
+        except _ARCHIVE_ERRORS:
             continue
     return False
 
@@ -994,9 +1025,10 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
 
     A rung qualifies only when its recorded summary row is present and
     non-error, its temperature matches the ladder, its eigenvalue.dat is
-    parseable (for an Eliashberg sweep), AND every output the rung was
+    parseable and agrees with the summary's eigenpair (for an Eliashberg
+    sweep), AND every output the rung was
     configured to produce (sigma when ``warm_start``, gap when ``seed_gap_on``)
-    is present and parseable on disk. This on-disk validation applies to EVERY
+    is present and usable as a seed. This on-disk validation applies to EVERY
     completed rung -- including the final ladder rung -- so a fully resumed
     sweep can never report success while retaining a missing/corrupt output.
     Returns ``(prefix_rows, prev, start_idx)`` where ``prev`` is the seed
@@ -1016,12 +1048,15 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
         completed = (
             row is not None
             and row.get("status") in ("ok", "not_converged")
-            and abs(row["T"] - T) <= 1e-12 * max(1.0, abs(T))
-            and (not run_eli or _eig_parseable(rout, eig_name))
+            # The full ladder was checked against the manifest. write_summary
+            # rounds T to 12 significant digits, which can exceed 1e-12.
+            and (row["T"] == float("%.12g" % T)
+                 or abs(row["T"] - T) <= 1e-12 * max(1.0, abs(T)))
+            and (not run_eli or _eig_parseable(rout, eig_name, row))
             # the rung's own promised seed outputs must exist+parse, or it did
             # not truly complete -> recompute from here (final rung included).
             and _seed_files_present(rout, warm_start, seed_gap_on,
-                                    sigma_name, gap_name, quiet=True))
+                                    sigma_name, gap_name, quiet=True, source_T=T))
         if not completed:
             break
         if not run_eli:
@@ -1267,7 +1302,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
         write_summary(summary_path, rows)
         # seedable iff not error and required files exist
         ok_seed = row["status"] != "error" and _seed_files_present(
-            rout, warm_start, seed_gap_on, sigma_name, gap_name)
+            rout, warm_start, seed_gap_on, sigma_name, gap_name, source_T=T)
         if row["status"] == "error" and not keep_going:
             break
         prev = rout if ok_seed else None
@@ -1279,14 +1314,15 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
 
 
 def _seed_files_present(rout, warm_start, seed_gap_on, sigma_name, gap_name,
-                        quiet=False):
+                        quiet=False, *, source_T=None):
     if warm_start and not _npz_parseable(os.path.join(rout, sigma_name),
                                          "sigma"):
         if not quiet:
             logger.warning("expected sigma %s missing or corrupt in %s; next "
                            "rung cold-starts", sigma_name, rout)
         return False
-    if seed_gap_on and not _npz_parseable(os.path.join(rout, gap_name), "gap"):
+    if seed_gap_on and not _npz_parseable(os.path.join(rout, gap_name), "gap",
+                                           source_T=source_T):
         if not quiet:
             logger.warning("expected gap %s missing or corrupt in %s; next "
                            "rung cold-starts", gap_name, rout)

@@ -341,6 +341,26 @@ def read_uhfk_lattice(data, *, cellshape, label):
     return tuple(int(b) for b in sub), bool(so)
 
 
+def check_uhfk_restart_lattice(data, *, cellshape, subshape, enable_spin_orbital,
+                               label):
+    """Check a UHFk restart against its recorded layout, if present.
+
+    Return False for an archive without UHFk lattice markers. A partial
+    record is an error. Even equal-volume sublattices can index different
+    sites, and falling back to the primitive view can lose order.
+    """
+    if not any(key in data for key in UHFK_LATTICE_MARKERS):
+        return False
+    sub, so = read_uhfk_lattice(data, cellshape=cellshape, label=label)
+    if sub != tuple(subshape):
+        raise ValueError("{}: UHFk SubShape {} does not match {}".format(
+            label, list(sub), [int(n) for n in subshape]))
+    if so != enable_spin_orbital:
+        raise ValueError("{}: UHFk enable_spin_orbital {} does not match {}".format(
+            label, so, enable_spin_orbital))
+    return True
+
+
 #: Largest refolding difference accepted by :func:`check_primitive_view`,
 #: relative to the scale of the full matrix. The sites of a converged
 #: symmetric state still differ by about the SCF tolerance, far below this.

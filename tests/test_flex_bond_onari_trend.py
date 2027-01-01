@@ -7,8 +7,10 @@ rule with the density closure ``hf_density_error < 1e-6``; a cold start
 and a warm start from the adjacent V agree at the two points nearest the
 d-to-f crossing (no metastable SCF branch).
 
+The H-wave filling of 0.7 corresponds to 1.4 electrons per site.
+
 Setting and generator: ``tests/sc/onari_bond/generate_flex_bond_fixtures.py``
-(``U = 4``, ``n = 0.7``, ``T = 0.02``, ``L = 16``, ``Nmat = 2048``, Anderson
+(``U = 4``, ``filling = 0.7``, ``T = 0.02``, ``L = 16``, ``Nmat = 2048``, Anderson
 depth 8, ``Mix = 0.2``, ``EPS = 8``, ``IterationMax = 1500``).  The Green
 functions are NOT committed; the compact observables file
 ``tests/sc/onari_bond/flex_bond_observables.json`` is (its per-file SHA-256

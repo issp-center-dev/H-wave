@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 import tomli
 
-from tests.results_fixtures import _run, fixture
+from tests.results_fixtures import _run, _run_sc, _write_toml, fixture
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,6 +228,79 @@ class TestRPATutorial(unittest.TestCase):
         np.testing.assert_allclose(spin, chi0 / (1 - U * chi0), rtol=1e-10, atol=1e-12)
         np.testing.assert_allclose(charge, chi0 / (1 + (U + 2 * Vq) * chi0),
                                    rtol=1e-10, atol=1e-12)
+
+
+class TestSCTutorial(unittest.TestCase):
+    """The leading eigenvalues are independent of the choice of unit cell."""
+
+    source = TUTORIAL / "Hubbard/SC"
+
+    @staticmethod
+    def _move_second_site(work):
+        # Represent site 2 by its image two cells along x. A row (a, b, R)
+        # now uses R + s_a - s_b, so its physical displacement is unchanged.
+        geom = work / "geom.dat"
+        lines = geom.read_text().splitlines()
+        pos = lines[5].split()
+        pos[0] = str(float(pos[0]) + 2)
+        lines[5] = " ".join(pos)
+        geom.write_text("\n".join(lines) + "\n")
+        for name in ("transfer.dat", "coulombinter.dat"):
+            path = work / name
+            lines = path.read_text().splitlines()
+            rows = []
+            for line in lines[4:]:
+                x, y, z, a, b, re, im = line.split()
+                x = int(x) + 2 * (int(a) - int(b))
+                rows.append((x, int(y), int(z), a, b, re, im))
+            count = len({row[:3] for row in rows})
+            header = lines[:2] + [str(count), " ".join(["1"] * count)]
+            body = [" ".join(map(str, row)) for row in sorted(rows)]
+            path.write_text("\n".join(header + body) + "\n")
+
+    def _leaders(self, work, bond, out):
+        values = []
+        for name in ("input.toml", "input_triplet.toml"):
+            cfg = _load(self.source / name)
+            cfg["file"]["output"]["path_to_output"] = out
+            cfg["mode"]["param"].update(T=0.12, CellShape=[8, 8, 1], Nmat=128)
+            pairing = cfg["eliashberg"]
+            pairing.update(solver_mode="eigenvalue", num_eigenvalues=2)
+            if bond:
+                del pairing["chi0q_mode"]
+                pairing.update(bond_channels=True, bond_coeff_tail=1.0)
+            else:
+                pairing["chi0q_mode"] = "calc"
+                cfg["mode"]["param"]["coeff_tail"] = 1.0
+            toml = work / name
+            _write_toml(toml, cfg)
+            _run_sc(toml)
+            output = work / out / pairing["output_eigenvalue"]
+            lines = output.read_text().splitlines()
+            self.assertIn("# eigen_converged = true", lines)
+            self.assertNotIn("# rpa_past_pole = true", lines)
+            leader, = [line for line in lines if line.startswith("# leading_eigenvalue = ")]
+            self.assertLess(abs(float(leader.split()[4])), 1e-7)
+            values.append(float(leader.split()[3]))
+        return values
+
+    def test_cell_choice_preserves_the_leaders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for bond in (False, True):
+                with self.subTest(bond=bond):
+                    work = Path(tmp) / str(bond)
+                    work.mkdir()
+                    for src in self.source.glob("*.dat"):
+                        shutil.copyfile(src, work / src.name)
+                    singlet, triplet = self._leaders(work, bond, "original")
+                    self._move_second_site(work)
+                    other = self._leaders(work, bond, "translated")
+                    np.testing.assert_allclose(other, [singlet, triplet], atol=1e-7, rtol=0)
+                    self.assertTrue(0 < singlet < 1 and 0 < triplet < 1)
+                    if bond:
+                        self.assertGreater(singlet, triplet)
+                    else:
+                        self.assertGreater(triplet, singlet)
 
 
 if __name__ == "__main__":

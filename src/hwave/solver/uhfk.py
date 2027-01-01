@@ -854,9 +854,8 @@ class UHFk(solver_base):
             try:
                 _data = self._read_green_from_data(green_info["initial"])
             except ValueError as exc:
-                # a "green" array of another lattice/orbital layout (e.g. a
-                # file from a run with another CellShape) cannot be folded
-                logger.error("initial green function: {}".format(exc))
+                source = getattr(green_info, "initial_file", "[file.input] initial")
+                logger.error("initial green function: {}: {}".format(source, exc))
                 exit(1)
         elif "initial_uhf" in green_info:
             if not "geometry_uhf" in green_info:
@@ -1642,23 +1641,22 @@ class UHFk(solver_base):
         return self._read_green_from_data(v)
 
     def _read_green_from_data(self, ginfo):
-        if self.has_sublattice:
-            if "green_sublattice" in ginfo.files:
-                logger.debug("_read_green: read green_sublattice")
-                data = ginfo["green_sublattice"]
-            elif "green" in ginfo.files:
-                logger.debug("_read_green: read green and reshape")
-                data = self._reshape_green(ginfo["green"])
-            else:
-                logger.debug("_read_green: no data found")
-                data = None
-        else:
-            if "green" in ginfo.files:
-                logger.debug("_read_green: read green")
-                data = ginfo["green"]
-            else:
-                logger.debug("_read_green: no data found")
-                data = None
+        keys = ("green_sublattice", "green") if self.has_sublattice else ("green",)
+        files = getattr(ginfo, "files", ())
+        key = next((k for k in keys if k in files), None)
+        if key is None:
+            raise ValueError("expected an NPZ archive containing {}".format(" or ".join(keys)))
+
+        fold.check_uhfk_restart_lattice(
+            ginfo, cellshape=self.cellshape, subshape=self.subshape,
+            enable_spin_orbital=self.enable_spin_orbital, label=key)
+        logger.debug("_read_green: read {}".format(key))
+        data = ginfo[key]
+        if self.has_sublattice and key == "green":
+            return self._reshape_green(data)
+        expected = (self.nvol, self.ns, self.norb, self.ns, self.norb)
+        if data.shape != expected:
+            raise ValueError("{}: shape {} does not match {}".format(key, data.shape, expected))
         return data
 
     def _sublattice_metadata(self):

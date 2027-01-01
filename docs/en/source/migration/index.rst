@@ -355,6 +355,16 @@ These inputs ran in v1.0 and now stop with an error.
   orbitals in the header, or a table that is not Hermitian.
 - Two output names in ``[file.output]`` that refer to the same file. v1.0
   overwrote the first output with the second.
+- An unknown ``initial_mode`` in UHFk, for example a misspelled ``"random"``.
+  v1.0 started from a Green function of zeros instead.
+- A non-integer number of electrons together with a fixed ``2Sz`` (UHFr and
+  UHFk). Without a fixed ``2Sz`` it is still accepted at :math:`T > 0`.
+- An ``Ncond`` or ``2Sz`` that the lattice cannot hold (UHFr and UHFk). v1.0
+  stopped in many of these cases, but could also write a meaningless energy.
+
+Files that v1.0 wrote with ``export_hamiltonian`` cannot be used as input, in
+v1.0 or now, because they number the orbitals from 0. Write them again with the
+present version.
 
 The program ``hwave`` also returns exit status 1 for an unknown ``mode``; v1.0
 returned 0.
@@ -421,3 +431,12 @@ FLEX, ``hwave_sc`` and ``hwave_tsweep`` changed many times before the release.
 Repeat calculations made with a version installed from the ``develop`` branch.
 The notes on individual changes are in the tutorials (for example
 :ref:`flex_second_order_tutorial` and :ref:`sc_eigen_convergence`).
+
+Scripts that call ``hwave_tsweep`` should note that it now returns exit status 1
+when the calculation at any temperature ended with an error, also with
+``--keep-going``. A FLEX calculation that only did not converge is not an error;
+an Eliashberg eigenvalue that did not converge is.
+If the sweep solves the Eliashberg equation with ``frequency = "dynamic"`` and
+``chi0q_mode = "flex"``, its input needs ``green`` in ``[file.output]``, with the
+name given by ``flex_green`` (default ``"green.npz"``). This is checked before
+the first calculation, unless the ``flex_green`` files already exist.

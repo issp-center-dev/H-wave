@@ -17,9 +17,9 @@ from hwave.results import read_flex_sigma, read_spin_charge
 def main():
     channels = read_spin_charge("input.toml")
     nx, ny = channels.q.shape[:2]
-    sigma = read_flex_sigma("input.toml").sigma
-    nmat_sig = sigma.shape[1]
-    iw0 = nmat_sig // 2  # lowest positive Matsubara
+    result = read_flex_sigma("input.toml")
+    sigma = result.sigma
+    iw0 = sigma.shape[1] // 2  # lowest positive Matsubara frequency
 
     # q-grid
     qx = np.arange(nx) * 2.0 * np.pi / nx
@@ -78,9 +78,9 @@ def main():
     print("Saved sigma_orbital.png")
 
     # --- Fig 3: Self-energy vs Matsubara frequency ---
-    T = 0.1
-    n_pos = nmat_sig // 2
-    wn = (np.arange(n_pos) * 2 + 1) * np.pi * T
+    # The reader checks the input temperature against beta in green.npz.
+    shown = slice(iw0, iw0 + 20)
+    wn = result.freq.values[shown]
 
     # k-points: Gamma, M=(pi,0), X=(pi,pi)
     k_gamma = 0
@@ -88,7 +88,6 @@ def main():
     k_X = (nx // 2) * ny + ny // 2
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
-    n_show = 20
 
     orb_names = [r"$d_{xz}$", r"$d_{yz}$"]
     ylabels = [r"$\mathrm{Im}\,\Sigma_{d_{xz}}(i\omega_n)$",
@@ -97,8 +96,8 @@ def main():
         for k_idx, k_label, color in [(k_gamma, r"$\Gamma$", "C0"),
                                         (k_M, r"$M=(\pi,0)$", "C1"),
                                         (k_X, r"$X=(\pi,\pi)$", "C2")]:
-            im_sig = sigma[0, n_pos:n_pos + n_show, k_idx, idx, idx].imag
-            axes[idx].plot(wn[:n_show], im_sig, "o-", markersize=3,
+            im_sig = sigma[0, shown, k_idx, idx, idx].imag
+            axes[idx].plot(wn, im_sig, "o-", markersize=3,
                            label=k_label, color=color)
 
         axes[idx].set_xlabel(r"$\omega_n$")

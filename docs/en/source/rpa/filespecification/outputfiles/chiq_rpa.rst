@@ -33,6 +33,15 @@ The file contains several arrays bound to the following keys:
 
   These arrays refer to the information of the wave number vectors. See :ref:`Output files of UHFk <Subsec:eigen_uhfk.dat>` for details.
 
+  When reusing ``chi0q`` with ``chi0q_init`` or ``hwave_sc``, keep the
+  original momentum grid and row order. If present, ``wavevector_index``
+  must list the current FFT grid in C order (last axis fastest), modulo
+  each grid dimension. For a sublattice use the grid **after** folding.
+  For example, a :math:`32 \times 32` grid and a :math:`64 \times 16`
+  grid have the same number of points but different momenta. Regenerate
+  the file after changing the grid. With older files that lack the index
+  the solver cannot check the row order.
+
 - ``index_convention``:
 
   A string marker (always ``"spin_block"``) recording that the spin-orbital axes are ordered as spin*norb+orb (spin-block), distinct from UHFk's interleaved 2*orb+spin output. A ``chi0q`` file lacking this marker (for example a file written by 1.0.x) is rejected when reloaded in spin-orbital mode. The order of the axes itself is the same as in 1.0.x; what changed is the order of the indices in the Transfer file (see :ref:`the migration of RPA spin-orbital input <rpa_so_index_migration>`).
