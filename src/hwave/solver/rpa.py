@@ -4034,6 +4034,10 @@ class RPA:
             if so != self.ham_info.enable_spin_orbital:
                 raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
             if member in data.files:
+                # Not written for this SubShape, and not compared with key.
+                if sub == (1, 1, 1):
+                    raise ValueError("{}: unexpected member {} for the recorded SubShape "
+                                     "[1, 1, 1]".format(file_name, member))
                 return [sub]
             # "green" written without a sublattice: nothing to compare with.
             if key != "green" or sub != (1, 1, 1):

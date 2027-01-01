@@ -346,20 +346,32 @@ def read_uhfk_lattice(data, *, cellshape, label):
 #: the order of :data:`UHFK_LATTICE_MARKERS`; each holds its value as JSON.
 _SEED_LATTICE_MEMBERS = ("cellshape", "subshape", "spin_orbital")
 
+#: The ``initial_state_schema`` read here, that of ``hwave.initial.writer``.
+_SEED_SCHEMA = 1
+
 
 def _seed_lattice(data, label):
     """The lattice settings of a ``hwave.initial`` file under the names of
     :data:`UHFK_LATTICE_MARKERS`."""
-    out = {}
-    for marker, key in zip(UHFK_LATTICE_MARKERS, _SEED_LATTICE_MEMBERS):
+    def decode(key):
         if key not in data:
             raise ValueError("{}: provenance member {!r} is missing".format(label, key))
+        value = np.asarray(data[key])
+        if value.shape != () or value.dtype.kind != "U":
+            raise ValueError("{}: provenance member {!r} must be a 0-d unicode string".format(
+                label, key))
         try:
-            out[marker] = json.loads(str(np.asarray(data[key])[()]))
+            return json.loads(str(value[()]))
         except ValueError as exc:
             raise ValueError("{}: provenance member {!r} is not JSON: {}".format(
                 label, key, exc)) from None
-    return out
+
+    schema = decode("initial_state_schema")
+    if schema != _SEED_SCHEMA:
+        raise ValueError("{}: initial_state_schema {!r} is not {}".format(
+            label, schema, _SEED_SCHEMA))
+    return {marker: decode(key)
+            for marker, key in zip(UHFK_LATTICE_MARKERS, _SEED_LATTICE_MEMBERS)}
 
 
 def recorded_lattice(data, *, cellshape, label):

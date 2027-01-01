@@ -944,6 +944,16 @@ class TestSublatticeMeanField(unittest.TestCase):
             np.testing.assert_array_equal(_rpa(fin, CELL)._read_green(path), want)
             with self.assertRaisesRegex(ValueError, "CellShape"):
                 _rpa(fin, CELL[::-1])._read_green(path)
+            with np.load(path) as data:
+                seed = dict(data)
+            for word, extra in (
+                    ("unexpected member green_sublattice", {"green_sublattice": 2 * seed["green"]}),
+                    ("initial_state_schema 999", {"initial_state_schema": np.array("999")}),
+                    ("unicode string", {"initial_state_schema": np.array(1)}),
+                    ("unicode string", {"cellshape": np.array(CELL)})):
+                np.savez(path, **{**seed, **extra})
+                with self.subTest(word=word), self.assertRaisesRegex(ValueError, word):
+                    _rpa(fin, CELL)._read_green(path)
 
             # In a SubShape: a seed has the fold marker, the UHFk file has not.
             G = _green(SUB_CELL, 2, "mixing")
