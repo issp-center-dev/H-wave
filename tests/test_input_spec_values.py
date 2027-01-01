@@ -168,7 +168,6 @@ _EXTRA = {
 _NOT_LISTED = {
     ("mode", "calc_scheme", "RPA"): ("no-such-word",),
     (E, "chi0q_tensor", "hwave_sc"): ("no-such-word", "AUTO", "REDUCED"),
-    ("file.input", "initial_mode", "UHFk"): ("no-such-word", "ZERO", "CONVENTIONAL_RANDOM"),
 }
 
 #: Listed, but refused by the paths above.

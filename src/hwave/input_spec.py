@@ -561,6 +561,7 @@ _ELIASHBERG = (
     _key("so_bond_layout", _SC, "str",
          "The layout of the bond matrices of spin-orbital calculations.",
          choices=("auto", "dense"), any_case=True, default="auto"),
+    # the on-site solvers of hwave_sc accept this spelling only
     _key("solver_mode", _BOTH, "str",
          "Whether the power iteration, the eigenvalue solver or both are run.",
          choices=("iteration", "eigenvalue", "both"), any_case=True,
@@ -594,7 +595,6 @@ _FILE_INPUT = (
          "The indices of the Green function components to write."),
     _key("initial_uhf", _UHFK, "path",
          "An initial Green function in the format of UHFr."),
-    # another string is not refused; it means "zero"
     _key("initial_mode", _UHFK, "str",
          "The initial Green function when no file is given.",
          choices=("zero", "one", "unity", "random", "conventional_random"),

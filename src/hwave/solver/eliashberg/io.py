@@ -367,8 +367,8 @@ def _refuse_so_green_file(green_path):
 
 def _resolve_chi0q_path(input_dict):
     """Use the same archive as numpy.savez for both a stem and an explicit .npz name."""
-    out = input_dict["file"]["output"]
-    return npz_path(os.path.join(out["path_to_output"], out.get("chi0q", "chi0q")))
+    output = input_dict["file"]["output"]
+    return npz_path(os.path.join(output["path_to_output"], output.get("chi0q", "chi0q")))
 
 
 def _preflight_refuse_so_archives(input_dict, chi0q_mode):

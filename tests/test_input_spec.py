@@ -99,14 +99,9 @@ _NOT_SCANNED = {
 #: (the directory under docs/<language>/source). Remove an entry when the key
 #: is documented; a new key belongs into the reference, not here.
 _UNDOCUMENTED = {
-    "uhfr": {"mode.param": {"Nelec"}},
-    "uhfk": {"mode.param": {"Nelec"}, "file.output": {"export_hamiltonian"}},
+    "uhfr": {},
+    "uhfk": {},
     "rpa": {
-        "mode.param": {
-            "EPS", "IterationMax", "Mix", "Nelec", "ir_tol", "ir_wmax",
-            "matsubara_basis", "sigma_init_on_error", "transverse_bond_channels",
-            "transverse_bond_max_shells", "transverse_bond_memory_cap_gb",
-            "write_densified"},
         "eliashberg": {
             "accept_up_block_only", "alpha", "bond_coeff_tail", "bond_diagnostics",
             "bond_green", "bond_max_shells", "bond_precondition_atol",
@@ -118,12 +113,6 @@ _UNDOCUMENTED = {
             "num_eigenvalues", "output_eigenvalue", "output_gap", "pairing_type",
             "seed_eigenvector", "sigma_shift", "so_bond_layout", "solver_mode",
             "spectral_shift", "spin_free_tol", "zero_chi_c", "zero_chi_s"},
-        "file.input": {
-            "path_to_flex_output"},
-        "file.input.interaction": {
-            "Coulomb"},
-        "file.output": {
-            "chiq_c", "chiq_s", "energy", "green", "sigma"},
         "continuation": {
             "T_start", "T_stop", "num", "output_dir", "resume", "run_eliashberg",
             "seed_gap", "spacing", "summary_file", "temperatures", "warm_start"},
