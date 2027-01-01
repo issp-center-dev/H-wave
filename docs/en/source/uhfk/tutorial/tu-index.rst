@@ -49,7 +49,7 @@ The calculation parameters are specified in ``[mode.param]`` subsection.
 ``[file.input]`` subsection contains settings
 on the directory for the input files by ``path_to_input``,
 and the filename for the initial configuration by ``initial``.
-If the latter is not specified, a random configuration will be generated.
+If the latter is not specified, the one-body Green's function is initialized to zero.
 
 ``[file.input.interaction]`` subsection contains a list of files
 associated with the geometry information and the interactions distinguished by the keywords.
@@ -126,7 +126,7 @@ The calculation starts with the logs as shown below:
 The logs on the input files are shown, followed by the logs on the iterations of
 the wave-number space UHF calculation.
 The program will yield, according to the settings in ``[file.output]`` section,
-the output files ``energy.dat``, ``eigen.npz``, and ``green.npz`` in ``output`` directory.
+the output files ``energy.dat``, ``eigen.npz``, ``green.npz``, and ``scf_status.dat`` in ``output`` directory.
 
 See :ref:`Sec:outputfile_uhfk` section for the details of the output files.
 
@@ -156,7 +156,7 @@ The DOS is calculated in the energy range specified by ``--ene-window`` option.
 If omitted, the energy range is set to :math:`[E_\text{min}-0.2, E_\text{max}+0.2]` where :math:`E_\text{min}` and :math:`E_\text{max}` are the minimum and maximum energies obtained by ``hwave``.
 The number of the energy points for the DOS calculation is specified by ``--ene-num`` option (default is 101)::
 
-    $ hwave_dos input.toml --ene-window -10.0 5.0 --ene-num 201
+    $ hwave_dos input.toml --ene-window -1.0 33.0 --ene-num 201
 
 The ``--plot`` option plots the DOS. ``matplotlib`` is required::
 

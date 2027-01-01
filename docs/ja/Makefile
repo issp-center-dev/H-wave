@@ -1,9 +1,12 @@
 # Minimal makefile for Sphinx documentation
 #
 
-# You can set these variables from the command line.
-SPHINXOPTS    =
-SPHINXBUILD   = sphinx-build
+# You can set these variables from the command line, and also
+# from the environment for the first two.
+# A warning is an error, so that a broken reference or directive cannot be
+# published unnoticed; --keep-going still lists all of them.
+SPHINXOPTS    ?= -W --keep-going
+SPHINXBUILD   ?= sphinx-build
 SPHINXPROJ    = HDocumentation
 SOURCEDIR     = source
 BUILDDIR      = build

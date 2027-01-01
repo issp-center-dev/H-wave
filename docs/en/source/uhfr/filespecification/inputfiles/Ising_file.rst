@@ -32,7 +32,7 @@ File format
 
 -  Line 1: Header
 
--  Lines 2: ``[nising] [count]``
+-  Line 2: ``[nising] [count]``
 
 -  Lines 3-5: Header
 

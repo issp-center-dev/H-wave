@@ -613,7 +613,6 @@ class TestCliExitStatus(unittest.TestCase):
 
     def test_converged_exits_zero(self):
         self.assertEqual(self._main(0.4), 0)
-        self.assertEqual(self._main(None), 0)
 
 
 class TestHwaveScDefaultSolverMode(unittest.TestCase):

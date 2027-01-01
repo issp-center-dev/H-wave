@@ -18,8 +18,8 @@ Fixtures (each later task adds the ones it uses):
 * ``uhfr_tutorial_zero_steps``: ``uhfr_tutorial`` with ``IterationMax = 0``:
   only ``scf_status.dat`` is written.
 * ``uhfk_cdw``: docs/tutorial/Hubbard/UHFk (V = 4).
-* ``uhfk_cdw_legacy``: a copy of docs/tutorial/Hubbard/UHFk with its
-  git-tracked ``output/`` (``green.npz`` and ``eigen.npz`` written before the
+* ``uhfk_cdw_legacy``: the input of ``uhfk_cdw`` with the output files of
+  tests/uhfk/legacy_output (``green.npz`` and ``eigen.npz`` written before the
   ``momentum_convention`` and ``green_convention`` markers); **not run**.
 * ``uhfk_u8``: tests/uhfk/CoulombIntra (U = 8, EPS 12) from its own start
   (``output_ref/green.dat.npz``), with ``[log] print_check = "check.dat"``;
@@ -291,8 +291,8 @@ def _build_uhfk_cdw(dest):
 
 
 def _build_uhfk_cdw_legacy(dest):
-    shutil.copytree(REPO / "docs" / "tutorial" / "Hubbard" / "UHFk", dest,
-                    ignore=shutil.ignore_patterns("run.log"))
+    _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "UHFk", dest)
+    shutil.copytree(REPO / "tests" / "uhfk" / "legacy_output", dest / "output")
     return dest / "input.toml"
 
 

@@ -15,6 +15,8 @@
       :math:`\sum_{i\alpha} U_\alpha\,n_ {i\alpha\uparrow} n_{i\alpha\downarrow}`, :math:`\quad n_{i\alpha\sigma}=c_{i\alpha\sigma}^{\dagger}c_{i\alpha\sigma}^{\phantom{\dagger}}`
     **CoulombInter**:
       :math:`\frac{1}{2}\sum_{ij\alpha\beta} V_{\alpha\beta}(r_{ij})\,n_{i\alpha} n_{j\beta}`, :math:`\quad n_{i\alpha}=n_{i\alpha\uparrow}+n_{i\alpha\downarrow}`
+    **Coulomb**:
+      CoulombIntra と CoulombInter をまとめた形式（RESPACK の\ ``zvo_ur.dat``\ を想定）。:math:`r=0`\ かつ同一軌道（:math:`\alpha=\beta`\ ）の成分を CoulombIntra、それ以外を CoulombInter として読み込みます。CoulombIntra/CoulombInter を個別に指定するのと等価です。
     **Hund**:
       :math:`-\frac{1}{2}\sum_{ij\alpha\beta} J_{\alpha\beta}^{\rm Hund}(r_{ij}) \left( n_{i\alpha\uparrow} n_{j\beta\uparrow} + n_{i\alpha\downarrow} n_{j\beta\downarrow} \right)`
     **Ising**:
@@ -135,7 +137,8 @@
 ファイル形式
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  1行: ヘッダ(何が書かれても問題ありません)。
+-  1行: ヘッダ。任意の文字列を書けます。ただし、Transfer ファイルではトークン\ ``w90spin/1``\ が
+   後述のスピン列つき拡張形式（9 列）を選ぶ指定になります。
 
 -  2行: ``[Norbit]``
 
@@ -170,6 +173,10 @@
 
    **説明 :**
    各セルの縮重度を指定します(通常は 1)。一行あたり15点を列挙します。
+   Wannier90 の規約と同様に、各セルの係数はその縮重度で割られます。\ *i*\ 番目の値は、
+   ファイルに現れる順で\ *i*\ 番目の異なる並進ベクトルに対応します。
+   1 以外の値を含む場合は、宣言した個数の並進ベクトルをすべてファイルに書く必要があります。
+   9 列形式の\ ``Transfer``\ ファイルでは 1 以外の値は使えません。
 
 -  ``[r_x]``, ``[r_y]``, ``[r_z]``
 
@@ -219,10 +226,30 @@
    件数つきで 1 回警告されます（\ **リリースノート:**\ 以前のリリースでは何も出力せずに
    読み飛ばしていました）。
 
-   .. note::
+   .. _rpa_so_index_migration:
 
-      **移行上の注意（RPA）：** スピン軌道入力の幾何\ ``Norbit``\ はスピン軌道数（= 物理軌道数 × 2）
-      になりました。既存の RPA スピン軌道計算の\ ``geom.dat``\ の\ ``Norbit``\ は2倍にしてください。
+   .. warning::
+
+      **1.0.x の RPA スピン軌道入力からの移行。** 次の 2 点が変わったため、両方のファイルを
+      修正する必要があります。
+
+      (1) ``geom.dat``: ``Norbit``\ はスピン軌道数（= 物理軌道数 × 2）になりました。値を
+          2 倍にし、ワニエ中心の行をスピン軌道ごとに 1 行ずつ書いてください。
+      (2) Transfer ファイル: 軌道インデックスの並び順が変わりました。1.0.x ではスピンブロック順
+          （\ :math:`1, \ldots, N_\text{orbital}`\ がスピン上向き、
+          :math:`N_\text{orbital}+1, \ldots, 2N_\text{orbital}`\ がスピン下向き）でした。
+          すべての行の 2 つの軌道インデックスを番号付けし直してください。以前のインデックス
+          :math:`i`\ は\ :math:`\alpha = (i-1) \bmod N_\text{orbital}`\ 、
+          :math:`s = \lfloor (i-1)/N_\text{orbital} \rfloor`\ を表し、新しいインデックスは
+          :math:`2\alpha + s + 1`\ です。2 軌道の場合、以前の 1, 2, 3, 4 は 1, 3, 2, 4 に
+          なります。1 軌道の場合は変わりません。
+
+      2 軌道以上の入力で\ ``Norbit``\ だけを 2 倍にしたファイルは\ **警告なしに**\ 読み込まれ、
+      異なる模型の計算になります。その他の相互作用ファイルは物理軌道インデックスのままです。
+      ``chi0q``\ と\ ``chiq``\ の軸の並び順は 1.0.x と同じスピンブロック順です。ただし、
+      バーテックスがオンサイトの交換を含むようになったため、\ ``chiq``\ の値は 1.0.x と
+      異なることがあります（\ :doc:`../config/index_config`\ の\ ``spinful_vertex_exchange``\ を
+      参照）。
 
 -  **有限でない係数。** Transfer または Extern の係数が有限でない値（\ ``nan``\ または\ ``inf``\ ）の場合、ファイルの読み込み時にどのソルバー（RPA、FLEX、\ ``hwave_sc``\ ）でも拒否されます。エラーメッセージにはファイル名・\ :math:`R`\ ・1 始まりの軌道番号・値が示されます。Transfer については UHFk、UHFr、\ ``hwave_sigma_split``\ の\ ``--bare-transfer``\ ファイルでも同じ検査を行います。
 
@@ -308,6 +335,3 @@
 
    ``coeff_extern``\ の既定値は 0.0 なので、\ ``[mode.param] coeff_extern``\ を
    （例えば 1.0 に）設定するまで Extern ファイルは効きません。
-
-   
-.. raw:: latex

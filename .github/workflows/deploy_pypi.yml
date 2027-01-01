@@ -1,13 +1,33 @@
 name: upload package to PyPI
 
+# On a tag: check the versions, run the test workflow, build and check the
+# package, and publish it only if all of them succeed. The published files are
+# the ones that were checked. A tag other than "v" + the package version fails
+# in the first job. See docs/RELEASING.md.
+#
+# On a pull request that touches the version or this workflow: the version
+# check and the package check only. Nothing is published.
+#
+# Do not add a `concurrency` group here: ci-python39.yml defines one, and in a
+# called workflow its group name contains the name of THIS workflow.
+
 on:
   push:
     tags: ['*']
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'src/hwave/__init__.py'
+      - 'docs/*/source/conf.py'
+      - '.github/scripts/**'
+      - '.github/workflows/deploy_pypi.yml'
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  version:
     runs-on: ubuntu-24.04
-    if: github.repository == 'issp-center-dev/H-wave'
     steps:
     - name: Checkout
       uses: actions/checkout@v5
@@ -15,14 +35,82 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v6
       with:
-        python-version: 3.11
+        python-version: "3.11"
 
-    - name: Install python packages
+    - name: Check that the versions agree
+      run: python .github/scripts/check_release_version.py
+
+    - name: Check that the tag matches the version
+      if: github.event_name == 'push'
+      # through the environment: a tag name is not trusted shell text.
+      # After "--": a tag may start with "-", and is not an option.
+      env:
+        TAG: ${{ github.ref_name }}
+      run: python .github/scripts/check_release_version.py -- "${TAG}"
+
+  tests:
+    needs: version
+    if: github.event_name == 'push' && github.repository == 'issp-center-dev/H-wave'
+    uses: ./.github/workflows/ci-python39.yml
+
+  package:
+    needs: version
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.11"
+
+    - name: Build
       run: |
-        python -m pip install --upgrade pip
-        pip install poetry
+        python -m pip install --upgrade pip build twine
+        python -m build
+        python .github/scripts/check_release_version.py --dist dist
+        python -m twine check --strict dist/*
+
+    - name: Run the installed wheel
+      run: |
+        python -m venv "${RUNNER_TEMP}/wheel"
+        "${RUNNER_TEMP}/wheel/bin/pip" install dist/*.whl
+        cd "${RUNNER_TEMP}"
+        wheel/bin/python "${GITHUB_WORKSPACE}/.github/scripts/check_installed_package.py"
+
+    - name: Keep the files
+      id: upload
+      uses: actions/upload-artifact@v6
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+
+  deploy:
+    needs: [version, tests, package]
+    if: github.event_name == 'push' && github.repository == 'issp-center-dev/H-wave'
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.11"
+
+    - name: Get the checked files
+      # by the ID of the upload above, not by a name another job could reuse
+      uses: actions/download-artifact@v7
+      with:
+        artifact-ids: ${{ needs.package.outputs.artifact-id }}
+        path: dist/
 
     - name: Publish
+      env:
+        TWINE_USERNAME: __token__
+        TWINE_PASSWORD: ${{ secrets.PYPI_DEPLOY_TOKEN }}
+        TWINE_NON_INTERACTIVE: "1"
       run: |
-          cd ${GITHUB_WORKSPACE}
-          poetry publish --build -u __token__ -p "${{ secrets.PYPI_DEPLOY_TOKEN }}"
+        python -m pip install --upgrade pip twine
+        python -m twine upload dist/*

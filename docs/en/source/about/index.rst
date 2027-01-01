@@ -6,7 +6,7 @@ Introduction
 ----------------------------------------------------------------
 
 H-wave is a program to perform unrestricted Hartree-Fock (UHF) approximation and random phase approximation (RPA) for itinerant electron systems.
-It is based on mean field approximation, and it enables calculations of complicated Hamiltonian and large lattices at low compuational cost.
+It is based on mean field approximation, and it enables calculations of complicated Hamiltonian and large lattices at low computational cost.
 
 License
 ----------------------------------------------------------------
@@ -54,7 +54,7 @@ Copyright
 
 © *2022- The University of Tokyo. All rights reserved.*
 
-This software was developed with the support of "Project for advancement of software usability in materials science" of The Institute for Solid State Physics, The University of Tokyo.
+This software was developed with the support of the "Project for advancement of software usability in materials science" (FY2022) of The Institute for Solid State Physics, The University of Tokyo. The copyright is held by The University of Tokyo.
 
 
 Operating environment

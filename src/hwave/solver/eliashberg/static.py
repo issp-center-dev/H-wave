@@ -89,6 +89,7 @@ from hwave.solver.eliashberg.input_keys import (
     canonicalize_eliashberg_keys,
     read_max_iter,
     read_num_eigenvalues,
+    read_solver_mode,
     check_interaction_keys,
     unused_key_messages,
 )
@@ -374,6 +375,7 @@ def _read_static_options(run):
     """Stage 2: the static solver options -- backend, solver mode, chi0q mode,
     bond configuration, output files; the run banner in the log.
     """
+    run.solver_mode = read_solver_mode(run.eli_param)
     # Static path from here on: the channel-decomposition flags only affect the
     # dynamic vertex, so warn rather than silently ignore them.
     _warn_if_static_ignores_channel_flags(run.eli_param)
@@ -395,7 +397,6 @@ def _read_static_options(run):
     else:
         run.xp, run.gpu_active = backend.get_backend(run.use_gpu, logger, required=gpu_required)
 
-    run.solver_mode = run.eli_param.get("solver_mode", DEFAULT_SOLVER_MODE)
     run.max_iter = read_max_iter(run.eli_param)
     run.alpha = run.eli_param.get("alpha", 0.5)
     run.tol = run.eli_param.get("convergence_tol", 1.0e-5)
@@ -431,15 +432,10 @@ def _read_static_options(run):
     run.eigenvalue_file = run.eli_param.get("output_eigenvalue", "eigenvalue.dat")
 
     run.output_dir = run.input_dict["file"]["output"]["path_to_output"]
-    if run.spin_orbital_mode:
-        so_npz = _so_gap_npz_name(run.gap_file)
-        if os.path.normpath(so_npz) == os.path.normpath(run.eigenvalue_file):
-            raise ValueError(
-                "[mode] enable_spin_orbital = true (hwave_sc, issue #83): the "
-                "spin-orbital gap archive '{}' (derived from [eliashberg] "
-                "output_gap = {!r}) would overwrite [eliashberg] "
-                "output_eigenvalue = {!r}. Change output_gap or "
-                "output_eigenvalue.".format(so_npz, run.gap_file, run.eigenvalue_file))
+    from hwave.solver.eliashberg.output import check_sc_output_names
+    # the spin-orbital gap archive is named after output_gap
+    check_sc_output_names(run.output_dir, run.gap_file, run.eigenvalue_file,
+                          _so_gap_npz_name(run.gap_file) if run.spin_orbital_mode else None)
 
     logger.info("=== Linearized Eliashberg Equation Solver ===")
     logger.info("T = {}, beta = {:.4f}".format(run.T, run.beta))
@@ -852,7 +848,7 @@ def _vertex_bond(run):
     green_carrier = _build_bond_green(
         run.eigenvalues, run.eigenvectors, run.mu, run.beta, run.nmat,
         bond_coeff_tail_requested, run.bond_green,
-        spin_orbital_mode=False)
+        spin_orbital_mode=False, interactions=run.interactions)
     run.green_kw = green_carrier.full_sc
     if run.bond_green is not None:
         nmat_green = run.green_kw.shape[-1]
@@ -1468,8 +1464,6 @@ def _write_results(run):
     # NaN when it could not be determined. main() turns NaN into exit 3.
     if run.eigen_leading is not None:
         return run.eigen_leading
-    if run.eigenvalue_iter is None:
-        return None
     return float(np.real(run.eigenvalue_iter))
 
 
@@ -1781,7 +1775,7 @@ def calc_eliashberg(input_dict):
 
     Returns
     -------
-    float or None
+    float
         The reported leading eigenvalue lambda: the eigenvalue analysis' for
         ``solver_mode = "eigenvalue"`` (the default) and ``"both"``, the power
         iteration's for ``"iteration"``; ``NaN`` when it could not be
@@ -1891,6 +1885,9 @@ def main():
         input_dict = tomli.load(f)
 
     lam = calc_eliashberg(input_dict)
+    if lam is None:
+        logger.error("The calculation returned no eigenvalue: nothing was solved.")
+        sys.exit(1)
     if isinstance(lam, float) and np.isnan(lam):
         # the outputs are written (lambda = NaN, eigen_converged = false);
         # a script or job chain must still see that no eigenvalue exists

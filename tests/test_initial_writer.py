@@ -396,7 +396,7 @@ class TestCheck(_Tmp):
         bad2 = os.path.join(self.root, "nogreen.npz")
         _save(bad2, {k: v for k, v in members.items()
                      if k not in ("green_sublattice", "green")})
-        self.assert_refused(toml, bad2, "green_sublattice", "zero")
+        self.assert_refused(toml, bad2, "green_sublattice", "missing")
         # wrong shape
         bad3 = os.path.join(self.root, "shape.npz")
         m = dict(members)
@@ -485,9 +485,218 @@ class TestCheck(_Tmp):
                                                         initial_uhf="x.dat"))
         self.assert_refused(toml, None, "initial_uhf")
 
+    def test_explicit_initial_needs_a_green_function(self):
+        """An eigenvalue file must not silently select the zero state (#505)."""
+        for sub in ((1, 1, 1), (2, 2, 1)):
+            with self.subTest(subshape=sub):
+                toml = self.square(subshape=sub)
+                path = os.path.join(os.path.dirname(toml), "eigen.npz")
+                _save(path, {"eigenvalue": np.ones(4)})
+                _set_run(toml, initial="eigen.npz")
+                _edit(toml, lambda d: d["log"].update(print_check="check.dat"))
+                out = os.path.join(os.path.dirname(toml), "output")
+                os.mkdir(out)
+                log = os.path.join(out, "check.dat")
+                with open(log, "w") as f:
+                    f.write("previous run")
+                with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+                    with self.assertRaises(SystemExit) as exc:
+                        _run_hwave(toml)
+                self.assertEqual(exc.exception.code, 1)
+                message = records.output[0]
+                self.assertIn("eigen.npz", message)
+                self.assertIn("green", message)
+                self.assertEqual("green_sublattice" in message, sub != (1, 1, 1))
+                with open(log) as f:
+                    self.assertEqual(f.read(), "previous run")
+                self.assertFalse(os.path.exists(os.path.join(out, "scf_status.dat")))
+
+    def test_raw_array_is_not_a_restart_archive(self):
+        toml = self.square()
+        raw = os.path.join(os.path.dirname(toml), "array.npy")
+        np.save(raw, np.zeros(4))
+        _set_run(toml, initial="array.npy")
+        self.assert_refused(toml, None, "array.npy", "npz archive")
+        with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+            with self.assertRaises(SystemExit):
+                _run_hwave(toml)
+        self.assertIn("array.npy", records.output[0])
+        self.assertIn("NPZ archive", records.output[0])
+
+    def test_zero_and_valid_restarts(self):
+        # With Mix=0 the saved state is the starting state.
+        for sub in ((1, 1, 1), (2, 2, 1)):
+            key = "green" if sub == (1, 1, 1) else "green_sublattice"
+            with self.subTest(subshape=sub):
+                src = self.square(subshape=sub)
+                _set_run(src, initial=None, mix=1.0)
+                _run_hwave(src)
+                path = os.path.join(os.path.dirname(src), "output", "green.npz")
+                saved = _load(path)[key]
+                self.assertGreater(np.max(np.abs(saved)), 0)
+                for initial, mode in ((None, None), (None, "zero"), (path, None)):
+                    toml = self.square(subshape=sub)
+                    _set_run(toml, initial=initial)
+                    if mode:
+                        _edit(toml, lambda d: d["file"]["input"].update(initial_mode=mode))
+                    _run_hwave(toml)
+                    out = os.path.join(os.path.dirname(toml), "output", "green.npz")
+                    np.testing.assert_array_equal(_load(out)[key], saved if initial else 0)
+
+    def test_malformed_sublattice_member_is_not_ignored(self):
+        toml, seed = self.written_neel()
+        members = _load(seed)
+        _save(seed, dict(green_sublattice=members["green_sublattice"][:-1],
+                         green=members["green"]))
+        with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+            with self.assertRaises(SystemExit):
+                _run_hwave(toml)
+        self.assertIn("green_sublattice", records.output[0])
+        self.assertIn("shape", records.output[0])
+
+    def test_restart_uses_saved_layout(self):
+        """Equal array shapes need not mean equal sites (#506)."""
+        from hwave.initial.writer import check_initial_state
+        src = self.square(subshape=(4, 1, 1))
+        _set_run(src, initial=None, mix=1.0)
+        _run_hwave(src)
+        path = os.path.join(os.path.dirname(src), "output", "green.npz")
+        saved = _load(path)
+        same = self.square(subshape=(4, 1, 1))
+        _set_run(same, initial=path, mix=0.0)
+        self.assertFalse(check_initial_state(same).verified)
+        _run_hwave(same)
+        again = _load(os.path.join(os.path.dirname(same), "output", "green.npz"))
+        np.testing.assert_array_equal(again["green_sublattice"], saved["green_sublattice"])
+
+        for sub in ((1, 4, 1), (1, 1, 1)):
+            with self.subTest(subshape=sub):
+                toml = self.square(subshape=sub)
+                _set_run(toml, initial=path)
+                with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+                    with self.assertRaises(SystemExit) as exc:
+                        _run_hwave(toml)
+                self.assertEqual(exc.exception.code, 1)
+                for word in ("green.npz", "SubShape", "[4, 1, 1]", str(list(sub))):
+                    self.assertIn(word, records.output[0])
+                self.assert_refused(toml, path, "SubShape", "[4, 1, 1]", str(list(sub)))
+
+    def run_refused(self, toml, *words):
+        with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+            with self.assertRaises(SystemExit) as exc:
+                _run_hwave(toml)
+        self.assertEqual(exc.exception.code, 1)
+        for word in words:
+            self.assertIn(word, records.output[0])
+
+    def test_solver_checks_the_lattice_of_a_seed(self):
+        """A seed records its lattice as provenance, which the solver reads
+        too (#522)."""
+        _, seed = self.written_neel()
+        for sub in ((4, 1, 1), (1, 1, 1)):
+            with self.subTest(subshape=sub):
+                toml = self.square(subshape=sub)
+                _set_run(toml, initial=str(seed))
+                self.run_refused(toml, "SubShape", "[2, 2, 1]", str(list(sub)))
+        toml, _ = self.written_neel()
+        good = _load(seed)
+        for key, value, message in (
+                ("cellshape", "[2, 8, 1]", "CellShape"),
+                ("spin_orbital", "true", "enable_spin_orbital"),
+                ("subshape", "[2, 2", "not JSON"), ("subshape", None, "missing")):
+            with self.subTest(key=key, value=value):
+                m = {k: v for k, v in good.items() if k != key}
+                if value is not None:
+                    m[key] = np.array(value)
+                _save(seed, m)
+                _set_run(toml, initial=str(seed))
+                self.run_refused(toml, message)
+        # the primitive view may have lost the order
+        _save(seed, {k: v for k, v in good.items() if k != "green_sublattice"})
+        self.run_refused(toml, "green_sublattice is missing")
+        self.assert_refused(toml, seed, "green_sublattice is missing")
+
+    def test_primitive_seed_needs_its_subshape(self):
+        """The solver and ``check`` agree: the exact SubShape of the seed."""
+        ferro = _user(_spec([_e(cz=1.0)], ("0", "0", "0"), (1, 1, 1)))
+        seed = self.write(self.square(subshape=(1, 1, 1)), ferro)
+        toml = self.square(subshape=(2, 1, 1))
+        _set_run(toml, initial=str(seed))
+        self.run_refused(toml, "SubShape", "[1, 1, 1]", "[2, 1, 1]")
+        self.assert_refused(toml, seed, "subshape")
+
+    def test_seed_with_two_lattice_records(self):
+        toml, seed = self.written_neel()
+        good = _load(seed)
+        for sub, cell, word in (((4, 1, 1), (4, 4, 1), "differ"),
+                                ((2, 2, 1), (2, 8, 1), "CellShape")):
+            with self.subTest(subshape=sub, cellshape=cell):
+                _save(seed, {**good, "uhfk_cellshape": np.array((4, 4, 1)),
+                             "uhfk_subshape": np.array(sub), "uhfk_spin_orbital": np.array(False),
+                             "cellshape": np.array(json.dumps(cell))})
+                self.run_refused(toml, word)
+
+    def test_primitive_file_records_its_cell(self):
+        """Without a sublattice the cell is recorded as well (#523): 4x3 and
+        3x4 have arrays of the same shape."""
+        from hwave.initial.writer import check_initial_state
+
+        def square(cell, sub=(1, 1, 1)):
+            toml = self.square(subshape=sub)
+            _edit(toml, lambda d: d["mode"]["param"].update(CellShape=list(cell)))
+            return toml
+
+        src = square((4, 3, 1))
+        _set_run(src, initial=None, mix=1.0)
+        _run_hwave(src)
+        path = os.path.join(os.path.dirname(src), "output", "green.npz")
+        saved = _load(path)
+        toml = square((3, 4, 1))
+        _set_run(toml, initial=path)
+        self.run_refused(toml, "green.npz", "CellShape", "[4 3 1]", "[3, 4, 1]")
+        self.assert_refused(toml, path, "CellShape")
+
+        # a file without the members is read as before
+        old = os.path.join(os.path.dirname(path), "old.npz")
+        _save(old, {k: v for k, v in saved.items() if not k.startswith("uhfk_")})
+        _set_run(toml, initial=old)
+        _run_hwave(toml)
+
+        # folding a primitive file loses nothing: any SubShape may read it
+        for sub in ((1, 1, 1), (2, 1, 1)):
+            with self.subTest(subshape=sub):
+                toml = square((4, 3, 1), sub)
+                _set_run(toml, initial=path)
+                check_initial_state(toml)
+                _run_hwave(toml)
+                again = _load(os.path.join(os.path.dirname(toml), "output", "green.npz"))
+                np.testing.assert_allclose(again["green"], saved["green"], rtol=0, atol=1e-14)
+
+    def test_restart_metadata_checked_before_use(self):
+        toml, seed = self.written_neel()
+        g = _load(seed)["green_sublattice"]
+        members = dict(green_sublattice=g, uhfk_cellshape=[4, 4, 1],
+                       uhfk_subshape=[2, 2, 1], uhfk_spin_orbital=False)
+        for key, value, message in (
+                ("uhfk_cellshape", [2, 8, 1], "CellShape"),
+                ("uhfk_spin_orbital", True, "enable_spin_orbital"),
+                ("uhfk_subshape", None, "incomplete")):
+            with self.subTest(key=key):
+                m = dict(members)
+                if value is None:
+                    del m[key]
+                else:
+                    m[key] = value
+                _save(seed, m)
+                self.assert_refused(toml, seed, message)
+                with self.assertLogs("qlms.uhfk", level="ERROR") as records:
+                    with self.assertRaises(SystemExit):
+                        _run_hwave(toml)
+                self.assertIn(message, records.output[0])
+
     def test_no_provenance_unverified(self):
         from hwave.initial.writer import (
-            NO_PROVENANCE_WARNING, ProvenanceMissingError, check_initial_state)
+            ProvenanceMissingError, check_initial_state)
         toml = self.square()
         _set_run(toml, initial=None, mix=1.0)
         _edit(toml, lambda d: d["file"]["input"].update(initial_mode="random"))
@@ -496,11 +705,7 @@ class TestCheck(_Tmp):
         res = check_initial_state(toml, plain)
         self.assertFalse(res.verified)
         self.assertEqual(res.key, "green_sublattice")
-        self.assertIn(NO_PROVENANCE_WARNING, res.warnings)
-        self.assertEqual(
-            NO_PROVENANCE_WARNING,
-            "no provenance: SubShape, SO convention and electron sectors cannot be "
-            "confirmed beyond shape")
+        self.assertIn("UHFk lattice settings match", res.warnings[0])
         with self.assertRaises(ProvenanceMissingError) as cm:
             check_initial_state(toml, plain, require_provenance=True)
         self.assertIn("no provenance", str(cm.exception))
@@ -515,7 +720,10 @@ class TestCheck(_Tmp):
         base = {"green_sublattice": G, "green": members["green"]}
         ok = os.path.join(self.root, "ok.npz")
         _save(ok, base)
-        self.assertFalse(check_initial_state(toml, ok).verified)
+        res = check_initial_state(toml, ok)
+        self.assertFalse(res.verified)
+        self.assertIn("no provenance: SubShape, SO convention and electron sectors "
+                      "cannot be confirmed beyond shape", res.warnings)
 
         def refused(name, g, *words):
             path = os.path.join(self.root, name + ".npz")

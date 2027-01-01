@@ -61,7 +61,8 @@ def _kw(lay):
 
 def _uhfk_stub(lay):
     solver = UHFk.__new__(UHFk)
-    for key in ("cellshape", "subshape", "shape", "norb_orig", "norb", "ns"):
+    solver.enable_spin_orbital = lay.ns == 1
+    for key in ("cellshape", "subshape", "shape", "norb_orig", "norb", "ns", "nvol"):
         setattr(solver, key, getattr(lay, key))
     return solver
 

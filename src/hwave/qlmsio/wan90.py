@@ -70,27 +70,51 @@ def read_geom(name_in):
     Raises
     ------
     SystemExit
-        If file not found
+        If the file is not found
+    ValueError
+        If a line is malformed; the message names the file and the line.
+        Blank lines after the number of orbitals are ignored.
     """
     try:
         with open(name_in, 'r') as f:
             # skip header
             l_strip = [s.strip() for s in f.readlines()]
-        norb = int(l_strip[3])
     except OSError:
         logger.error("read_geom: file {} not found".format(name_in))
         exit(1)
 
+    def _malformed(idx, expected):
+        found = repr(l_strip[idx]) if idx < len(l_strip) else "the end of the file"
+        return ValueError("read_geom: {}, line {}: expected {}, found {}".format(
+            name_in, idx + 1, expected, found))
+
+    def _vector(idx, expected):
+        try:
+            x, y, z = [float(v) for v in l_strip[idx].split()[:3]]
+        except (IndexError, ValueError):
+            raise _malformed(idx, expected) from None
+        return x, y, z
+
     rvec = np.zeros((3, 3), dtype=float)
+    for idx in range(3):
+        rvec[idx] = _vector(idx, "three numbers (a lattice vector)")
+
+    try:
+        norb = int(l_strip[3])
+    except (IndexError, ValueError):
+        norb = 0
+    if norb < 1:
+        raise _malformed(3, "the number of orbitals")
+
     center = np.zeros((norb, 3), dtype=float)
-
-    for count, line in enumerate(l_strip[:3]):
-        values = line.split()
-        rvec[count] = (float(values[0]), float(values[1]), float(values[2]))
-
-    for count, line in enumerate(l_strip[4:]):
-        values = line.split()
-        center[count] = (float(values[0]), float(values[1]), float(values[2]))
+    count = 0
+    for idx in range(4, len(l_strip)):
+        if not l_strip[idx]:
+            continue
+        if count == norb:
+            raise _malformed(idx, "no more than {} orbital position(s)".format(norb))
+        center[count] = _vector(idx, "three numbers (an orbital position)")
+        count += 1
 
     data = {"norb": norb, "rvec": rvec, "center": center}
     return data

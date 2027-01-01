@@ -10,8 +10,10 @@ from unittest import mock
 
 import numpy as np
 
+from hwave.results import UnsupportedLayoutError
 from tests.results_extras import need
-from tests.results_fixtures import _copy_inputs, _load_toml, _run, _write_toml, fixture
+from tests.results_fixtures import (
+    _copy_inputs, _load_toml, _run, _write_toml, copy_fixture, fixture)
 from tests.test_flex_pair_space import _write_two_site
 
 
@@ -35,11 +37,15 @@ class TestFlexSamplePlots(unittest.TestCase):
         from matplotlib import pyplot as plt
 
         maps = []
+        curves = []
 
         def capture(path, **kwargs):
             if Path(path).name in ("chi_s.png", "chi_spin_charge.png"):
                 for ax in plt.gcf().axes[:2 if iron else 1]:
                     maps.append(np.asarray(ax.collections[0].get_array()).ravel().copy())
+            if Path(path).name == "sigma_matsubara_orbital.png":
+                for ax in plt.gcf().axes:
+                    curves.extend(line.get_data() for line in ax.lines)
 
         out = io.StringIO()
         cwd = os.getcwd()
@@ -54,6 +60,22 @@ class TestFlexSamplePlots(unittest.TestCase):
         for actual, key in zip(maps, keys):
             np.testing.assert_allclose(actual, _static(toml, key, norb), rtol=0, atol=1e-12)
         self.assertIn("{:.4f}".format(max(maps[0])), out.getvalue())
+
+        if iron:
+            # These two-orbital fixtures use T = 1, unlike the iron example.
+            param = _load_toml(toml)["mode"]["param"]
+            nx, ny, _ = param["CellShape"]
+            points = (0, (nx // 2) * ny, (nx // 2) * ny + ny // 2)
+            iw0 = param["Nmat"] // 2
+            omega = (2 * np.arange(min(20, iw0)) + 1) * np.pi * param["T"]
+            with np.load(toml.parent / "output/sigma.npz") as data:
+                sigma = data["sigma"]
+            self.assertEqual(len(curves), 2 * len(points))
+            for i, (x, y) in enumerate(curves):
+                orbital, point = divmod(i, len(points))
+                np.testing.assert_allclose(x, omega)
+                np.testing.assert_allclose(
+                    y, sigma[0, iw0:iw0 + 20, points[point], orbital, orbital].imag)
 
     def test_hubbard(self):
         need(self, "plot")
@@ -85,5 +107,16 @@ class TestFlexSamplePlots(unittest.TestCase):
         need(self, "plot")
         for scheme in ("reduced", "general"):
             with self.subTest(scheme=scheme):
-                self._check(SAMPLE / "iron_2orb" / "plot_results.py",
+                folder = "iron_2orb" if scheme == "reduced" else "iron_2orb_general"
+                self._check(SAMPLE / folder / "plot_results.py",
                             fixture("flex_2orb_" + scheme), 2, iron=True)
+
+    def test_iron_refuses_temperature_changed_after_run(self):
+        need(self, "plot")
+        toml = copy_fixture("flex_2orb_general")
+        config = _load_toml(toml)
+        config["mode"]["param"]["T"] *= 2
+        _write_toml(toml, config)
+        with self.assertRaisesRegex(UnsupportedLayoutError, "beta"):
+            self._check(SAMPLE / "iron_2orb_general" / "plot_results.py",
+                        toml, 2, iron=True)

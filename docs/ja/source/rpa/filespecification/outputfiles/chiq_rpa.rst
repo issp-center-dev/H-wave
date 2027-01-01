@@ -30,9 +30,17 @@ chiq, chi0q
 
   波数ベクトルの情報を格納します。詳細は\ :ref:`UHFk の出力ファイル<Subsec:eigen_uhfk.dat>`\ を参照してください。
 
+  ``chi0q_init``\ または\ ``hwave_sc``\ で\ ``chi0q``\ を再利用するときは、
+  保存時と同じ波数格子と行の順序を使ってください。\ ``wavevector_index``\ が
+  ある場合、各軸の格子数を法として、現在の FFT 格子の C 順序（最後の軸が
+  最も速く変化）と一致する必要があります。副格子を使う場合は折り畳み後の
+  格子で比較します。例えば\ :math:`32 \times 32`\ と\ :math:`64 \times 16`\ では
+  点の数は同じでも波数が異なります。格子を変更したら再計算してください。
+  この添字情報がない旧形式のファイルでは、行の順序は検査できません。
+
 - ``index_convention``:
 
-  スピン軌道の軸が spin*norb+orb（スピンブロック）順で並んでいることを示す文字列マーカー(常に\ ``"spin_block"``)です。これは UHFk のインターリーブ(2*orb+spin)出力とは異なります。このマーカーを持たない\ ``chi0q``\ ファイル(規約修正前に出力されたもの)は、スピン軌道モードで再読み込みする際に拒否されます。
+  スピン軌道の軸が spin*norb+orb（スピンブロック）順で並んでいることを示す文字列マーカー(常に\ ``"spin_block"``)です。これは UHFk のインターリーブ(2*orb+spin)出力とは異なります。このマーカーを持たない\ ``chi0q``\ ファイル(1.0.x で出力されたファイルなど)は、スピン軌道モードで再読み込みする際に拒否されます。軸の並び順そのものは 1.0.x と同じです。変わったのは Transfer ファイルのインデックスの順序です(\ :ref:`RPA スピン軌道入力の移行 <rpa_so_index_migration>`\ を参照)。
 
 - ``spin_orbital``:
 
@@ -41,6 +49,18 @@ chiq, chi0q
 - ``coeff_tail``:
 
   感受率の計算時に使用された\ ``coeff_tail``\ パラメータ(Matsubara 高周波数裾補正)の値です。裾補正は中程度の\ ``Nmat``\ において\ :math:`\chi_0(\mathbf{q})`\ を\ :math:`O(1)`\ で変えるため、このファイルを読み込む計算(``hwave_sc``\ など)は、自身の\ ``coeff_tail``\ 設定が記録値と異なる場合に警告を出します。事前計算した\ ``chi0q_init``\ ファイルをそのまま出力する場合には入力ファイルの値が引き継がれます。生成元がこの値を記録していない場合(旧バージョン)、および一様格子の裾補正が適用されない IR 松原基底(``matsubara_basis = "ir"``\ 、densified 出力を含む)での FLEX 出力の場合には、キー自体が省略されます。
+
+- ``tail_endpoint``:
+
+  ``coeff_tail``\ とともに書き込まれる文字列\ ``"branch_mean_v1"``\ です。裾補正での等時刻の点の扱い方を記録します。\ ``coeff_tail``\ がゼロでなく、このマーカーのないファイルは、この扱いを修正する前に出力されたものであり、\ ``chi0q_init``\ としても\ ``hwave_sc``\ の入力としても拒否されます。
+
+- ``spin_resolved``:
+
+  真偽値のマーカー\ ``spin_resolved = True``\ です。9 列形式の\ ``Transfer``\ ファイルを使う計算が書き込みます（\ :ref:`相互作用定義ファイル <Ch:HowToWannier90_rpa>`\ を参照）。RPA モードでは、値によらずファイルの形式で決まります。FLEX は、値がスピンに依存しない 9 列形式のファイルを 7 列形式と同じように扱い、マーカーを書き込みません。\ ``chi0q_init``\ を読む計算は、そのファイルにマーカーがある場合だけマーカーを書き込みます。9 列形式のファイルを使う計算は、マーカーのある\ ``chi0q_init``\ だけを受け付けます。他の計算は、マーカーのあるファイルを拒否します。
+
+- ``fingerprint_version``, ``producer_*``, ``fp_*``, ``prov_*``, ``state_*``:
+
+  ``enable_spin_orbital = true``\ の計算だけが書き込みます。入力と状態点の記録で、\ ``hwave_sc``\ が、ファイルが自身の入力に対応するかどうかを確認するために使います。\ :ref:`sc_so_archive_checks`\ を参照してください。
 
 - ``block_layout``:
 
@@ -85,7 +105,7 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
   （0 次元の\ ``int64``\ ）。
 
 ``calc_scheme = "reduced"``\ のアーカイブ、RPA のアーカイブ、および本キーの
-導入前（H-wave 2.0.0 以前）に出力されたアーカイブには、これらのフィールドは
+導入前（2.0.0 のリリース前の開発版）に出力されたアーカイブには、これらのフィールドは
 **ありません** 。フィールドが
 無いことがエラーになることはなく、H-wave の読み込み側はそのようなファイルも受理
 します。\ ``sigma_init``\ に指定された初期自己エネルギー（シード）が廃止された
@@ -165,11 +185,15 @@ IR ネイティブのアーカイブ（\ ``matsubara_basis = "ir"``\ で
 chi0q のデータ形式
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``chi0q``\ のデータ形式は、スピン軌道相互作用および外場の有無と、\ ``mode.calc_scheme``\ パラメータの値によって以下の形をとります。
+RPA が出力する\ ``chi0q``\ のデータ形式は、一体項と\ ``mode.calc_scheme``\ の値で決まります。
+一体項をスピンの添字なしで与えた場合は、\ ``Extern``\ ファイルの有無によって下記の最初の2つのどちらかになります。
+スピンの添字付きで与えた場合（\ ``enable_spin_orbital = true``\ 、9 列形式の\ ``Transfer``\ ファイル、\ ``trans_mod``\ 、\ ``green_init``\ ）は、
+入力キーではなく、外場を含めた行列\ :math:`H_{\tilde\alpha\tilde\beta}(k)`\ から判定します。このとき、\ :math:`10^{-8}\,T`\ より小さいスピン混成の要素とスピン間の差はゼロとみなします。
+FLEX の出力ファイルについては、本節の最後で説明します。
 
 - スピン非依存 (spin-free):
 
-  ``enable_spin_orbital``\ パラメータが\ ``false``\ の場合、もしくは\ ``true``\ であっても\ :math:`T_{\tilde\alpha\tilde\beta}(k)`\ がスピンについて対角かつ対称な場合で、外場がないとき、既約感受率行列のスピン非依存部分を出力します。
+  スピンの添字がなく\ ``Extern``\ ファイルもない場合、または\ :math:`H_{\tilde\alpha\tilde\beta}(k)`\ がスピンについて対角で、両スピンで等しい場合です。スピンに依存しない既約感受率行列を出力します。
 
   - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ （全レイアウト）で、インデックスは以下のとおりです。同一サイトのペア空間で解く general FLEX の計算は、\ ``chi_full = true``\ でなければ代わりにコンパクトな\ ``ndarray(l,q,i,j)``\ と\ ``chi_orbital_layout = "pairs"``\ を書き出します（\ :ref:`rpa_chiq_pair_space`\ を参照）
 
@@ -183,7 +207,7 @@ chi0q のデータ形式
 
 - スピン対角 (spin-diagonal):
 
-  ``enable_spin_orbital``\ パラメータが\ ``false``\ で外場がある場合、もしくは\ ``enable_spin_orbital``\ パラメータが\ ``true``\ で\ :math:`T_{\tilde\alpha\tilde\beta}(k)`\ がスピンについて対角な場合に、既約感受率行列の spin up/down 成分を出力します。
+  スピンの添字がなく\ ``Extern``\ ファイルを与えた場合（\ ``coeff_extern = 0``\ でも同じ）、または\ :math:`H_{\tilde\alpha\tilde\beta}(k)`\ がスピンについて対角で、両スピンで異なる場合です。既約感受率行列の spin up/down 成分を出力します。
 
   - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(s,l,q,a,ap,b,bp)``\ となります。\ ``s = 0 (1)``\ はそれぞれ spin up (down) 成分を表し、それ以外のインデックスは上記と同じです。
     
@@ -191,18 +215,29 @@ chi0q のデータ形式
 
 - スピン依存 (spinful):
 
-  ``enable_spin_orbital``\ パラメータが\ ``true``\ で Transfer項が一般的な形の場合、一般化軌道をインデックスとする既約感受率行列を出力します。
+  一体項がスピンの添字を持ち、\ :math:`H_{\tilde\alpha\tilde\beta}(k)`\ がスピンを混ぜる場合です。一般化軌道をインデックスとする既約感受率行列を出力します。
 
   - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ となります。\ ``a``, ``ap``, ``b``, ``bp``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, :math:`\tilde\beta^\prime`\ に対応します。
 
   - ``calc_scheme = reduced``\ の場合、データ配列は\ ``ndarray(l,q,a,b)``\ となります。\ ``a``, ``b``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\beta`\ に対応します。
 
-  
+FLEX の計算が出力するファイルは、次の点が上記と異なります（\ :ref:`FLEX のチュートリアル <flex_sigma_npz>`\ の「出力ファイル形式」と\ :ref:`flex_so_output_files`\ も参照してください）。
+
+- 振動数軸は、デフォルトで\ ``Nmat``\ 個すべてのボソン振動数を含みます。
+
+- ``enable_spin_orbital``\ を指定せず、値がスピンに依存する 9 列形式の\ ``Transfer``\ ファイルも使わない場合（\ ``Extern``\ ファイルを使う\ ``reduced``\ の計算を含みます）、\ ``chi0q``\ は、\ ``general``\ では軌道についての\ ``ndarray(l,q,a,ap,b,bp)``\ （または\ :ref:`rpa_chiq_pair_space`\ のコンパクトなレイアウト）、\ ``reduced``\ ではスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`\ についての\ ``ndarray(l,q,a,b)``\ です。
+
+- 同じ場合に、相互作用を取り入れた感受率は\ ``chiq_s``\ （スピン）と\ ``chiq_c``\ （電荷）で、形状は\ ``chi0q``\ と同じです。それぞれ\ ``chiq_s.npz``\ と\ ``chiq_c.npz``\ に出力され、キーワード\ ``chiq``\ のファイルにはその両方が入ります。配列\ ``chiq``\ はありません。
+
+- ``enable_spin_orbital``\ を指定した場合（スピンを保存するハミルトニアンも含みます）と、値がスピンに依存する 9 列形式の\ ``Transfer``\ ファイルを使う場合、\ ``chi0q``\ はスピン依存 (spinful) の形で、キーワード\ ``chiq``\ のファイルには同じ形状の配列\ ``chiq``\ が1つ入ります。\ ``chiq_s``\ と\ ``chiq_c``\ は出力されません。
+
+- 反復を行わない計算（\ ``IterationMax = 0``\ ）は、感受率のファイルを出力しません。
+
 
 chiq のデータ形式
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``chiq``\ のデータ形式は\ ``calc_scheme``\ パラメータの値によって以下の形をとります。
+RPA が出力する\ ``chiq``\ のデータ形式は\ ``calc_scheme``\ パラメータの値によって以下の形をとります。
 
 - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ となります。\ ``a``, ``ap``, ``b``, ``bp``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, :math:`\tilde\beta^\prime`\ に対応します。これは全レイアウト（FLEX のアーカイブでは\ ``chi_orbital_layout = "acbd"``\ ）です。同一サイトのペア空間で解く general FLEX の計算は、\ ``chi_full = true``\ でなければ代わりにコンパクトな\ ``ndarray(l,q,i,j)``\ と\ ``chi_orbital_layout = "pairs"``\ を書き出します（\ :ref:`rpa_chiq_pair_space`\ を参照）。
 
@@ -237,6 +272,22 @@ chiq のデータ形式
    常に同一のバブル表現を共有していたためです。
 
 ``calc_type = ring+ladder``\ の場合、\ ``chiq``\ ファイルには配列\ ``chiq_pm``\ も追加で格納されます。これは横感受率\ :math:`\chi_{+-}(q)`\ を保持します。配列形式は\ ``ndarray(l,q,a,ap,b,bp)``\ で、\ ``a``, ``ap``, ``b``, ``bp``\ はスピン自由度を含 **まない** 軌道インデックス\ :math:`\alpha`, :math:`\gamma`, :math:`\beta`, :math:`\delta`\ です（スピン構造は\ :math:`+-`\ のラベルで既に定まっているため）。したがって、対応する軸が一般化（スピン軌道）インデックスを走る\ ``chiq``\ よりも小さい配列になります。縦方向の\ ``chiq``\ はラダーの有無に影響されません。同一の入力に対して\ ``calc_type = ring``\ の結果とビット単位で一致します。
+
+``transverse_bond_channels = true``\ （\ ``calc_type = "ring+ladder"``\ ）の場合、\ ``chiq``\ ファイルには
+``chiq_pm``\ の代わりに、ボンド分解した静的な横感受率が格納されます。ボンドチャネル数を
+:math:`B`\ （チャネル0はオンサイトで、\ :math:`\pm R`\ は別々に数えます）とします。
+
+- ``chiq_pm_bond_static``: 複素\ ``ndarray(q, I, J)``\ 。添字は、チャネル\ :math:`m`\ と軌道についての
+  :math:`I = m\, n_{\rm orb}^2 + a\, n_{\rm orb} + b`\ です
+  （\ ``transverse_bond_index_order``\ にこの規則が文字列として記録されます）。
+- ``chiq_pm_static``: その\ :math:`(m = 0, m' = 0)`\ ブロック。複素\ ``ndarray(q, a, ap, b, bp)``\ 。
+- ``transverse_bond_delta_r``\ （整数\ ``(B, 3)``\ の変位）、
+  ``transverse_bond_reverse``\ （整数\ ``(B,)``\ 、\ :math:`-R`\ のチャネル）、
+  ``transverse_bond_max_shells``\ （整数、指定しない場合は\ ``-1``\ ）、
+  ``transverse_spatial_shape``\ 、\ ``transverse_q_convention``\ 、
+  ``transverse_spin_mode``\ 、\ ``transverse_normalization``\ 、
+  ``transverse_output_kind``\ （\ ``"bond_static"``\ ）、
+  ``transverse_bond_schema_version``\ （\ ``2``\ ）。
 
 ``longitudinal_bond_channels = true``\ （実験的機能、\ ``calc_type = "ring"``\ 、
 :ref:`rpa_longitudinal_bond`\ を参照）の場合、\ ``chiq``\ ファイルにはボンド分解した
@@ -412,7 +463,8 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 **後処理の経路** （``hwave_sc``\ ）。オンサイトの動的ソルバーと
 同じ3つのファイル -- ``gap_dynamic.npz``\ ・\ ``gap.dat``\ ・
 ``eigenvalue.dat``\ （``gap.dat``\ と\ ``eigenvalue.dat``\ の名前は
-``[eliashberg] output_gap`` / ``output_eigenvalue``\ で上書きできます）
+``[eliashberg] output_gap`` / ``output_eigenvalue``\ で上書きできます。3 つは
+互いに異なるファイルでなければなりません）
 -- を、その実行が解く単一の\ ``pairing_type``\ について書き出します。\ ``gap_dynamic.npz``
 は、基本のキー集合（``gap``\ ・\ ``iomega``\ ・\ ``T``\ ・
 ``pairing_type``\ ・\ ``frequency``\ ・\ ``eigenvalue``\ ・
@@ -548,5 +600,3 @@ longitudinal_bond_pairing``\ ）。リクエストされたチャネル
     # ゼロ振動数の位置（出力に含まれない場合は IndexError）
     static = np.flatnonzero(freq_index == data['nmat'] // 2)[0]
     chiq_static = chiq[static]
-
-.. raw:: latex

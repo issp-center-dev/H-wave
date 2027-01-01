@@ -12,7 +12,7 @@ from hwave.results import (
     read_uhfr_order_parameters, sum_rule_tolerance)
 from tests.hf_square_oracle import neel_gap_equation
 from tests.results_fixtures import (
-    REPO, assert_deep_frozen, copy_fixture, fixture, run_input, write_greenone)
+    assert_deep_frozen, copy_fixture, fixture, run_input, write_greenone)
 
 #: the 4 x 4 cluster of tests/uhfr/coulombintra: site i at (i mod 4, i // 4)
 #: in units of the lattice vectors
@@ -239,11 +239,10 @@ class TestRequiredEntries(unittest.TestCase):
     checks of green.dat."""
 
     def test_missing_diagonal_entry(self):
-        # the tutorial's own greenone.def lists sites 0-4 only
+        # sites 0-4 of the eight only
         toml = copy_fixture("uhfr_tutorial")
-        (toml.parent / "greenone.def").write_bytes(
-            (REPO / "docs" / "tutorial" / "Hubbard" / "UHFr" / "greenone.def")
-            .read_bytes())
+        write_greenone(toml.parent / "greenone.def",
+                       [(i, s, i, s) for i in range(5) for s in (0, 1)])
         run_input(toml)
         read_uhfr_green(toml)                       # the file itself reads
         with self.assertRaises(MissingOutputError) as ctx:

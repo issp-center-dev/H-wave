@@ -98,7 +98,7 @@ Parameters
    **Description :**
    Values for the real and imaginary parts of :math:`I_{ijkl\sigma_1\sigma_2\sigma_3\sigma_4}`, respectively.
 
-Usage ruels
+Usage rules
 ^^^^^^^^^^^
 
 -  Headers cannot be omitted.

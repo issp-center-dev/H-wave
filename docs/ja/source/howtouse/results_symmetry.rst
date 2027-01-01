@@ -19,10 +19,6 @@
    ``meta["hamiltonian_symmetry"]`` は ``"not checked"`` で、 ``meta["notes"]``
    にもその旨が記されます。
 
-.. contents::
-   :local:
-   :depth: 1
-
 計算例
 ======
 

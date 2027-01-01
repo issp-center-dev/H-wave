@@ -1,0 +1,9 @@
+format_version = 1
+solver = UHFk
+converged = true
+residual = 6.180923282277069e-09
+eps = 1e-08
+iterations = 30
+iteration_max = 1000
+residual_definition = two_frobenius_over_size:uhfk_all_r
+note = 

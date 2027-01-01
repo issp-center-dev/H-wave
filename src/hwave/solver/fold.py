@@ -10,6 +10,7 @@ dense R-space array (a Green function or a Hamiltonian), in either slot
 convention; ``UHFk._reshape_green`` / ``UHFk._deflate_green`` call them.
 """
 import itertools
+import json
 import logging
 
 import numpy as np
@@ -185,6 +186,32 @@ def reshape_interaction(ham, subshape, shape, norb_so_orig, norb_phys_orig,
     return ham_new
 
 
+def symmetric_vectors(table, shape, self_bonds=False):
+    """Replace the vectors ``[0, n)`` of a folded table by those nearest zero.
+
+    :func:`reshape_interaction` leaves the partner of an entry at
+    ``(-R) % n``; here it is at the literal ``-R``, as the input files of the
+    two-body terms require. A component ``n/2`` is its own partner modulo
+    ``n``, so its value is shared equally between ``n/2`` and ``-n/2``;
+    folding the result again gives ``table``. With ``self_bonds`` an entry
+    ``R = 0`` of an orbital with itself, a bond that closes on itself around
+    the cell, is shared between ``n`` and ``-n`` along the first axis: at
+    ``R = 0`` the reader refuses it for ``CoulombInter``.
+    """
+    out = {}
+    for (irvec, orbvec), v in table.items():
+        if self_bonds and not any(irvec) and orbvec[0] == orbvec[1]:
+            for r in (shape[0], -shape[0]):
+                out[((r, 0, 0), orbvec)] = v / 2
+            continue
+        images = [(r, -r) if r > 0 and 2 * r == n else (r - n if 2 * r > n else r,)
+                  for r, n in zip(irvec, shape)]
+        images = list(itertools.product(*images))
+        for ir in images:
+            out[(ir, orbvec)] = v / len(images)
+    return out
+
+
 def _layout_dims(cellshape, subshape):
     """Validate the cell/sub shapes; return (cellshape, subshape, shape)."""
     cellshape = tuple(int(n) for n in cellshape)
@@ -290,7 +317,7 @@ def fold_layout(green, *, cellshape, subshape, norb_orig, ns,
     return np.ascontiguousarray(out, dtype=np.complex128)
 
 
-#: Members that describe the lattice of a UHFk sublattice file.
+#: Members that describe the lattice of a UHFk file.
 UHFK_LATTICE_MARKERS = ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital")
 
 
@@ -313,6 +340,86 @@ def read_uhfk_lattice(data, *, cellshape, label):
     if so.shape != () or so.dtype.kind != "b":
         raise ValueError("{}: invalid UHFk spin-orbital flag {!r}".format(label, so))
     return tuple(int(b) for b in sub), bool(so)
+
+
+#: The members of a ``hwave.initial`` file with the same three settings, in
+#: the order of :data:`UHFK_LATTICE_MARKERS`; each holds its value as JSON.
+_SEED_LATTICE_MEMBERS = ("cellshape", "subshape", "spin_orbital")
+
+#: The ``initial_state_schema`` read here, that of ``hwave.initial.writer``.
+_SEED_SCHEMA = 1
+
+
+def _seed_lattice(data, label):
+    """The lattice settings of a ``hwave.initial`` file under the names of
+    :data:`UHFK_LATTICE_MARKERS`."""
+    def decode(key):
+        if key not in data:
+            raise ValueError("{}: provenance member {!r} is missing".format(label, key))
+        value = np.asarray(data[key])
+        if value.shape != () or value.dtype.kind != "U":
+            raise ValueError("{}: provenance member {!r} must be a 0-d unicode string".format(
+                label, key))
+        try:
+            return json.loads(str(value[()]))
+        except ValueError as exc:
+            raise ValueError("{}: provenance member {!r} is not JSON: {}".format(
+                label, key, exc)) from None
+
+    schema = decode("initial_state_schema")
+    if schema != _SEED_SCHEMA:
+        raise ValueError("{}: initial_state_schema {!r} is not {}".format(
+            label, schema, _SEED_SCHEMA))
+    return {marker: decode(key)
+            for marker, key in zip(UHFK_LATTICE_MARKERS, _SEED_LATTICE_MEMBERS)}
+
+
+def recorded_lattice(data, *, cellshape, label):
+    """The SubShape and spin-orbital flag recorded in a file, or None.
+
+    The record is that of :data:`UHFK_LATTICE_MARKERS` or the provenance of
+    a ``hwave.initial`` file (issue #522). It is validated by
+    :func:`read_uhfk_lattice`; a partial record, or two that differ, is an
+    error.
+    """
+    records = []
+    if any(key in data for key in UHFK_LATTICE_MARKERS):
+        records.append(read_uhfk_lattice(data, cellshape=cellshape, label=label))
+    if "initial_state_schema" in data:
+        records.append(read_uhfk_lattice(_seed_lattice(data, label), cellshape=cellshape,
+                                         label=label))
+    if not records:
+        return None
+    if records[0] != records[-1]:
+        raise ValueError("{}: the UHFk lattice metadata and the provenance differ".format(label))
+    return records[0]
+
+
+def check_uhfk_restart_lattice(data, *, cellshape, subshape, enable_spin_orbital,
+                               label):
+    """Check a UHFk restart against its recorded layout, if present.
+
+    Return False for an archive without a record (:func:`recorded_lattice`).
+    Even equal-volume sublattices can index different sites, and falling back
+    to the primitive view can lose order. A UHFk file written without a
+    sublattice loses nothing when it is folded, so it fits any SubShape.
+    """
+    record = recorded_lattice(data, cellshape=cellshape, label=label)
+    if record is None:
+        return False
+    sub, so = record
+    full = "green_sublattice" in data
+    if sub != (1, 1, 1) and not full:
+        raise ValueError("{}: green_sublattice is missing for the recorded SubShape {}".format(
+            label, list(sub)))
+    primitive = sub == (1, 1, 1) and not full and "initial_state_schema" not in data
+    if sub != tuple(subshape) and not primitive:
+        raise ValueError("{}: UHFk SubShape {} does not match {}".format(
+            label, list(sub), [int(n) for n in subshape]))
+    if so != enable_spin_orbital:
+        raise ValueError("{}: UHFk enable_spin_orbital {} does not match {}".format(
+            label, so, enable_spin_orbital))
+    return True
 
 
 #: Largest refolding difference accepted by :func:`check_primitive_view`,

@@ -22,11 +22,10 @@ whitespace): ``null``, numbers, strings, lists and the ``input_sha256``
 object. Files are read with ``allow_pickle=False``; an object member is
 refused.
 
-**Why the check matters.** UHFk starts from a zero Green function when
-the member it looks for is missing, and reads ``green_sublattice`` of
-another ``SubShape`` with the same array shape without a word (2 x 2 ->
-4 x 1 on a 4 x 4 lattice). The check refuses both, and every other
-mismatch of the provenance with the input, naming the field.
+**Why the check matters.** Both UHFk and this check require a usable Green
+function and compare the lattice markers of a UHFk restart with the input.
+The check also validates the seed provenance and the physical properties
+of the Green function.
 
 **Bytes.** Members are written in sorted key order into a zip archive
 with fixed time stamps, so two writes of one seed give identical bytes
@@ -755,9 +754,9 @@ def _load_members(path):
         data = np.load(str(path), allow_pickle=False)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         raise InitialStateError("{}: not a readable npz file: {}".format(path, exc)) from None
+    if not hasattr(data, "files"):
+        raise InitialStateError("{}: not an npz archive".format(path))
     with data:
-        if not hasattr(data, "files"):
-            raise InitialStateError("{}: not an npz archive".format(path))
         for name in data.files:
             try:
                 v = data[name]
@@ -873,8 +872,9 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
     Every file (with or without provenance) is checked for that member, its
     shape against ``SubShape``, ``norb`` and the spin-orbital layout,
     Hermiticity, the eigenvalue bounds, the trace, the 2Sz sectors and the
-    solver blocks (:func:`check_green`). A file without provenance gives
-    ``verified = False`` and :data:`NO_PROVENANCE_WARNING`, or with
+    solver blocks (:func:`check_green`). UHFk lattice markers are checked
+    even in a file without seed provenance. Such a file gives
+    ``verified = False`` and a warning, or with
     ``require_provenance`` a :class:`ProvenanceMissingError`.
 
     Raises :class:`InitialStateError` on any refusal, naming the field or
@@ -933,6 +933,12 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
 
     if has_prov:
         warnings += _check_provenance(members, problem, config_path, path)
+    try:
+        lattice_checked = initial_facade.check_uhfk_restart_lattice(
+            members, cellshape=problem.cellshape, subshape=problem.subshape,
+            enable_spin_orbital=problem.enable_spin_orbital, label=path)
+    except ValueError as exc:
+        raise InitialStateError(str(exc)) from None
     if sub and "green_sublattice" in members:
         key, G = "green_sublattice", members["green_sublattice"]
     elif sub and "green" in members and not has_prov:
@@ -944,7 +950,7 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
                 norb_orig=problem.norb_orig, ns=problem.ns)
         except ValueError as exc:
             raise InitialStateError("{}: green: shape: {}".format(path, exc)) from None
-        if "green_convention" not in members:
+        if "green_convention" not in members and not lattice_checked:
             warnings.append("green: no green_convention marker; the solver folds it with "
                             "the offset on the first slot")
     elif not sub and "green" in members:
@@ -957,13 +963,15 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
     else:
         want = "green_sublattice" if sub else "green"
         raise InitialStateError(
-            "{}: {} is missing: the solver reads {} for SubShape {} and, without it, "
-            "would start from a zero Green function".format(
+            "{}: {} is missing: the solver requires {} for SubShape {}".format(
                 path, want, " or ".join(("green_sublattice", "green")) if sub else want,
                 list(problem.subshape)))
     check_green(G, problem, what="{}: {}".format(path, key))
     if not has_prov:
+        warning = ("no provenance: UHFk lattice settings match, but the seed's "
+                   "electron sectors are not recorded" if lattice_checked
+                   else NO_PROVENANCE_WARNING)
         if require_provenance:
-            raise ProvenanceMissingError("{}: {}".format(path, NO_PROVENANCE_WARNING))
-        warnings.insert(0, NO_PROVENANCE_WARNING)
+            raise ProvenanceMissingError("{}: {}".format(path, warning))
+        warnings.insert(0, warning)
     return CheckResult(verified=has_prov, key=key, warnings=tuple(warnings))

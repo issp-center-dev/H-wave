@@ -150,7 +150,8 @@ An example of the file is shown below.
 File format
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  Line 1: Header
+-  Line 1: Header. Any text is accepted, but in the Transfer file the token ``w90spin/1`` selects the
+   spin-resolved 9-column format described below.
 
 -  Line 2: ``[Norbit]``
 
@@ -190,8 +191,11 @@ Parameters
    Integer
 
    **Description :**
-   These parameters specify the multiplicity of cells (ordinary 1), 
-   with 15 points in a line.
+   These parameters specify the multiplicity (degeneracy) of the cells, usually 1,
+   with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
+   Wannier90 convention: the *i*-th value belongs to the *i*-th different translation
+   vector in the order of appearance in the file.
+   If any value differs from 1, the file must list all the declared translation vectors.
 
 -  ``[rx]``, ``[ry]``, ``[rz]``
 
@@ -235,7 +239,7 @@ Usage rules
 
 -  The translation vectors need to be enclosed within the CellShape. If the range of ``r_x``, ``r_y``, or ``r_z`` exceeds the extent of ``x``, ``y``, or ``z`` dimension of CellShape, the program terminates with an error.
 
--  When ``mode.enable_spin_orbital`` is set to ``true``, the orbital indices of Transfer term are interpreted as the extended orbital indices including spin degree of freedom that ranges from 1 to :math:`2 N_\text{orbital}` (the geometry ``Norbit``, which in this mode is the spin-orbital count). The spin is the inner (interleaved) index: the odd indices (1, 3, 5, …) correspond to spin-up of each orbital, and the even indices (2, 4, 6, …) correspond to spin-down (for the orbital :math:`\alpha` starting from 0 and the spin :math:`s` with 0 for up and 1 for down, the file index starting from 1 is :math:`2\alpha + s + 1`). Otherwise, only the entries with the orbital indices from 1 to :math:`N_\text{orbital}` are taken into account. The ignored entries are reported in one warning, with their count, when the solver is set up (**release note:** earlier releases warned without a count when the calculation started).
+-  When ``mode.enable_spin_orbital`` is set to ``true``, the orbital indices of Transfer term are interpreted as the extended orbital indices including spin degree of freedom that ranges from 1 to :math:`2 N_\text{orbital}` (the geometry ``Norbit``, which in this mode is the spin-orbital count). The spin is the inner (interleaved) index: the odd indices (1, 3, 5, …) correspond to spin-up of each orbital, and the even indices (2, 4, 6, …) correspond to spin-down (for the orbital :math:`\alpha` starting from 0 and the spin :math:`s` with 0 for up and 1 for down, the file index starting from 1 is :math:`2\alpha + s + 1`). The manual of version 1.0.x described the spin-block order instead; a file written that way must be renumbered (the rule is given in :ref:`the RPA page <rpa_so_index_migration>`). Otherwise, only the entries with the orbital indices from 1 to :math:`N_\text{orbital}` are taken into account. The ignored entries are reported in one warning, with their count, when the solver is set up (**release note:** earlier releases warned without a count when the calculation started).
 
 -  **Non-finite coefficients.** A Transfer coefficient that is not finite (``nan`` or ``inf``) is refused when the file is read, in every solver; the error names the file, :math:`R` and the 1-based orbitals, and the value.
 

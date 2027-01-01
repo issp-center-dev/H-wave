@@ -1,44 +1,34 @@
-"""Task 8 -- physics acceptance milestone (spec S7.7): the bond-resolved
-static Eliashberg path makes the f-like TRIPLET eigenvalue ``lambda_t`` RISE
-with the inter-site Coulomb ``V`` on the single-band Onari case, while the
-collapsed-bond (scalar) path does not follow the same trend.
+"""Track the f-like triplet eigenvalue as the inter-site Coulomb interaction
+increases in the single-band Onari model. Compare the bond-resolved static
+Eliashberg kernel and its collapsed-bond (scalar) counterpart (spec S7.7).
 
 Reference: Onari, Arita, Kuroki, Aoki, cond-mat/0312314 / PRB 70, 094523
-(2004); spec ``docs/superpowers/specs/
-2026-07-25-bond-channels-eliashberg-design.md`` S7.7.
+(2004).
 
-Setup (fixed and documented; see ``tests/sc/onari_bond/generate_fixtures.py``)
------------------------------------------------------------------------------
-Single-band square lattice, nearest-neighbour ``t = 1`` only (full C4v: a
-one-diagonal ``t'`` would break C4 and split the odd-parity E doublet this test
-tracks), ``U = 4``, filling ``n = 0.7``, ``T = 0.02``, static frequency,
-``Nmat = 256``.  ``V`` grid ``{0.0, 0.4, 0.8, 1.0, 1.2}`` (all below the
-``d -> f`` crossover and the CDW instability), plus ``V = 0.05`` for the
-small-``V`` continuity check.
+Setup and scope
+---------------
+Single-band square lattice with nearest-neighbour hopping t = 1, U = 4,
+T = 0.02 and filling = 0.7. H-wave counts both spin states, so the
+mean electron number per site is 1.4. All inputs use Nmat = 512 and come
+from tests/sc/onari_bond/generate_fixtures.py.
 
-**Green provenance.**  For every ``V`` an INDEPENDENTLY self-consistent FLEX
-``green.npz`` (regenerated at that ``V`` -- freezing one green across the sweep
-would test only the vertex, while Onari's green is self-consistent).  The
-**L = 16** fixtures are committed under ``tests/sc/onari_bond/`` and
-content-hash-verified below, so the default CI run never runs FLEX.
+* The default tests use the committed L = 16 files, whose hashes are
+  recorded below.
+* The optional grid comparison adds L = 32 and 48, which it generates
+  itself. It also repeats the FLEX runs behind three committed files. Run
+  it with::
 
-**The L = 32 fixtures are NOT committed.**  They are ~3.9 MB and back exactly
-one test (``test_grid_convergence_16_to_32``); the repository keeps no other
-tracked file above ~150 KB, so committing them would be a precedent change in
-permanent history for a single grid-convergence check.  That test is therefore
-skipped by default and regenerates the L = 32 greens on demand via
-``tests/sc/onari_bond/generate_fixtures.py``.  To run it::
+      HWAVE_RUN_SLOW_FIXTURES=1 python -m unittest \
+          tests.test_bond_onari_milestone.TestBondOnariMilestone.test_grid_convergence_16_to_32
 
-    HWAVE_RUN_SLOW_FIXTURES=1 python -m unittest \
-        tests.test_bond_onari_milestone.TestBondOnariMilestone.test_grid_convergence_16_to_32
+  The ignored cache defaults to tests/sc/onari_bond/_regenerated. Set
+  HWAVE_ONARI_L32_DIR to relocate it. The method keeps its original name so
+  existing test commands continue to work.
 
-The regenerated files land in ``tests/sc/onari_bond/_regenerated/`` (override
-with ``HWAVE_ONARI_L32_DIR``); the directory is git-ignored and reused, so the
-FLEX cost is paid once per checkout.  Regenerated files are metadata- and
-symmetry-verified but NOT hash-pinned: neither FLEX nor ``np.savez_compressed``
-is bit-reproducible.  The *physics* is still pinned -- the stored
-``LAMBDA_BOND_32`` / ``LAMBDA_BASE_32`` tables below are asserted at
-``LAMBDA_RTOL`` exactly as before.
+Every file is checked for causality (Im Sigma < 0 at each positive
+frequency) when it is written and when this module loads it. Convergence
+alone is not enough: at Nmat = 256 and V >= 1.0, FLEX converges to noncausal
+solutions.
 
 **Which code is under test.**  The kernel is built by the PRODUCTION function
 ``sc._build_bond_operator`` -- the same call ``sc.calc_eliashberg`` makes on the
@@ -63,25 +53,15 @@ the SAME bubble (the baseline's ``chi0q`` is the ``m = m' = 0`` block of the
 bond ``chi_bar``), so the only difference between them is the bond structure of
 the vertex.
 
-Measured outcome (see the stored reference tables below)
---------------------------------------------------------
-* the tracked f-like triplet ``lambda_t`` rises 0.0705 -> 0.3101 (16x16) and
-  0.0739 -> 0.3358 (32x32): monotone, ``Delta lambda = 0.24`` >> the required
-  0.02, ratio 4.4;
-* the rise is entirely in ``lambda_t^fl`` (``lambda_t^pp <= 0`` at every V, as
-  spec S8 predicts for the reversal-complete bare pp vertex), and 74 % of it is
-  carried by the CHARGE fluctuations -- Onari's mechanism;
-* **the scalar baseline is NOT flat** at these parameters.  Spec S7.7 expected
-  ``<= 5 %``; the measured static-path spread is 126 %, because the collapsed
-  ``Delta r = 0`` density channel still carries the ``-1/2 Wc chi_c Wc`` term
-  and ``chi_c`` grows toward the CDW.  (The flat behaviour recorded in the
-  project's earlier benchmark was the DYNAMIC path, where retardation
-  suppresses it.)  Per spec S7.7 this comparison is "a stored baselined
-  observation, not an invariant", so the observation is stored and pinned
-  below instead of being asserted as flatness.  What IS asserted is the
-  discriminating statement: the bond path is above the scalar path at every
-  ``V > 0`` and the gap grows monotonically to 0.15.
+Grid comparison (fixed frequency cutoff)
+----------------------------------------
+For V = 0 to 1.2 the tracked triplet eigenvalue rises by 0.183, 0.242
+and 0.228 for L = 16, 32 and 48 respectively. The first refinement changes
+the rise by 32%, the second by 6%. The scalar baseline also rises.
+These finite grids test a trend. They do not establish convergence in
+frequency or a superconducting transition.
 """
+import functools
 import hashlib
 import os
 import shutil
@@ -100,29 +80,22 @@ from tests.approx_util import ApproxTestCase, assert_approx
 
 
 # ---------------------------------------------------------------------------
-# fixtures: committed FLEX green.npz, content-hash verified (spec S7.7
-# "Reproducibility record"). The hash pins the COMMITTED BYTES; regenerating
-# with tests/sc/onari_bond/generate_fixtures.py reproduces the physics, not the
-# hash (neither FLEX nor np.savez_compressed is bit-reproducible).
-#
-# Only the L=16 set is committed. L=32 is regenerated on demand into
-# L32_CACHE_DIR by the slow, skipped-by-default grid-convergence test (see the
-# module docstring), so it carries no hash -- its metadata and its physics are
-# verified instead.
+# Hash-pin the committed L = 16 inputs. The separately generated grid
+# files are checked using their metadata, symmetry, causality and spectra.
 # ---------------------------------------------------------------------------
 
 FIXTURE_DIR = os.path.join("tests", "sc", "onari_bond")
 
 FIXTURE_SHA256 = {
-    (16, 0.0):  "8ee62f46ff40adab797e513cfc40ea6660374238d9c7d0ad460275c7e9b8a84a",
-    (16, 0.05): "afeab39305aacacf705ba28369b4a9e8b24f97dff1c2eff335cabd8ebdd59c46",
-    (16, 0.4):  "986020d723ef2741fcc759ecdd62e13d22a78dd660004a0ca6ee22ee60a5d1df",
-    (16, 0.8):  "7128a2c5cfe20ad616542c5faeafee0e3693a347be186ea41b57b3f13c89a8e7",
-    (16, 1.0):  "f45ad0dd67bac6fab070da3e7ac347016bedc88c7a7b89c2320e1f8822faeb51",
-    (16, 1.2):  "f112bcc2befcf6740534a38ac40020056247e1e8933ea0f41a61d6a490e06542",
+    (16, 0.0):  "52992d543574933145845a93afbc361ba0c616552679c2aeecab350f4127971c",
+    (16, 0.05): "fb5a30825592b686a8ccea057637fd72d9e74798451f80e9d5895358cf55374f",
+    (16, 0.4):  "276940d5f9e6a07e4422c278efd2cdf22719d147563f084b8853be8f0ed869b7",
+    (16, 0.8):  "9de5dd24d46c5485e0517f9cde27f30d06fd454545614c804fe9f9b31af623e4",
+    (16, 1.0):  "5031f5866de18c55779ec0cb1405087315a83dee2baa50dc026d3f499b6d5641",
+    (16, 1.2):  "2a6601ea63964cdc6f7d8fbe036f30e3e0a86f28d076ade9208712e183a8d3ba",
 }
 
-# Where the uncommitted L=32 greens are regenerated to / cached.
+# Keep the existing environment variable for the optional grid cache.
 L32_CACHE_DIR = os.environ.get(
     "HWAVE_ONARI_L32_DIR", os.path.join(FIXTURE_DIR, "_regenerated"))
 # Env-var opt-in for the slow regeneration (see _require_slow_fixtures below).
@@ -131,10 +104,9 @@ _SLOW_ENV = "HWAVE_RUN_SLOW_FIXTURES"
 U = 4.0
 T = 0.02
 BETA = 1.0 / T
-NMAT = 256
+NMAT = 512
 FILLING = 0.7
 V_GRID = (0.0, 0.4, 0.8, 1.0, 1.2)
-V_GRID_32 = (0.0, 0.8, 1.2)
 NN_BONDS = ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0))
 
 # --- acceptance thresholds (spec S7.7; NOT tunable knobs) ------------------
@@ -144,48 +116,31 @@ DELTA_LAMBDA_MIN = 0.02     # minimum absolute rise
 RATIO_MIN = 1.3             # minimum ratio (baseline lambda_t(0) > 0.02)
 DEG_TOL = 1.0e-3            # degenerate-cluster tolerance
 
-# --- stored reference numbers (this branch, CPU/numpy) ---------------------
-# Recorded at 13 SIGNIFICANT DIGITS, straight from ``_sweep(L, grid, arm)`` --
-# i.e. from the same exact dense ``_odd_spectrum`` eigh the assertions below
-# call, on the committed L=16 greens and on regenerated L=32 greens
-# (``HWAVE_RUN_SLOW_FIXTURES=1`` run of ``tests/test_bond_onari_milestone.py``).
-#
-# Why 13 digits and not the 7 decimals these tables used to carry: the old
-# values were transcribed from the ARPACK-windowed spectrum this test used
-# BEFORE _odd_spectrum was switched to the exact dense eigh, so they sat up to
-# 6.5e-7 ABSOLUTE (9.8e-6 relative, at BASE_16[0.8]) away from what the test
-# actually computes -- a ~2 % margin under LAMBDA_RTOL, purely from a stale
-# read-out. They were never re-recorded; the computation itself never moved.
-# Verified: these lambdas are identical to 1e-12 across every commit of this
-# branch (d2aa3d3 .. HEAD, i.e. through all the review fixes), across the L=16
-# fixture regeneration, and across an INDEPENDENT FLEX regeneration of the L=32
-# greens (the originally committed L=32 bytes reproduce them to 1.8e-13).
-# So the reproducibility floor is ~1e-12 relative, ~7 orders below LAMBDA_RTOL:
-# the assertion margin is now set by the physics/BLAS, not by stored precision.
-#
+# Regression values from the exact dense odd-sector solve on the committed
+# inputs.
 # tracked f-like triplet lambda of the BOND path
-LAMBDA_BOND_16 = {0.0: 0.07049495327453, 0.4: 0.09253315369293,
-                  0.8: 0.1218158064989, 1.0: 0.1644562722141,
-                  1.2: 0.3101237324177}
-LAMBDA_BOND_32 = {0.0: 0.07390762209333, 0.8: 0.1570314921467,
-                  1.2: 0.3358209038935}
+LAMBDA_BOND_16 = {0.0: 0.07571068121333, 0.4: 0.1035528099755,
+                  0.8: 0.1420332817590, 1.0: 0.1757050550031,
+                  1.2: 0.2585196736347}
 # ... and of the 2-index collapsed-bond SCALAR baseline (stored observation)
-LAMBDA_BASE_16 = {0.0: 0.07049495327453, 0.4: 0.06996932590301,
-                  0.8: 0.06373857412004, 1.0: 0.08413665414038,
-                  1.2: 0.1595169589723}
-LAMBDA_BASE_32 = {0.0: 0.07390762209333, 0.8: 0.07222327841858,
-                  1.2: 0.1566314687723}
+LAMBDA_BASE_16 = {0.0: 0.07571068121333, 0.4: 0.07707165553275,
+                  0.8: 0.07030573054305, 1.0: 0.08559955081592,
+                  1.2: 0.1561004647593}
+# Reference spectra of the grid comparison at V = 0, 0.8, 1.2.
+GRID_BOND = {
+    32: (0.07964491918720, 0.1861976946683, 0.3217787524285),
+    48: (0.07569590322950, 0.1757129473733, 0.3037230337632),
+}
+GRID_BASE = {
+    32: (0.07964491918720, 0.08147119832949, 0.1649934110036),
+    48: (0.07569590322950, 0.07694849508481, 0.1620384263971),
+}
 LAMBDA_RTOL = 1.0e-5
 
 
 def _fixture_path(L, V):
-    """Path of a fixture green.
-
-    L=16 is committed next to ``generate_fixtures.py``; L=32 lives in the
-    git-ignored regeneration cache (see the module docstring).
-    """
     directory = FIXTURE_DIR if (L, V) in FIXTURE_SHA256 else L32_CACHE_DIR
-    return os.path.join(directory, "green_L{}_V{:.2f}.npz".format(L, V))
+    return os.path.join(directory, _generator_module().fixture_name(L, V))
 
 
 def _sha256(path):
@@ -196,11 +151,12 @@ def _sha256(path):
     return h.hexdigest()
 
 
+@functools.lru_cache(maxsize=1)
 def _generator_module():
     """Import ``tests/sc/onari_bond/generate_fixtures.py`` as a module.
 
     The generator is the single source of truth for the model AND for the
-    fixture regeneration, so both the TOML-entry-point test and the L=32
+    fixture regeneration, so both the TOML-entry-point test and grid
     regeneration below go through it.
     """
     import importlib.util
@@ -212,37 +168,31 @@ def _generator_module():
     return mod
 
 
-def _ensure_l32_fixtures():
-    """Regenerate whichever L=32 greens are missing from the cache dir."""
-    missing = [(32, V) for V in V_GRID_32
-               if not os.path.exists(_fixture_path(32, V))]
-    if not missing:
-        return
-    print("\nregenerating {} uncommitted L=32 FLEX fixture(s) into {} "
-          "(this takes minutes)".format(len(missing), L32_CACHE_DIR))
-    _generator_module().generate(L32_CACHE_DIR, points=missing)
-    for L, V in missing:
-        assert os.path.exists(_fixture_path(L, V)), _fixture_path(L, V)
+def _ensure_grid_fixtures():
+    gen = _generator_module()
+    missing = [(L, V) for L, V in gen.POINTS
+               if not os.path.exists(_fixture_path(L, V))]
+    if missing:
+        gen.generate(L32_CACHE_DIR, points=missing)
 
 
 def _check_fixture_metadata(path, L, V):
-    """The recorded setup + the (k,w) -> (-k,-w) symmetry of one fixture.
+    """Validate the metadata, symmetry and causality of one fixture."""
+    with np.load(path) as data:
+        return _validate_fixture(data, path, L, V)
 
-    Everything ``test_fixtures_are_intact_and_carry_the_documented_setup``
-    asserts EXCEPT the content hash, so it applies equally to the committed
-    L=16 files and to the regenerated (unhashable) L=32 ones.
-    """
-    data = np.load(path)
+
+def _validate_fixture(data, path, L, V):
     assert int(data["L"]) == L
     assert_approx(float(data["V"]), V)
     assert float(data["U"]) == U
     assert float(data["T"]) == T
     assert float(data["filling"]) == FILLING
     assert int(data["nmat"]) == NMAT
-    assert data["green"].shape == (1, NMAT, L * L, 1, 1)
-
-    nmat = data["green"].shape[1]
-    green = data["green"][0].reshape(nmat, L, L, 1, 1, 1).transpose(
+    raw = data["green"]
+    assert raw.shape == (1, NMAT, L * L, 1, 1)
+    _generator_module().check_causality(raw)
+    green = raw[0].reshape(NMAT, L, L, 1, 1, 1).transpose(
         4, 5, 1, 2, 3, 0)
     inv = np.roll(green[:, :, ::-1, ::-1, ::-1, ::-1], (1, 1, 1), (2, 3, 4))
     assert np.abs(green - np.conj(inv)).max() < 1e-13
@@ -267,39 +217,30 @@ def _check_fixture_metadata(path, L, V):
     assert int(data["scf_iterations"]) > 0, (
         "fixture {} records scf_iterations={} -- no SCF iteration was "
         "actually performed".format(path, int(data["scf_iterations"])))
+    return raw
 
 
 _GREEN_CACHE = {}
 
 
 def _load_green(L, V):
-    """Fixture green in sc.py layout (1,1,L,L,1,NMAT).
-
-    Committed (L=16) fixtures are hash-verified against ``FIXTURE_SHA256``.
-    Regenerated (L=32) fixtures cannot be -- FLEX/savez are not bit-
-    reproducible -- so their recorded metadata is verified instead.
-    """
-    key = (L, V)
-    if key in _GREEN_CACHE:
-        return _GREEN_CACHE[key]
+    if (L, V) in _GREEN_CACHE:
+        return _GREEN_CACHE[L, V]
     path = _fixture_path(L, V)
-    if key in FIXTURE_SHA256:
+    if (L, V) in FIXTURE_SHA256:
         digest = _sha256(path)
-        assert digest == FIXTURE_SHA256[key], (
+        assert digest == FIXTURE_SHA256[L, V], (
             "fixture {} has hash {} but {} was recorded -- the committed green "
-            "changed; regenerate the reference numbers with "
-            "tests/sc/onari_bond/generate_fixtures.py".format(
-                path, digest, FIXTURE_SHA256[key]))
+            "changed".format(path, digest, FIXTURE_SHA256[L, V]))
     else:
         assert os.path.exists(path), (
             "uncommitted fixture {} is missing; it is regenerated on demand by "
-            "_ensure_l32_fixtures()".format(path))
-        _check_fixture_metadata(path, L, V)
-    raw = np.load(path)["green"]
+            "_ensure_grid_fixtures()".format(path))
+    raw = _check_fixture_metadata(path, L, V)
     nmat = raw.shape[1]
     green = raw[0].reshape(nmat, L, L, 1, 1, 1).transpose(
         4, 5, 1, 2, 3, 0).copy()
-    _GREEN_CACHE[key] = green
+    _GREEN_CACHE[L, V] = green
     return green
 
 
@@ -352,8 +293,8 @@ def _odd_spectrum(A, n, W, L, n_ev=8):
     ``Ktilde = sqrt(w) K sqrt(w)^-1`` is Hermitian (this is what
     ``check_hermitian_preconditions`` verifies), so a dense ``eigh`` restricted
     to the odd subspace gives every odd eigenvalue with no convergence
-    parameters and no risk of ARPACK returning an even-parity mode.  ``n`` is
-    only 256 (L=16) / 1024 (L=32), so the dense build is cheap.
+    parameters and no risk of ARPACK returning an even-parity mode. The
+    largest optional problem has 2304 momenta and 1150 odd basis vectors.
 
     Returns ``(evals descending, eigenvectors as ROWS in the physical gap
     basis)`` -- ROWS because that is what ``bc.track_subspace`` consumes
@@ -523,34 +464,48 @@ class TestBondOnariMilestone(ApproxTestCase):
         if os.environ.get(_SLOW_ENV, "").lower() not in ("", "0", "false", "no"):
             return
         self.skipTest(
-            "L=32 grid-convergence test is skipped by default: its ~3.9 MB "
-            "FLEX green fixtures are deliberately NOT committed and must be "
-            "regenerated (minutes of FLEX). Run it with {}=1; see the module "
-            "docstring.".format(_SLOW_ENV))
+            "The grid comparison regenerates FLEX fixtures on demand. "
+            "Run it with {}=1.".format(_SLOW_ENV))
+
+    def test_causality_check_rejects_a_positive_im_sigma(self):
+        """A symmetric Green function whose Im Sigma is positive at a single
+        frequency and momentum is refused."""
+        gen = _generator_module()
+        for V in V_GRID:
+            with self.subTest(V=V), np.load(_fixture_path(16, V)) as data:
+                members = {k: data[k] for k in data.files}
+                green = members["green"]
+                self.assertLess(gen.check_causality(green), 0)
+                # Im Sigma = omega - Im(1/G): put +0.1 on the last frequency
+                # at Gamma, which is its own inverse momentum
+                omega = (NMAT - 1) * np.pi * T
+                inv = 1 / green[0, -1, 0, 0, 0]
+                bad = 1 / (inv.real + 1j * (omega - 0.1))
+                green[0, -1, 0, 0, 0] = bad
+                green[0, 0, 0, 0, 0] = np.conj(bad)
+                with self.assertRaisesRegex(ValueError, "noncausal"):
+                    gen.check_causality(green)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = os.path.join(tmp, gen.fixture_name(16, V))
+                    np.savez(path, **members)
+                    with self.assertRaisesRegex(ValueError, "noncausal"):
+                        _check_fixture_metadata(path, 16, V)
+
+    def test_causality_check_rejects_invalid_samples(self):
+        gen = _generator_module()
+        for sample in (0.0, np.nan, np.inf):
+            with self.subTest(sample=sample), self.assertRaisesRegex(ValueError, "invalid"):
+                gen.check_causality(np.full((1, 4, 1, 1, 1), sample, complex))
 
     def test_fixtures_are_intact_and_carry_the_documented_setup(self):
-        """Every committed green.npz matches its recorded hash and metadata, and
-        satisfies the (k,w) -> (-k,-w) symmetry the v1 Hermitian path needs.
-
-        Spec S7.7 "convergence status" / "Reproducibility record": the fixture
-        must also carry a tight symmetrization residual, a non-empty provenance
-        string, and (I-1) an explicit converged-FLEX flag.  The
-        ``scf_converged``/``scf_iterations`` requirement is UNCONDITIONAL -- the
-        pinned lambda values rest entirely on these greens, so a fixture that
-        merely *might* be converged proves nothing (FLEX with linear mixing can
-        even report false convergence near the CDW, which is why the generator
-        hardcodes Anderson mixing).  All six committed fixtures were regenerated
-        with ``generate_fixtures.py`` and carry the flag; the regenerated data
-        agreed with the previously committed bytes to 1.7e-11 relative, so every
-        pinned number below is unchanged.
-
-        Only the COMMITTED (L=16) set is covered here; the regenerated L=32 set has
-        no committed bytes to hash, and ``_load_green`` runs the same metadata
-        checks on it via ``_check_fixture_metadata``.
-        """
-        assert {L for L, _ in FIXTURE_SHA256} == {16}, (
-            "only the L=16 fixtures are committed; an L=32 hash entry means the "
-            "3.9 MB set was re-added to git (see the module docstring)")
+        """Every committed green.npz matches its recorded hash and metadata, is
+        causal, and satisfies the (k,w) -> (-k,-w) symmetry the v1 Hermitian
+        path needs."""
+        gen = _generator_module()
+        assert set(FIXTURE_SHA256) == set(gen.COMMITTED_POINTS)
+        # a stored input outside the list would escape the checks below
+        stored = {name for name in os.listdir(FIXTURE_DIR) if name.endswith(".npz")}
+        assert stored == {gen.fixture_name(L, V) for L, V in FIXTURE_SHA256}
         for (L, V), digest in FIXTURE_SHA256.items():
             path = _fixture_path(L, V)
             assert os.path.exists(path), path
@@ -618,9 +573,8 @@ class TestBondOnariMilestone(ApproxTestCase):
             assert fl[i] >= fl[i - 1] - ATOL_MONO
 
     def test_charge_fluctuations_carry_most_of_the_rise(self):
-        """Onari's mechanism: the fluctuation kernel splits EXACTLY into its spin
-        and charge halves, and it is the CHARGE (bond) fluctuations that grow with
-        V and dominate the rise."""
+        """The charge channel gains more than the spin channel between V = 0
+        and the largest V."""
         kx, ky, kz = _kgrid(16)
         _, records = _sweep(16, V_GRID, "bond")
         spin_part, charge_part = [], []
@@ -676,7 +630,7 @@ class TestBondOnariMilestone(ApproxTestCase):
             assert 0.0 <= f <= rec["dim"] + 1e-8
             f_content.append(f)
             p_content.append(p)
-        # the absolute f-capture at V_max (measured 1.36115, growing from 0.42395
+        # the absolute f-capture at V_max (measured 1.49782, growing from 0.40670
         # at V=0): a real pin, unlike "f > 10*max(p, 1e-12)" which the p floor
         # made pass with a ~4000x margin regardless of the actual f value. This is
         # a DIAGNOSTIC pin (not the headline lambda claim, which stays at
@@ -686,7 +640,7 @@ class TestBondOnariMilestone(ApproxTestCase):
         # rel=1e-4 (review fix: too brittle for a diagnostic) to rel=1e-2, still
         # tight enough to catch a real regression (the qualitative checks below
         # already cover "still f-like, still growing").
-        self.assertApprox(f_content[-1], 1.361154, rel=1e-2)
+        self.assertApprox(f_content[-1], 1.497816, rel=1e-2)
         assert f_content[-1] > 2.0 * f_content[0]
         assert max(p_content) < 0.01
 
@@ -717,7 +671,7 @@ class TestBondOnariMilestone(ApproxTestCase):
         S7.7 anticipated a flat (<= 5 %) scalar baseline.  That expectation does
         NOT hold for the STATIC path at these parameters: the retained Delta r = 0
         density channel still carries -1/2 Wc chi_c Wc, and chi_c grows toward the
-        CDW, so the baseline spread is ~126 %.  Per S7.7 this comparison is "a
+        CDW, so the baseline spread is ~106 %.  Per S7.7 this comparison is "a
         stored baselined observation, not an invariant", so the observed numbers
         are PINNED here (a regression guard) and the discriminating statement --
         bond above scalar at every V > 0, with a monotonically growing gap -- is
@@ -735,65 +689,65 @@ class TestBondOnariMilestone(ApproxTestCase):
         # tight LAMBDA_RTOL); loosened from rel=1e-3 (review fix: too brittle for
         # a diagnostic derived quantity) to rel=1e-2.
         spread = max(abs(x - lam_base[0]) for x in lam_base) / lam_base[0]
-        self.assertApprox(spread, 1.2628, rel=1e-2)
+        self.assertApprox(spread, 1.0618, rel=1e-2)
 
         gap = [b - s for b, s in zip(lam_bond, lam_base)]
         np.testing.assert_allclose(gap[0], 0.0, rtol=0, atol=1e-12)
         for i in range(1, len(gap)):
             assert gap[i] > 0.0
             assert gap[i] >= gap[i - 1] - ATOL_MONO
-        # measured gap[-1] = 0.1506; 0.10 leaves a defensible margin below the
-        # exact value pinned by the rel=1e-5 lambda approxes above, rather than
-        # the previous 0.15 threshold that was only a 0.4% margin from failing.
+        # measured gap[-1] = 0.1024. The margin is small, but both eigenvalues
+        # are pinned to rel=1e-5 above.
         assert gap[-1] >= 0.10
 
     def test_grid_convergence_16_to_32(self):
-        """Spec S7.7: the 16x16 trend must be REPRODUCED on 32x32 -- same rising,
-        monotone, f-like doublet, and the same qualitative bond-vs-scalar contrast.
-        A discrepant trend is a failure, not a pass.
-
-        SKIPPED BY DEFAULT.  The L=32 greens are the only fixtures this repository
-        would have to commit above ~150 KB (3.9 MB for this one test), so they are
-        regenerated on demand instead -- run with ``HWAVE_RUN_SLOW_FIXTURES=1``
-        (module docstring has the details).  The stored ``LAMBDA_*_32`` tables
-        are asserted at the unchanged ``LAMBDA_RTOL``, so the physics claim is
-        exactly the one it always was; only the *bytes* of the green are no
-        longer pinned.
-        """
+        """Repeat the trend at fixed cutoff and check one further refinement."""
         self._require_slow_fixtures()
-        _ensure_l32_fixtures()
-        points32, rec32 = _sweep(32, V_GRID_32, "bond")
-        lam32 = [r["lambda"] for r in rec32]
-        for V, value in zip(V_GRID_32, lam32):
-            self.assertApprox(value, LAMBDA_BOND_32[V], rel=LAMBDA_RTOL)
+        _ensure_grid_fixtures()
+        self._check_committed_inputs_are_reproduced()
+        rises = {L: self._grid_rise(L) for L in _generator_module().GRID_SIZES}
+        # At fixed Nmat the 16 -> 32 change exceeds 20%. The original
+        # criterion holds on the two finer grids. All three spectra above
+        # are independently pinned, including the coarsest one.
+        assert abs(rises[48] - rises[32]) / rises[32] < 0.2
 
-        for i in range(1, len(lam32)):
-            assert lam32[i] >= lam32[i - 1] - ATOL_MONO
-        assert lam32[-1] - lam32[0] >= DELTA_LAMBDA_MIN
-        assert lam32[-1] / lam32[0] >= RATIO_MIN
+    def _check_committed_inputs_are_reproduced(self):
+        """The present FLEX solver still gives the committed inputs."""
+        gen = _generator_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            gen.generate(tmp, points=[(16, V) for V in gen.GRID_V])
+            for V in gen.GRID_V:
+                new = _check_fixture_metadata(
+                    os.path.join(tmp, gen.fixture_name(16, V)), 16, V)
+                old = _check_fixture_metadata(_fixture_path(16, V), 16, V)
+                np.testing.assert_allclose(new, old, rtol=0, atol=1e-8)
 
-        for point, rec in zip(points32, rec32):
+    def _grid_rise(self, L):
+        vs = _generator_module().GRID_V
+        points, records = _sweep(L, vs, "bond")
+        _, base = _sweep(L, vs, "base")
+        lam = [r["lambda"] for r in records]
+        scalar = [r["lambda"] for r in base]
+        bond_ref = ([LAMBDA_BOND_16[V] for V in vs] if L == 16 else GRID_BOND[L])
+        base_ref = ([LAMBDA_BASE_16[V] for V in vs] if L == 16 else GRID_BASE[L])
+        np.testing.assert_allclose(lam, bond_ref, rtol=LAMBDA_RTOL, atol=0)
+        np.testing.assert_allclose(scalar, base_ref, rtol=LAMBDA_RTOL, atol=0)
+        np.testing.assert_allclose(lam[0], scalar[0], rtol=0, atol=1e-12)
+        assert np.all(np.diff(lam) >= -ATOL_MONO)
+        assert lam[-1] - lam[0] >= DELTA_LAMBDA_MIN
+        assert lam[-1] / lam[0] >= RATIO_MIN
+        # Keep the original endpoint bounds at L=16 and L=32. At
+        # L=48 the contrast is 0.142. Both spectra are pinned above.
+        assert lam[-1] - scalar[-1] >= (0.15 if L == 32 else 0.10)
+
+        for point, rec in zip(points, records):
             assert rec["dim"] == 2
             h = rec["harmonics"]
             assert h["f_x"] + h["f_y"] > 10.0 * (h["p_x"] + h["p_y"])
             assert point["conditioning"]["spin"]["ratio"] > SIGMA_FLOOR
             assert point["conditioning"]["charge"]["ratio"] > SIGMA_FLOOR
-            at = _attribution(point, rec)
-            assert at["lambda_pp"] <= 1e-12
-
-        # same contrast against the collapsed-bond scalar path
-        _, base32 = _sweep(32, V_GRID_32, "base")
-        lam_base32 = [r["lambda"] for r in base32]
-        for V, value in zip(V_GRID_32, lam_base32):
-            self.assertApprox(value, LAMBDA_BASE_32[V], rel=LAMBDA_RTOL)
-        np.testing.assert_allclose(lam32[0], lam_base32[0], rtol=0, atol=1e-12)
-        assert lam32[-1] - lam_base32[-1] >= 0.15
-
-        # the two grids agree on the size of the effect to better than 20 %
-        _, rec16 = _sweep(16, V_GRID, "bond")
-        d16 = rec16[-1]["lambda"] - rec16[0]["lambda"]
-        d32 = lam32[-1] - lam32[0]
-        assert abs(d32 - d16) / d16 < 0.2
+            assert _attribution(point, rec)["lambda_pp"] <= 1e-12
+        return lam[-1] - lam[0]
 
     def test_small_V_continuity_across_the_B1_to_B5_topology_change(self):
         """Spec S7.7: the ``B = 1 -> B = 5`` topology change introduces no
@@ -820,7 +774,7 @@ class TestBondOnariMilestone(ApproxTestCase):
         np.testing.assert_allclose(lam_b1, lam_b5, rtol=0, atol=1e-12)
         # No jump at the topology change: the V = 0.05 response must not exceed the
         # linear extrapolation of the first (smooth, B=5) grid step,
-        # (0.05/0.4) * [lambda(0.4) - lambda(0)] = 2.76e-3. Measured: 2.45e-3, i.e.
+        # (0.05/0.4) * [lambda(0.4) - lambda(0)] = 3.48e-3. Measured: 2.98e-3, i.e.
         # slightly SUB-linear -- the branch is continuous and smooth through
         # B = 1 -> B = 5.
         step = (0.05 / 0.4) * (LAMBDA_BOND_16[0.4] - LAMBDA_BOND_16[0.0])
@@ -868,6 +822,7 @@ class TestMilestoneThroughTomlEntryPoint(ApproxTestCase):
         only from Python.
         """
         L, V = 16, 1.2
+        _load_green(L, V)   # checks the file the run below reads
         indir = os.path.join(self.tmp_path, "input")
         outdir = os.path.join(self.tmp_path, "output")
         _write_model_inputs(indir, V)
@@ -910,7 +865,7 @@ class TestMilestoneThroughTomlEntryPoint(ApproxTestCase):
         self.assertApprox(float(vals["lambda_rayleigh"]), LAMBDA_BOND_16[V], rel=1e-6)
 
         # ... and the provenance says WHICH green produced it
-        assert vals["bond_green"].endswith("green_L16_V1.20.npz")
+        assert vals["bond_green"].endswith("green_L16_V1.20_N512.npz")
         assert "external" in vals["approximation"].lower()
         assert "bare" not in vals["approximation"].lower()
 

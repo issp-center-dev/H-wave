@@ -14,6 +14,7 @@ from typing import NamedTuple
 import numpy as np
 
 from hwave.solver import npy_header as _npy_header
+from hwave.solver.base import npz_path
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.rpa import validate_chi0q_index_convention, TAIL_ENDPOINT_CONVENTION
 from hwave.solver.ir_axis import is_ir_native, ir_native_meta
@@ -364,6 +365,12 @@ def _refuse_so_green_file(green_path):
                                           check_index_convention=True)
 
 
+def _resolve_chi0q_path(input_dict):
+    """Use the same archive as numpy.savez for both a stem and an explicit .npz name."""
+    out = input_dict["file"]["output"]
+    return npz_path(os.path.join(out["path_to_output"], out.get("chi0q", "chi0q")))
+
+
 def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     """Metadata-only form of :func:`_refuse_so_archive_in_non_so_mode`.
 
@@ -375,9 +382,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     the loader, whose error is the more specific one. The loader checks stay
     as defence in depth."""
     if chi0q_mode == "load":
-        output_info = input_dict["file"]["output"]
-        paths = [os.path.join(output_info["path_to_output"],
-                              output_info.get("chi0q", "chi0q") + ".npz")]
+        paths = [_resolve_chi0q_path(input_dict)]
     elif chi0q_mode == "flex":
         # the dressed Green file is read on this route too (#305): a
         # spin-orbital one is refused by its markers, like the bond path's
@@ -523,9 +528,7 @@ def _archive_pair_space(input_dict, chi0q_mode, norb):
     from requests.structures import CaseInsensitiveDict
     from hwave.solver.sites import parse_orbital_site
     if chi0q_mode == "load":
-        output_info = input_dict["file"]["output"]
-        paths = [os.path.join(output_info["path_to_output"],
-                              output_info.get("chi0q", "chi0q") + ".npz")]
+        paths = [_resolve_chi0q_path(input_dict)]
     elif chi0q_mode == "flex":
         paths = list(_resolve_flex_paths(input_dict)[:2])
     else:
@@ -652,10 +655,7 @@ def _load_chi0q(input_dict, norb=None, so_run=None, pair_space=None):
     so_info : SOArchiveInfo
         Only with ``so_run``.
     """
-    output_info = input_dict["file"]["output"]
-    path_to_output = output_info["path_to_output"]
-    chi0q_name = output_info.get("chi0q", "chi0q")
-    file_name = os.path.join(path_to_output, chi0q_name + ".npz")
+    file_name = _resolve_chi0q_path(input_dict)
 
     logger.info("Loading chi0q from {}".format(file_name))
     # a bond-FLEX archive is refused from its header, before any payload is
@@ -2415,16 +2415,77 @@ def _expand_flex_chi(chi_raw, norb, Nx, Ny, Nz, convention):
     return out
 
 
-def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green"):
-    """Load a Green-function npz written in the H-wave layout, path-explicit.
+def _check_uniform_green_grid(data_g, green_path, nmat_g, run_beta):
+    """Check the stored Matsubara grid before using the run's temperature."""
+    if "freq_index" in data_g:
+        fi = np.asarray(data_g["freq_index"]).ravel()
+        if fi.size != nmat_g or not np.array_equal(
+                fi, np.arange(nmat_g)):
+            raise ValueError(
+                "green file '{}': freq_index does not describe the "
+                "full centered frequency grid of the stored axis "
+                "({} entries for {} frequencies); the pair bubble "
+                "needs the full fermionic grid. Re-run the producing "
+                "FLEX calculation with the full grid.".format(
+                    green_path, fi.size, nmat_g))
+    if "beta" in data_g:
+        # One REAL-NUMERIC finite positive scalar, validated on the
+        # NARROWED float64 (see _finite_positive_float64): NaN/Inf make
+        # every tolerance comparison False (silently "matching"), an
+        # empty array would die on an incidental IndexError, a vector
+        # would silently use its first element, float() would silently
+        # discard a complex value's imaginary part, booleans would read
+        # as 0/1, a string would raise an incidental TypeError, and a
+        # wider-than-binary64 longdouble could pass elementwise checks
+        # yet narrow to inf.
+        file_beta = _finite_positive_float64(data_g["beta"])
+        if file_beta is None:
+            raise ValueError(
+                "green file '{}': beta metadata must be a single "
+                "finite positive real scalar, got {!r}. Regenerate "
+                "the file.".format(green_path,
+                                   np.asarray(data_g["beta"])))
+        # Explicitly symmetric relative tolerance (max of both
+        # magnitudes), no absolute floor: an absolute term would wave
+        # through large relative mismatches at small beta (high
+        # temperature), where the grid differs the most.
+        if run_beta is not None and abs(file_beta - run_beta) \
+                > 1.0e-8 * max(abs(file_beta), abs(run_beta)):
+            raise ValueError(
+                "green file '{}' was produced at beta = {} but this "
+                "run uses beta = {}; the Matsubara grid for the pair "
+                "bubble would be inconsistent. Use "
+                "the producing run's temperature or regenerate the "
+                "file.".format(green_path, file_beta, run_beta))
+    elif run_beta is not None:
+        logger.warning(
+            "green file '%s' carries no beta metadata; the run's beta "
+            "= %g is assumed to match the file. Verify the temperatures "
+            "agree -- a mismatch silently corrupts the pair bubble.",
+            green_path, run_beta)
 
-    Shared by ``_load_flex_green`` (which resolves the path from the FLEX
-    output directory) and by the ``[eliashberg] bond_green`` key (an
-    externally supplied Green function, spec Goal). The file must hold a
+
+#: for a Green function that no H-wave FLEX run wrote
+_UNSTAMPED_GREEN_HINT = (
+    "If another program wrote the file and its Green function belongs to the "
+    "interactions of this run, each off-site row placed on the same bond as the "
+    "Transfer row with the same (R, a, b), add the member sc_vertex_version = {} "
+    "to the file.".format(PLACEMENT_VERSION))
+
+
+def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green", *,
+                    run_beta=None, interactions=None):
+    """Load an external ``[eliashberg] bond_green`` archive.
+
+    The file sets the frequency count, but its grid must agree with the
+    run's temperature when beta metadata is present. It must hold a
     ``green`` array of shape ``(nblock, nfreq, nvol, norb, norb)`` -- what
     ``flex.save_results`` writes -- with ``nvol = Nx*Ny*Nz`` and the same
     ``norb`` as the model; anything else raises rather than being reshaped
-    into silent nonsense.
+    into silent nonsense. With ``interactions`` (the run's raw declaration
+    tables) a file without the placement stamp of issue #232 is refused when
+    an off-site row is not symmetric under ``R -> -R``, as on the ordinary
+    FLEX path (issue #524).
 
     Returns ``(green, nfreq)`` with ``green`` in the sc.py layout
     ``(norb, norb, Nx, Ny, Nz, nfreq)``.
@@ -2440,6 +2501,10 @@ def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green"):
             "{} file {} has no 'green' array (keys: {}); the expected format "
             "is the H-wave green.npz written by the FLEX/UHF solvers."
             .format(label, green_path, list(data_g.files)))
+    if interactions is not None:
+        check_placement_stamp(
+            data_g, green_path, interactions, grid=(Nx, Ny, Nz),
+            what="{} file".format(label), unstamped_hint=_UNSTAMPED_GREEN_HINT)
     green_raw = data_g["green"]
     if green_raw.ndim != 5:
         raise ValueError(
@@ -2463,6 +2528,13 @@ def _load_green_npz(green_path, norb, Nx, Ny, Nz, label="Green"):
             "while this run has nvol={} ({}x{}x{}) and norb={}."
             .format(label, green_path, nvol_g, norb1, norb2,
                     Nx * Ny * Nz, Nx, Ny, Nz, norb))
+    _check_uniform_green_grid(data_g, green_path, nfreq, run_beta)
+    # External bond files may be user-supplied, without a momentum marker.
+    # Validate marked archives just as on the ordinary FLEX path.
+    if "momentum_convention" in data_g.files:
+        from hwave.solver.rpa import validate_momentum_convention
+        validate_momentum_convention(data_g, green_path, green_raw, 2,
+                                     (Nx, Ny, Nz))
     green = green_raw[0].reshape(
         nfreq, Nx, Ny, Nz, norb, norb).transpose(4, 5, 1, 2, 3, 0).copy()
     return green, nfreq
@@ -2696,55 +2768,9 @@ def _load_flex_green(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                 "cannot be a centered fermionic Matsubara grid (even count "
                 "required). Re-run the producing FLEX calculation.".format(
                     green_path, nmat_g))
-        if "freq_index" in data_g:
-            fi = np.asarray(data_g["freq_index"]).ravel()
-            if fi.size != nmat_g or not np.array_equal(
-                    fi, np.arange(nmat_g)):
-                raise ValueError(
-                    "green file '{}': freq_index does not describe the "
-                    "full centered frequency grid of the stored axis "
-                    "({} entries for {} frequencies); the pair bubble "
-                    "needs the full fermionic grid. Re-run the producing "
-                    "FLEX calculation with the full grid.".format(
-                        green_path, fi.size, nmat_g))
         run_T = input_dict.get("mode", {}).get("param", {}).get("T")
         run_beta = None if run_T is None else _coerce_run_beta(run_T)
-        if "beta" in data_g:
-            # One REAL-NUMERIC finite positive scalar, validated on the
-            # NARROWED float64 (see _finite_positive_float64): NaN/Inf make
-            # every tolerance comparison False (silently "matching"), an
-            # empty array would die on an incidental IndexError, a vector
-            # would silently use its first element, float() would silently
-            # discard a complex value's imaginary part, booleans would read
-            # as 0/1, a string would raise an incidental TypeError, and a
-            # wider-than-binary64 longdouble could pass elementwise checks
-            # yet narrow to inf.
-            file_beta = _finite_positive_float64(data_g["beta"])
-            if file_beta is None:
-                raise ValueError(
-                    "green file '{}': beta metadata must be a single "
-                    "finite positive real scalar, got {!r}. Regenerate "
-                    "the file.".format(green_path,
-                                       np.asarray(data_g["beta"])))
-            # Explicitly symmetric relative tolerance (max of both
-            # magnitudes), no absolute floor: an absolute term would wave
-            # through large relative mismatches at small beta (high
-            # temperature), where the grid differs the most.
-            if run_beta is not None and abs(file_beta - run_beta) \
-                    > 1.0e-8 * max(abs(file_beta), abs(run_beta)):
-                raise ValueError(
-                    "green file '{}' was produced at beta = {} but this "
-                    "run uses beta = {}; the Matsubara grid (and the tail "
-                    "correction built on it) would be inconsistent. Use "
-                    "the producing run's temperature or regenerate the "
-                    "file.".format(green_path, file_beta, run_beta))
-        elif run_beta is not None:
-            logger.warning(
-                "green file '%s' carries no beta metadata (written before "
-                "this field existed); the run's beta = %g is assumed to "
-                "match the producing FLEX run. Verify the temperatures "
-                "agree -- a mismatch silently corrupts the pair bubble.",
-                green_path, run_beta)
+        _check_uniform_green_grid(data_g, green_path, nmat_g, run_beta)
     from hwave.solver.rpa import validate_momentum_convention
     # green layout (nblock, nfreq_or_nodes, nvol, norb, norb): q axis 2,
     # for uniform AND IR-native files alike (round-4 review)

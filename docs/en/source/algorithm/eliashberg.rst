@@ -87,7 +87,7 @@ The RPA susceptibilities are
 
 .. math::
 
-   \hat{X}^s(\mathbf{q}) = \left[\hat{I} - \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})
+   \hat{X}^s(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})
 
 .. math::
 
@@ -154,6 +154,11 @@ The matrix elements are:
      - Pair hop
      - :math:`P`
      - :math:`P`
+
+An inter-cell ``CoulombInter`` between the same orbitals adds
+:math:`2V_{l_1 l_1}(\mathbf{q})` to the :math:`C` value of the Intra-orbital row, where
+:math:`V_{l_1 l_1}(\mathbf{q})` is its Fourier transform. Without the bond channels an
+inter-cell ``CoulombInter`` between different orbitals enters the Density row only.
 
 .. note::
 
@@ -223,7 +228,13 @@ and the triplet pairing vertex is
    \hat{V}^T(\mathbf{q})
    = -\frac{1}{2}\, \hat{S}\, \hat{X}^s(\mathbf{q})\, \hat{S}
      - \frac{1}{2}\, \hat{C}\, \hat{X}^c(\mathbf{q})\, \hat{C}
-     + \frac{1}{2}(\hat{C} - \hat{S})
+     + \frac{1}{2}(\hat{C} - \hat{S})'
+
+where the prime means that the elements with :math:`l_1 = l_3 \neq l_2 = l_4`
+(the Cross row of the table) are set to zero. In the first-order pairing term
+such an element is the exchange image of the Density element of the same
+interaction, so on a gap of triplet parity keeping both would count that
+interaction twice (issue #262).
 
 
 Linearized Eliashberg equation
@@ -234,15 +245,18 @@ The linearized Eliashberg equation is formulated as an eigenvalue problem:
 .. math::
 
    \lambda\, \Sigma_{\alpha\beta}(\mathbf{k})
-   = -\frac{T}{N_L} \sum_{\mathbf{k}', n', \alpha', \beta'}
-     V_{\alpha\alpha';\beta\beta'}(\mathbf{k} - \mathbf{k}')
-     \, G_{\alpha\alpha'}(\mathbf{k}', i\omega_{n'})
-     \, G_{\beta\beta'}(-\mathbf{k}', -i\omega_{n'})
+   = -\frac{T}{N_L} \sum_{\mathbf{k}', n'} \sum_{\gamma\delta\alpha'\beta'}
+     V_{\alpha\gamma,\delta\beta}(\mathbf{k} - \mathbf{k}')
+     \, G_{\gamma\alpha'}(\mathbf{k}', i\omega_{n'})
+     \, G_{\delta\beta'}(-\mathbf{k}', -i\omega_{n'})
      \, \Sigma_{\alpha'\beta'}(\mathbf{k}')
 
 where :math:`\Sigma_{\alpha\beta}(\mathbf{k})` is the anomalous self-energy
 (gap function), and the right-hand side defines the Eliashberg kernel
-:math:`K[\Sigma]`.
+:math:`K[\Sigma]`. The index pairs of the vertex are those of the general mode,
+:math:`(l_1, l_2) = (\alpha, \gamma)` and :math:`(l_3, l_4) = (\delta, \beta)`.
+In the simple mode the vertex has two indices,
+:math:`V_{\alpha\gamma,\delta\beta} = \delta_{\alpha\gamma}\,\delta_{\delta\beta}\, V_{\alpha\beta}`.
 
 The superconducting instability occurs when :math:`\lambda = 1`.
 Only positive eigenvalues are physically relevant for the SC transition.
@@ -251,15 +265,18 @@ Only positive eigenvalues are physically relevant for the SC transition.
 Two-particle Green's function
 -----------------------------
 
-The Matsubara frequency summation is carried out over the finite grid of
-``Nmat`` frequencies to obtain the two-particle Green's function:
+The two-particle Green's function is defined by the sum over all Matsubara
+frequencies:
 
 .. math::
 
-   G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{q})
-   = \frac{T}{N_L} \sum_{\mathbf{k}, n}
+   G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{k})
+   = T \sum_{n}
      G_{\alpha\gamma}(\mathbf{k}, i\omega_n)\,
-     G_{\beta\delta}(-\mathbf{k}+\mathbf{q}, -i\omega_n)
+     G_{\beta\delta}(-\mathbf{k}, -i\omega_n)
+
+In the calculation the sum is taken over the finite grid of ``Nmat`` frequencies,
+and the contribution of the omitted frequencies is added as described in the note below.
 
 This reduces the Eliashberg kernel to a convolution in k-space,
 which is efficiently computed using the Fast Fourier Transform (FFT).
@@ -305,7 +322,7 @@ a convolution of the pairing vertex :math:`V(\mathbf{q})` with the product
 of :math:`G^{(2)}` and the gap function.
 This convolution is computed efficiently as:
 
-1. Inverse FFT of :math:`V(\mathbf{q})` and :math:`G^{(2)}(\mathbf{q}) \cdot \Sigma(\mathbf{q})` to real space.
+1. Inverse FFT of :math:`V(\mathbf{q})` and :math:`G^{(2)}(\mathbf{k}) \cdot \Sigma(\mathbf{k})` to real space.
 2. Pointwise multiplication in real space.
 3. FFT back to k-space.
 
@@ -318,16 +335,23 @@ Numerical methods
 Self-consistent power iteration
 ---------------------------------
 
-The self-consistent power iteration converges to the eigenmode
-with the largest positive eigenvalue:
+The self-consistent power iteration applies the kernel, with a spectral shift
+:math:`\sigma \geq 0`, repeatedly to the initial gap function:
 
 .. math::
 
-   \Sigma^{(i+1)} = K[\Sigma^{(i)}], \qquad
-   \lambda^{(i)} = \|\Sigma^{(i+1)}\|, \qquad
-   \Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \lambda^{(i)}
+   \Sigma^{(i+1)} = (K + \sigma I)[\Sigma^{(i)}], \qquad
+   \Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \|\Sigma^{(i+1)}\|
 
-Linear mixing is applied to stabilize convergence:
+With ``spectral_shift = "auto"``, the default of the power iteration, the shift is an
+estimate of the spectral radius of the kernel multiplied by a safety margin. It is chosen
+to make the eigenvalue of the largest real part the dominant one, so the iteration converges
+to the mode of the largest real part among those contained in the initial gap function.
+Because the shift is an estimate, this is not guaranteed for every kernel. Without a shift
+(``spectral_shift = "none"``) the eigenvalue of the largest magnitude dominates; if
+it is negative, the iteration does not converge.
+
+Without a shift, linear mixing is applied to stabilize convergence:
 
 .. math::
 
@@ -335,11 +359,21 @@ Linear mixing is applied to stabilize convergence:
    + \alpha\, \Sigma^{(i)}
 
 where :math:`\alpha` is the mixing parameter.
-The iteration converges when
-:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| < \epsilon`.
+The iteration stops when
+:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| / (1 - r) < \epsilon`, where :math:`r < 1` is the
+contraction rate of the difference between successive steps (the largest of the recent ones), so that the left-hand side
+estimates the remaining distance to the solution. The reported eigenvalue is
+the Rayleigh quotient of the final gap function with the kernel without the shift,
+
+.. math::
+
+   \lambda = \frac{\langle \Sigma | K | \Sigma \rangle}{\langle \Sigma | \Sigma \rangle}
+
+It is reported only when the residual of the eigenvalue equation is
+small as well, and is ``NaN`` otherwise; see :ref:`sc_eigen_convergence`.
 
 The initial gap function can be set to various symmetries
-(s-wave, :math:`d_{x^2-y^2}`, :math:`\cos k_x + \cos k_y`, random, etc.)
+(s-wave, :math:`d_{x^2-y^2}`, extended s-wave :math:`\cos k_x \cos k_y`, random, etc.)
 to target specific pairing channels.
 
 
@@ -358,7 +392,7 @@ Subspace iteration
 The subspace iteration method propagates multiple vectors simultaneously:
 
 1. Apply the kernel to all vectors: :math:`W = K \cdot V`
-2. Compute the Rayleigh quotient: :math:`H = V^T K V`
+2. Compute the Rayleigh quotient: :math:`H = V^\dagger K V`
 3. Eigendecompose the small matrix :math:`H`
 4. Update the subspace with Ritz vectors
 5. Re-orthogonalize via QR decomposition

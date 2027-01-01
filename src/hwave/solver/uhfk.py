@@ -207,6 +207,8 @@ class UHFk(solver_base):
         else:
             self.filling = None
             ncond = self.param_mod["Ncond"]
+        if self._is_integral(ncond):
+            ncond = int(ncond)  # 16.0 cannot count states at T = 0
 
         # - Sz fixed or free
         if self.param_mod["2Sz"] is None:
@@ -791,14 +793,16 @@ class UHFk(solver_base):
 
         if print_level > 0:
             logger.info("step, rest, energy, NCond, Sz")
-        if print_check is not None:
-            fch = open(os.path.join(path_to_output, print_check), "w")
 
         self._make_ham_trans() # T_ab(k)
         self._make_ham_inter() # J_ab(r)
         self._detect_blocks()  # Detect block-diagonal structure
 
         self.Green = self._initial_green(green_info)
+
+        # opened only now: a refused initial state leaves an earlier log as it is
+        if print_check is not None:
+            fch = open(os.path.join(path_to_output, print_check), "w")
 
         # the convergence record (scf_status.dat), defined before the loop
         # so that a run of zero steps has one too
@@ -850,9 +854,8 @@ class UHFk(solver_base):
             try:
                 _data = self._read_green_from_data(green_info["initial"])
             except ValueError as exc:
-                # a "green" array of another lattice/orbital layout (e.g. a
-                # file from a run with another CellShape) cannot be folded
-                logger.error("initial green function: {}".format(exc))
+                source = getattr(green_info, "initial_file", "[file.input] initial")
+                logger.error("initial green function: {}: {}".format(source, exc))
                 exit(1)
         elif "initial_uhf" in green_info:
             if not "geometry_uhf" in green_info:
@@ -874,6 +877,12 @@ class UHFk(solver_base):
             elif green_info["initial_mode"] == "random":
                 logger.info("initialize green function with random numbers")
                 _data = self._initial_green_random_simple()
+            else:
+                logger.error(
+                    "unknown initial_mode {!r}: it must be one of \"zero\", "
+                    "\"one\", \"unity\", \"random\", \"conventional_random\""
+                    .format(green_info["initial_mode"]))
+                exit(1)
 
         if _data is None: # default = zero
             logger.info("initialize green function with zeros")
@@ -1632,26 +1641,25 @@ class UHFk(solver_base):
         return self._read_green_from_data(v)
 
     def _read_green_from_data(self, ginfo):
-        if self.has_sublattice:
-            if "green_sublattice" in ginfo.files:
-                logger.debug("_read_green: read green_sublattice")
-                data = ginfo["green_sublattice"]
-            elif "green" in ginfo.files:
-                logger.debug("_read_green: read green and reshape")
-                data = self._reshape_green(ginfo["green"])
-            else:
-                logger.debug("_read_green: no data found")
-                data = None
-        else:
-            if "green" in ginfo.files:
-                logger.debug("_read_green: read green")
-                data = ginfo["green"]
-            else:
-                logger.debug("_read_green: no data found")
-                data = None
+        keys = ("green_sublattice", "green") if self.has_sublattice else ("green",)
+        files = getattr(ginfo, "files", ())
+        key = next((k for k in keys if k in files), None)
+        if key is None:
+            raise ValueError("expected an NPZ archive containing {}".format(" or ".join(keys)))
+
+        fold.check_uhfk_restart_lattice(
+            ginfo, cellshape=self.cellshape, subshape=self.subshape,
+            enable_spin_orbital=self.enable_spin_orbital, label=key)
+        logger.debug("_read_green: read {}".format(key))
+        data = ginfo[key]
+        if self.has_sublattice and key == "green":
+            return self._reshape_green(data)
+        expected = (self.nvol, self.ns, self.norb, self.ns, self.norb)
+        if data.shape != expected:
+            raise ValueError("{}: shape {} does not match {}".format(key, data.shape, expected))
         return data
 
-    def _sublattice_metadata(self):
+    def _lattice_metadata(self):
         # Array shapes alone cannot distinguish cells with equal volumes.
         return dict(uhfk_cellshape=self.cellshape, uhfk_subshape=self.subshape,
                     uhfk_spin_orbital=self.enable_spin_orbital)
@@ -1672,10 +1680,11 @@ class UHFk(solver_base):
                      # issue #133: UHFk always used the documented e^{+ikR}
                      # sign; the stamp makes that machine-readable
                      momentum_convention = "e_plus_ikR",
-                     **self._sublattice_metadata())
+                     **self._lattice_metadata())
         else:
             np.savez(file_name, green = self.Green,
-                     momentum_convention = "e_plus_ikR")
+                     momentum_convention = "e_plus_ikR",
+                     **self._lattice_metadata())
         logger.info("save_results: save green function to file {}".format(file_name))
 
     @do_profile
@@ -1764,7 +1773,7 @@ class UHFk(solver_base):
             nd0 = norb_orig * ns
 
             np.savez(file_name, trans_mod=tab_r_defl.reshape(lvol,nd0,nd0),
-                     trans_mod_sublattice=tab_r, **self._sublattice_metadata())
+                     trans_mod_sublattice=tab_r, **self._lattice_metadata())
         else:
             np.savez(file_name, trans_mod=tab_r)
         logger.info("save_results: save trans_mod to file {}".format(file_name))
@@ -1785,19 +1794,34 @@ class UHFk(solver_base):
 
     def _export_interaction(self, type, file_name):
         intr = self.param_ham[type]
+        cutoff = 1.0e-12
+        if self.has_sublattice and type not in ["Transfer", "Extern"]:
+            # the reader of the two-body terms looks for the partner of an
+            # entry at -R, not at -R modulo the cell
+            intr = fold.symmetric_vectors(
+                intr, self.shape, self_bonds=(type.lower() == "coulombinter"))
+            cutoff = -1.0  # a dropped entry could leave its partner alone
+        spin_columns = type == "Transfer" and self.spin_resolved_transfer
 
         min_r = [0,0,0]
         max_r = [0,0,0]
-        for (irvec,orbvec), v in self.param_ham[type].items():
+        for (irvec,orbvec), v in intr.items():
             for k in range(3):
                 min_r[k] = irvec[k] if irvec[k] < min_r[k] else min_r[k]
                 max_r[k] = irvec[k] if irvec[k] > max_r[k] else max_r[k]
         rshape = [ max_r[i]-min_r[i]+1 for i in range(3) ]
         rsize = rshape[0] * rshape[1] * rshape[2]
+        if self.has_sublattice and any(w > n for w, n in zip(rshape, self.shape)):
+            logger.warning(
+                "export {}: the vectors of the exported terms are wider than the "
+                "{} enlarged cells. Set trustme_interaction_range = true to use "
+                "{} as input.".format(type, list(self.shape), file_name))
 
         with open(file_name, "w") as fw:
             # write header
-            fw.write("{} with sublattice for uhfk\n".format(type))
+            fw.write("{} with sublattice for uhfk{}\n".format(
+                type, " {}/{}".format(wan90.SPIN_COLUMN_FORMAT, wan90.SPIN_COLUMN_VERSION)
+                if spin_columns else ""))
             # write number of orbitals
             fw.write("{}\n".format(self.norb))
             # write number of points of box enclosing transport vectors
@@ -1811,10 +1835,16 @@ class UHFk(solver_base):
             # write index and elements. Orbital indices are stored 0-based in
             # memory but the wannier90-like format is 1-based (read_w90 subtracts
             # one), so emit orbvec + 1 to keep the file round-trippable.
-            for (irvec,orbvec), v in self.param_ham[type].items():
-                if (abs(v) > 1.0e-12):
-                    fw.write("{:3} {:3} {:3} {:3} {:3}  {:.12f} {:.12f}\n".format(
-                        *irvec, orbvec[0] + 1, orbvec[1] + 1, v.real, v.imag
+            for (irvec,orbvec), v in intr.items():
+                if (abs(v) > cutoff):
+                    if spin_columns:
+                        (a, s), (b, t) = (spin_orbital.spinblock_split(i, self.norb)
+                                          for i in orbvec)
+                        orb = "{:3} {:3} {:3} {:3}".format(a + 1, b + 1, s, t)
+                    else:
+                        orb = "{:3} {:3}".format(orbvec[0] + 1, orbvec[1] + 1)
+                    fw.write("{:3} {:3} {:3} {}  {:.12f} {:.12f}\n".format(
+                        *irvec, orb, v.real, v.imag
                     ))
 
     def _export_hamiltonian(self, path_to_output, prefix):

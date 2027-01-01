@@ -2162,6 +2162,40 @@ class TestTransverseBondGatePrereqs(ApproxTestCase):
             solver.solve(gi, out)
         self.assertIn("spin_mode='spinful'", str(cm.exception))
 
+    def test_spin_free_rejected_before_the_longitudinal_solve(self):
+        """A spin-free one-body part has one block of the Green function
+        for both spins, which the bond bubble cannot use: refused before
+        the longitudinal solve, not after it (#491)."""
+        solver, gi, out = _make_bond_gate_fixture(
+            transverse_bond_channels=True,
+            interactions={'CoulombIntra': 'coulombintra.dat',
+                          'CoulombInter': 'coulombinter.dat'})
+        with mock.patch.object(solver, "_solve_rpa",
+                               side_effect=AssertionError("solved")):
+            with self.assertRaises(ValueError) as cm:
+                solver.solve(gi, out)
+        self.assertEqual(solver.spin_mode, "spin-free")
+        self.assertIn("transverse_bond_channels", str(cm.exception))
+        self.assertIn("Extern", str(cm.exception))
+        self.assertNotIn("chiq", gi)
+
+    def test_other_refusals_come_before_the_spin_free_one(self):
+        """An input that has another problem too is told of that one."""
+        inter = {'CoulombIntra': 'coulombintra.dat',
+                 'CoulombInter': 'coulombinter.dat'}
+        for interactions, param, word in (
+                (inter, {'SubShape': [2, 1, 1]}, "sublattice"),
+                ({'CoulombIntra': 'coulombintra.dat'}, {}, "active off-site"),
+                (inter, {'transverse_bond_memory_cap_gb': 1e-12}, "memory_cap")):
+            with self.subTest(word=word):
+                solver, gi, out = _make_bond_gate_fixture(
+                    transverse_bond_channels=True, interactions=interactions,
+                    param_overrides=param)
+                with self.assertRaises(ValueError) as cm:
+                    solver.solve(gi, out)
+                self.assertEqual(solver.spin_mode, "spin-free")
+                self.assertIn(word, str(cm.exception))
+
     def test_sublattice_rejected(self):
         """A sublattice run (SubShape < CellShape, has_sublattice=True)
         must be rejected at the gate: ``_validate_transverse_bond_prereqs``

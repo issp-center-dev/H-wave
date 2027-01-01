@@ -1321,6 +1321,33 @@ class TestTutorialPlotLoadEigenvalues(unittest.TestCase):
         _, ev, match = pr.load_eigenvalues(p)
         self.assertEqual(len(ev), 2)
         self.assertIsNone(match, "legacy 4-column file must yield match=None")
+        self.assertEqual(pr.load_eigenvalues(p, include_gap=True)[3], 0.96)
+
+    def _gap_value(self, scalar, leader, eigen_ok, iteration_ok=None):
+        import tempfile
+        pr = self._load_plot_module()
+        # A finite spectrum can survive a failed channel solve.
+        spectrum = None if leader is None else np.array([0.96, 1.58])
+        with tempfile.TemporaryDirectory() as d:
+            _save_results(d, None, scalar, spectrum, None, None, None,
+                          eigen_converged=eigen_ok, iteration_converged=iteration_ok,
+                          leading_eigenvalue=leader)
+            path = os.path.join(d, "eigenvalue.dat")
+            return pr.load_eigenvalues(path, include_gap=True)[3]
+
+    def test_gap_uses_eigen_analysis_even_when_iteration_differs_or_fails(self):
+        self.assertEqual(self._gap_value(0.76, 0.96, True, True), 0.96)
+        self.assertEqual(self._gap_value(np.nan, 0.96, True, False), 0.96)
+
+    def test_gap_single_method_and_iteration_fallback(self):
+        self.assertEqual(self._gap_value(0.76, None, True), 0.76)
+        self.assertEqual(self._gap_value(0.96, 0.96, True), 0.96)
+        self.assertEqual(self._gap_value(0.76, np.nan, False, True), 0.76)
+
+    def test_no_gap_label_without_a_converged_result(self):
+        for leader, iteration_ok in [(None, None), (np.nan, None), (np.nan, False)]:
+            with self.assertRaisesRegex(ValueError, "no converged gap"):
+                self._gap_value(np.nan, leader, False, iteration_ok)
 
     def test_new_five_column_yields_flags(self):
         pr = self._load_plot_module()
