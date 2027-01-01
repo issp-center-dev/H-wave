@@ -62,6 +62,7 @@ Checks on the candidate commit (link or command and result)
       `<environment>/bin/python <repository>/.github/scripts/check_installed_package.py`
 - [ ] Tutorials run with that wheel (which ones, and at which size)
 - [ ] English and Japanese manuals build with warnings as errors:
+      `python -m pip install "sphinx>=7,<10" furo`, then
       `python -m sphinx -W --keep-going -b html docs/en/source <dir>`, and `ja`
 - [ ] GPU tests on a GPU host: `HWAVE_REQUIRE_GPU=1 pytest -m gpu`
       (host, CuPy version, result), or "not run"

@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 import tomli
 
-from tests.results_fixtures import _run
+from tests.results_fixtures import _run, fixture
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,6 +136,31 @@ class TestPublishedInputs(unittest.TestCase):
         rows = [tuple(int(v) for v in line.split())
                 for line in path.read_text().splitlines()[5:] if line.strip()]
         self.assertEqual(sorted(rows), [(i, s, i, s) for i in range(8) for s in (0, 1)])
+
+    def test_published_uhfk_output_is_that_of_the_input(self):
+        """Same files, lines and array names as a run, and the same values
+        (the eigenvectors of degenerate levels are not unique)."""
+        published = TUTORIAL / "Hubbard/UHFk/output"
+        run = fixture("uhfk_cdw").parent / "output"
+        self.assertEqual(sorted(p.name for p in published.iterdir()),
+                         sorted(p.name for p in run.iterdir()))
+
+        def table(path):
+            return [tuple(part.strip() for part in line.split("=", 1))
+                    for line in path.read_text().splitlines()]
+        old, new = (table(folder / "energy.dat") for folder in (published, run))
+        self.assertEqual([key for key, _ in old], [key for key, _ in new])
+        np.testing.assert_allclose([float(v) for _, v in old],
+                                   [float(v) for _, v in new], rtol=0, atol=1e-6)
+        for name in ("green.npz", "eigen.npz"):
+            with np.load(published / name) as old, np.load(run / name) as new:
+                self.assertEqual(sorted(old.files), sorted(new.files))
+                for key in set(new.files) - {"eigenvector"}:
+                    with self.subTest(file=name, key=key):
+                        if new[key].dtype.kind in "fc":
+                            np.testing.assert_allclose(old[key], new[key], rtol=0, atol=1e-6)
+                        else:
+                            np.testing.assert_array_equal(old[key], new[key])
 
 
 class TestRPATutorial(unittest.TestCase):
