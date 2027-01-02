@@ -10,15 +10,16 @@ their canonical spelling ONCE, at the input boundary, by
 names only.
 """
 
-#: Keys of the k-space reader (UHFk, RPA, FLEX, hwave_sc, hwave_dos).
-KSPACE_KEYS = ("path_to_input", "Geometry", "Transfer", "Coulomb",
-               "CoulombIntra", "CoulombInter", "Hund", "Ising", "PairLift",
-               "Exchange", "PairHop", "Extern")
+from hwave.input_spec import key_names
 
-#: Keys of the real-space reader (UHFr).
-REALSPACE_KEYS = ("path_to_input", "Trans", "CoulombIntra", "CoulombInter",
-                  "Hund", "Ising", "PairLift", "Exchange", "PairHop",
-                  "InterAll")
+_TABLE = "file.input.interaction"
+
+#: Keys of the k-space reader (UHFk, RPA, FLEX, hwave_sc, hwave_dos).
+KSPACE_KEYS = key_names(_TABLE, ("UHFk", "RPA", "FLEX", "hwave_sc", "hwave_dos"))
+
+#: Keys of the real-space reader (UHFr). The reader knows ``path_to_input``,
+#: although ``hwave`` refuses it for UHFr.
+REALSPACE_KEYS = ("path_to_input",) + key_names(_TABLE, ("UHFr",))
 
 #: Every key either reader accepts (no two differ only in case).
 ALL_KEYS = tuple(dict.fromkeys(KSPACE_KEYS + REALSPACE_KEYS))
