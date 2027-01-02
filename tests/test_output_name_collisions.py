@@ -351,7 +351,7 @@ class TestSweep(_Base):
     def test_flex_only_sweep(self):
         config = self._input({"energy": "chi0q.npz"})
         config["continuation"]["run_eliashberg"] = False
-        self._refused(config, _SAME)
+        self._refused(config, "is the same file as")
 
     def test_files_of_the_whole_sweep(self):
         config = self._input()
@@ -373,6 +373,18 @@ class TestSweep(_Base):
         config["continuation"]["warm_start"] = False
         with _quiet():
             tsweep.run(config, base_dir=str(self.tmp), dry_run=True)
+
+    def test_names_are_compared_in_the_directory_of_the_rung(self):
+        elsewhere = str(self.tmp / "output" / "gap.dat")
+        config = self._input(output_eigenvalue=elsewhere)
+        config["continuation"]["temperatures"] = [4.0]
+        previous = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            with _quiet():
+                tsweep.run(config, base_dir=str(self.tmp), dry_run=True)
+        finally:
+            os.chdir(previous)
 
     def _bond_input(self, output=(), pairing="none", layout="npz"):
         config = self._input(output)

@@ -9,7 +9,7 @@ import os
 
 import numpy as np
 
-from hwave import input_spec
+from hwave import input_values
 from hwave.solver import backend
 from hwave.solver import matsubara as ms
 from hwave.solver.eliashberg.input_keys import (
@@ -3416,7 +3416,7 @@ def solve_dynamic(input_dict):
                                             _archive_pair_space,
                                             _require_vertex_in_pair_space)
 
-    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+    input_dict = input_values.checked(input_dict, "hwave_sc", None, dynamic=True)
 
     # spin-orbital mode has its own solver (issue #284); solve_dynamic is
     # publicly callable, so route a direct call there too (its configuration

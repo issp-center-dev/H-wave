@@ -648,6 +648,7 @@ class TestRPAFlexEntry(unittest.TestCase):
                     self.assertEqual(_compiles(entry, CROSS_SITE, Orbital_Site=value), 1)
                     self.assertEqual(_compiles(entry, CROSS_SITE), 1)
 
+    @solver_checks_only()
     def test_invalid_orbital_site_ignored(self):
         # the hwave_sc entries (static and dynamic) never parse the value
         for entry in ("sc_calc", "sc_dynamic_calc"):

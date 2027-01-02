@@ -17,7 +17,7 @@ import zlib
 
 import numpy as np
 
-from hwave import input_spec
+from hwave import input_spec, input_values
 
 logger = logging.getLogger("qlms").getChild("tsweep")
 
@@ -62,8 +62,13 @@ _MANIFEST_VERSION_CHANGES = {
 
 def _checked(base):
     """``base`` with sections and keys in the spelling of ``hwave.input_spec``
-    (:func:`hwave.input_spec.checked`)."""
-    return input_spec.checked(base, "hwave_tsweep", logger.name)
+    (:func:`hwave.input_spec.checked`), and without the ``[eliashberg]`` keys
+    that are None: hwave_sc reads them as not given."""
+    base = input_spec.checked(base, "hwave_tsweep", logger.name)
+    if base.get("eliashberg") is not None:
+        base["eliashberg"] = {key: value for key, value in base["eliashberg"].items()
+                              if value is not None}
+    return base
 
 
 def build_ladder(cont):
@@ -274,9 +279,27 @@ def _check_flex_handover(base, rung_outs):
     check("flex_green", green, "green", out.get("green"), optional=not dynamic)
 
 
-def preflight(base, cont):
-    from hwave.solver.eliashberg.input_keys import (
-        SOLVER_MODES, read_max_iter, read_num_eigenvalues)
+def _check_values(base, ladder, rung_outs, run_eliashberg):
+    """Raise :class:`~hwave.input_spec.InputError` with every value that the
+    FLEX step or hwave_sc would refuse at a temperature of ``ladder``, with
+    the output directory of that rung in ``rung_outs``. The warnings are left to those programs, which check their inputs again."""
+    errors = {}
+    for T, rung_out in zip(ladder, rung_outs):
+        flex, eli = make_rung_dicts(base, T, rung_out, run_eliashberg)
+        findings = input_values.check_settings(flex, "hwave")[1]
+        if eli is not None:
+            # preflight refuses Ncond with the advice for a sweep
+            findings += [f for f in input_values.check_settings(eli, "hwave_sc")[1]
+                         if (f.code, f.key) != ("missing-key", "filling")]
+        for f in findings:
+            if f.level == "error":
+                # both programs may refuse the same key, in different words
+                errors.setdefault((f.table, f.key) if f.key else f.message, f)
+    if errors:
+        raise input_spec.InputError(errors.values())
+
+
+def preflight(base, cont, ladder=(1.0,), rung_outs=None):
     base = _checked(base)
     cont = _checked({"continuation": cont})["continuation"]
     param = base.get("mode", {}).get("param", {})
@@ -287,21 +310,15 @@ def preflight(base, cont):
     if has_filling == has_ncond:
         raise ValueError(
             "[mode.param] must set exactly one of `filling`/`Ncond`.")
-    if cont.get("run_eliashberg", True) or in_process_pairing(base):
-        read_max_iter(base.get("eliashberg"))
-        read_num_eigenvalues(base.get("eliashberg"))
-    if in_process_pairing(base):
-        # read in any case by the pairing step of FLEX
-        smode = base.get("eliashberg", {}).get("solver_mode", SOLVER_MODES[0])
-        if str(smode).lower() not in SOLVER_MODES:
-            raise ValueError("[eliashberg] solver_mode must be one of %s, got %r"
-                             % (", ".join(map(repr, SOLVER_MODES)), smode))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(
                 "run_eliashberg=true but the base config has no [eliashberg] "
                 "section; add [eliashberg] or set "
                 "[continuation] run_eliashberg = false.")
+    _check_values(base, ladder, rung_outs or ["output"] * len(ladder),
+                  cont.get("run_eliashberg", True))
+    if cont.get("run_eliashberg", True):
         # The per-rung summary reports the parity-selected leading eigenpair
         # (Re/Im/parity), which sc.py writes to eigenvalue.dat only in the
         # "# Eigenvalue analysis" block -- present only for solver_mode
@@ -324,11 +341,10 @@ def preflight(base, cont):
             from hwave.solver.threaded import validate_fft_workers
             validate_fft_workers(base["eliashberg"].get("fft_workers", 1),
                                  "[eliashberg] fft_workers")
-        elif has_ncond:
+        if has_ncond:
             raise ValueError(
-                "[mode.param] Ncond: the static solver of hwave_sc needs filling; "
-                "a sweep with run_eliashberg = true and frequency = \"static\" does "
-                "not support Ncond.")
+                "[mode.param] Ncond: hwave_sc needs filling; a sweep with "
+                "run_eliashberg = true does not support Ncond.")
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     spin_orbital = _resolve_spin_orbital_flag(base)
     if spin_orbital and cont.get("run_eliashberg", True):
@@ -338,10 +354,6 @@ def preflight(base, cont):
         from hwave.solver.so_pairing import check_so_config
         check_so_config(base)
         _reject_so_bond_sweep(base)
-        if has_ncond:
-            raise ValueError(
-                "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
-                "filling; a sweep with run_eliashberg = true does not support Ncond.")
         _check_so_flex_handover(base)
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
@@ -1144,8 +1156,11 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     input_dict = _checked(copy.deepcopy(input_dict))
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
-    preflight(input_dict, cont)
     ladder = build_ladder(cont)
+    out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
+    rung_outs = [os.path.join(rung_dir(out_dir, idx, T), "output")
+                 for idx, T in enumerate(ladder)]
+    preflight(input_dict, cont, ladder, rung_outs)
     run_eli = cont.get("run_eliashberg", True)
     warm_start = cont.get("warm_start", True)
     # Gap seeding requires the Eliashberg solver to actually run: a FLEX-only
@@ -1172,12 +1187,9 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             "returned eigenpair that overlaps the previous rung's gap most), not necessarily the "
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
-    out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     _check_sweep_output_names(
-        input_dict,
-        [os.path.join(rung_dir(out_dir, idx, T), "output") for idx, T in enumerate(ladder)],
-        run_eli, warm_start,
+        input_dict, rung_outs, run_eli, warm_start,
         [("[continuation] summary_file", os.path.join(out_dir, summary_file)),
          ("the sweep manifest", os.path.join(out_dir, MANIFEST_NAME))])
     resume = resume or bool(cont.get("resume", False))
@@ -1186,9 +1198,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     eig_name = input_dict.get("eliashberg", {}).get(
         "output_eigenvalue", "eigenvalue.dat")
     if run_eli:
-        _check_flex_handover(input_dict, [
-            os.path.join(rung_dir(out_dir, idx, T), "output")
-            for idx, T in enumerate(ladder)])
+        _check_flex_handover(input_dict, rung_outs)
     # Fingerprint the shape/physics config BEFORE resolving input paths to
     # absolute, so it is stable across machines/CWD (see config_fingerprint);
     # base_dir lets it still locate + content-hash the interaction files.

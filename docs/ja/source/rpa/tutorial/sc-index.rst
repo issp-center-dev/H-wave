@@ -156,7 +156,9 @@ Eliashberg方程式ソルバーの設定です。入力のほかのセクショ�
 変えて二度書いた名前があると、\ ``hwave_sc``\ はエラーで停止します（以前の版では、警告する
 だけか、何も表示せずに無視していました）。FLEX 実行内のペアリング（\ ``[mode.param]
 longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読みます。正しいキーで、選んだ
-モードでは効果がないだけのものは表示しません。主なパラメータ:
+モードでは効果がないだけのものは表示しませんが、その値も正しくなければなりません。値の型の
+誤り、範囲や選択肢の外の値があると、ファイルを読む前に停止し、見つかったものをまとめて表示
+します。主なパラメータ:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi固有値解析。既定 -- この版からの
   ``hwave_sc``\ の既定であり、FLEX 実行内のボンドペアリング
@@ -332,7 +334,7 @@ longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読み
   場合も実部最大の主固有値は\ ``num_eigenvalues``\ に依存しません。カーネルが
   セクターを保存しない場合は、計算した状態の中から主固有値を選ぶので、値が
   小さすぎるとチャネルの状態が1つも含まれず\ ``NaN``\ になることがあります。
-- ``eigenvalue_method``: ``"arnoldi"``\ （デフォルト）、\ ``"subspace"``\ 、
+- ``eigenvalue_method``: ``"arnoldi"``\ （デフォルト）、\ ``"subspace"``\ （静的ソルバーのみ）、
   ``"shift-invert-gmres"`` / ``"shift-invert-bicgstab"`` /
   ``"shift-invert-lgmres"``\ 。
 - ``spin_free_tol``: 平均場の一体バンドのスピン非依存性判定の絶対許容誤差
@@ -1864,10 +1866,9 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   すべての温度で同じファイルになります。
 - ``run_eliashberg``\ （デフォルト\ ``true``\ ）: 各段で Eliashberg ソルバーも実行します。
   これにはベース TOML に\ ``[eliashberg]``\ セクションが必要で、無い場合は pre-flight
-  が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、整数でない
-  ``num_eigenvalues``\ 、
-  動的ソルバーの誤った\ ``fft_workers``\ 、静的ソルバーでの\ ``Ncond``\ （\ ``filling``\ が
-  必要です）も、最初の FLEX の計算の前に拒否します。\ ``false``\ にすると
+  が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、最初の
+  FLEX の計算の前に、FLEX と\ ``hwave_sc``\ の値をすべての温度について検査します。
+  ``hwave_sc``\ には\ ``filling``\ が必要なので、\ ``Ncond``\ は拒否します。\ ``false``\ にすると
   ``sigma_init``\ のみを連鎖させる FLEX 専用の掃引になります。
 - ``warm_start``\ （デフォルト\ ``true``\ ）: 各段の最終的な自己エネルギー（収束の
   有無を問わない）を次の段の\ ``sigma_init``\ として連鎖させます。
@@ -3053,7 +3054,7 @@ pairing vertex と、reduced スキームが保存していない横成分感受
    以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
    ソルバーを使ってください。
 
-   スピン軌道モードでは\ ``orbital_site``\ の値は読まれず、不正な値も無視されます。
+   スピン軌道モードでは\ ``orbital_site``\ の値は使われませんが、空でない、0 以上の整数のリストである必要があります。
    キーが指定されていると、計算ごとに WARNING が 1 回出ます: ``orbital_site is
    ignored in spin-orbital mode; all R=0 rows are treated exactly (see migration
    note)``
@@ -4682,8 +4683,9 @@ Green 関数の行は裸のバンドの経路と同じです。
      [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true and frequency = "static" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With frequency = "dynamic", chi0q_mode = "flex" reads the bond susceptibility of that run.)
 
   すべてのスピン軌道の計算の値の検査が先に適用されます。\ ``"calc"``\ 、\ ``"load"``\ 、
-  ``"flex"``\ 以外の値（値は大文字小文字を区別するので\ ``"FLEX"``\ も含む）は、その
-  検査のメッセージで拒否されます。その他の\ ``chi0q_mode``\ や\ ``chi0q_tensor``\ は
+  ``"flex"``\ 以外の値（値は大文字小文字を区別するので\ ``"FLEX"``\ も含む）は、
+  ファイルを読む前に拒否されます。\ ``"auto"``\ 、\ ``"general"``\ 、\ ``"reduced"``\ 以外の
+  ``chi0q_tensor``\ も同じです。その他の正しい\ ``chi0q_mode``\ や\ ``chi0q_tensor``\ は
   受け付けますが使われず、WARNING を 1 回出します（\ ``unset``\ は指定のないキー）::
 
      [eliashberg] bond_channels=true in spin-orbital mode builds its own bond-resolved bubble directly from the Green function, so chi0q_mode = '<value>' and chi0q_tensor = '<value>' are not used: no chi0q file is read or computed on this path.

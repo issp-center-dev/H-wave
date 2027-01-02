@@ -39,6 +39,7 @@ from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver.eliashberg import static as sc_static
 from hwave.solver.eliashberg import eigen as sc_eigen
 from hwave.solver.eliashberg import dynamic as ed
+from tests.solver_checks import solver_checks_only
 LAM_NEG = -1.93          # largest magnitude, repulsive (on-site s-like)
 LAM_POS = 0.359          # largest real part, the physical channel eigenvalue
 LAM_REST = 0.01          # every other mode
@@ -559,6 +560,7 @@ class TestWritersCarryTheConvergenceFlag(unittest.TestCase):
         self.assertIs(bool(z["eigen_converged"]), True)
 
 
+@solver_checks_only()
 class TestCliExitStatus(unittest.TestCase):
     """``hwave_sc`` exits non-zero when the eigen-solver did not converge
     (after writing its outputs)."""

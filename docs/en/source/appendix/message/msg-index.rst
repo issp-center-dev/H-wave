@@ -135,23 +135,23 @@ names the programs that print them.
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` compares every value of the chosen mode with the key list before it reads a file, also those that the run would not use, and reports all the problems at once. (``[eliashberg]`` is checked later, by the pairing step that reads it.) Nothing is written in this case. An integer may be written as ``8.0``.
+  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` (for the chosen mode) and ``hwave_sc`` compare every value with the key list before they read a file, also those that the run would not use, and report all the problems at once. FLEX checks ``[eliashberg]`` as well when ``longitudinal_bond_pairing`` is not ``"none"``. ``hwave_tsweep`` checks the values of FLEX, and of ``hwave_sc`` when it runs it, for every temperature before the first calculation. Nothing is written in this case. An integer may be written as ``8.0``.
 
   The messages of a solver class on the same values, which are listed in the following sections, appear when the class is used directly from Python or by another program.
 
   **What to do :** Correct the value. Write numbers and booleans without quotation marks.
 
-  **Program :** hwave [error]
+  **Program :** hwave, hwave_sc, hwave_tsweep [error]
 
-- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode*\ ``.``
+- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode or program*\ ``.``
 
   ``[file.input.interaction] Transfer must be given for`` *mode* ``(or the one-body terms as [file.input] trans_mod).``
 
-  **Cause :** A key without which the mode cannot run is missing.
+  **Cause :** A key without which the calculation cannot run is missing.
 
   **What to do :** Add the key. See the section on the parameter file of the mode.
 
-  **Program :** hwave [error]
+  **Program :** hwave, hwave_sc, hwave_tsweep [error]
 
 - ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
 
@@ -1318,7 +1318,7 @@ Parameters and scope
 
   ``[mode.param] longitudinal_bond_pairing needs the bond gate (longitudinal_bond_channels = true)``
 
-  ``in-process pairing selects its channels with [mode.param] longitudinal_bond_pairing; remove [eliashberg] pairing_type``
+  ``[eliashberg] pairing_type is not used here: in-process pairing selects its channels with [mode.param] longitudinal_bond_pairing; remove [eliashberg] pairing_type.``
 
   **Cause :** These concern the pairing step run inside FLEX (:ref:`flex_bond_pairing_tutorial`).
 
@@ -1512,14 +1512,18 @@ These messages appear with ``longitudinal_bond_channels = true`` or ``transverse
 hwave_sc (Eliashberg equation)
 ------------------------------
 
-A refusal of ``hwave_sc`` is usually a Python traceback. A missing parameter file, a wrong name of a section or key (:ref:`troubleshooting_toml`), and a check in the file readers or in the RPA step of ``chi0q_mode = "calc"``, give a log line instead (``hwave_sc: ...`` or ``qlms...: ...``, without the word ``ERROR``). Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
+``hwave_sc`` first checks the section and key names and the values in the parameter file, and reports all the problems as log lines (``hwave_sc: ...``, without the word ``ERROR``). A missing parameter file, and a check in the file readers or in the RPA step of ``chi0q_mode = "calc"``, give a log line, too (``hwave_sc: ...`` or ``qlms...: ...``). A later refusal is usually a Python traceback. Both end with exit status 1. Exit status 3 has a special meaning: the run finished and wrote its files, but obtained no eigenvalue (see below). The messages of :ref:`troubleshooting_files` for the interaction files apply here, too.
 
 Configuration
 ^^^^^^^^^^^^^
 
-- ``[eliashberg]`` *key* ``must be an integer, got`` *value*
+- ``[eliashberg]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``.``
 
-  ``[eliashberg] solver_mode must be one of`` *choices*\ ``, got`` *value*
+  ``[eliashberg]`` *key* ``must be one of`` *choices*\ ``, got`` *value*\ ``. Write it as`` *choice*\ ``.``
+
+  ``[eliashberg] spectral_shift needs eigenvalue_method = "arnoldi" or solver_mode = "iteration"; the eigenvalue solver`` *method* ``does not use it. Remove spectral_shift, or change one of them.``
+
+  ``[eliashberg] eigenvalue_method = "subspace" is not available with frequency = "dynamic"; use "arnoldi" or a shift-invert method.``
 
   ``Unknown pairing_type: '``\ *value*\ ``'. Use 'singlet' or 'triplet'.``
 
@@ -1527,17 +1531,25 @@ Configuration
 
   ``Unknown init_gap mode: '``\ *value*\ ``'. Available:`` *choices*
 
-  **Cause :** A key of ``[eliashberg]`` has a value of the wrong type (for example ``max_iter = "50"`` in quotation marks, or ``num_eigenvalues = 4.5``) or outside its choices. Some of these are found only after the input files have been read.
+  **Cause :** A key of ``[eliashberg]`` has a value of the wrong type (for example ``max_iter = "50"`` in quotation marks, or ``num_eigenvalues = 4.5``), outside its range or outside its choices, or two of the values do not go together. The words for ``solver_mode``, ``pairing_type`` and ``eigenvalue_method`` are written in lower case; only the dynamic bond-resolved solver without spin-orbital mode also accepts capital letters. The messages that begin with ``Unknown`` appear only when a function of the solver is called from Python.
 
   **What to do :** Correct the value.
 
   **Program :** hwave_sc [error]
 
-- ``SubShape (sublattice folding) is not supported by the Eliashberg module: fold the model into the unit cell yourself, or set SubShape = [1, 1, 1] explicitly.``
+- ``[eliashberg] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  ``Ncond not yet supported in eliashberg. Use filling.``
+  **Cause :** ``gpu_required`` only decides what happens when ``gpu = true`` cannot be satisfied.
 
-  ``filling must be specified.``
+  **What to do :** Set ``gpu = true`` to use the GPU, or remove ``gpu_required``.
+
+  **Program :** hwave_sc [warning]
+
+- ``[mode.param] SubShape (sublattice folding) is not supported by the Eliashberg module: fold the model into the unit cell yourself, or set SubShape = [1, 1, 1] explicitly.``
+
+  ``[mode.param] filling must be specified.``
+
+  ``[mode.param] filling must be specified. Ncond not yet supported in eliashberg. Use filling.``
 
   **Cause :** ``hwave_sc`` needs ``SubShape = [1, 1, 1]`` written explicitly (an omitted ``SubShape`` means the whole ``CellShape``), and the filling given as ``filling``.
 
@@ -1547,7 +1559,7 @@ Configuration
 
 - ``eliashberg.frequency='dynamic' requires chi0q_mode='flex' (full-frequency chiq_s/chiq_c and a dressed green are only produced by the FLEX path); got chi0q_mode='``\ *value*\ ``'``
 
-  ``eliashberg.frequency='dynamic' requires an even Nmat (centered Matsubara grid); got Nmat=``\ *Nmat*
+  ``[mode.param] Nmat must be even with frequency = "dynamic": Nmat=``\ *Nmat*\ ``.``
 
   **Cause :** The frequency-dependent solver reads the output of a FLEX run.
 
@@ -1728,7 +1740,7 @@ The eigenvalue
 hwave_tsweep (temperature sweep)
 --------------------------------
 
-``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key gives log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
+``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key, and a wrong value of the FLEX step or of ``hwave_sc``, give log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
 
 - ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 

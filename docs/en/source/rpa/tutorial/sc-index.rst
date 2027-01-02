@@ -161,8 +161,10 @@ the input has an unknown key, a key in the wrong section, or one name given
 twice in different case. (Earlier versions only warned about such keys, or
 ignored them without a message.) The in-process pairing of FLEX
 (``[mode.param] longitudinal_bond_pairing``) reads this table by the same
-rules. A valid key that has no effect in the chosen mode is not reported. Key
-parameters:
+rules. A valid key that has no effect in the chosen mode is not reported, but
+its value must be valid, too. A value of the wrong type, outside its range or
+outside the choices of the key stops the run before any file is read, and all
+such values are reported at once. Key parameters:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi eigenvalue analysis; the
   default -- of ``hwave_sc`` since this version, and of the in-process FLEX
@@ -347,7 +349,7 @@ parameters:
   eigenvalue does not depend on ``num_eigenvalues``. When the kernel does
   not conserve the sector, the leader is chosen among the computed states, so
   too small a value can leave no state of the channel (``NaN``).
-- ``eigenvalue_method``: ``"arnoldi"`` (default), ``"subspace"``, or
+- ``eigenvalue_method``: ``"arnoldi"`` (default), ``"subspace"`` (static solver only), or
   ``"shift-invert-gmres"`` / ``"shift-invert-bicgstab"`` / ``"shift-invert-lgmres"``.
 - ``spin_free_tol``: absolute tolerance, in energy units, of the
   spin-independence check of the mean-field one-body band (see the
@@ -2030,10 +2032,9 @@ The ``[continuation]`` section
 - ``run_eliashberg`` (default ``true``): also run the Eliashberg solver at
   each rung. This requires the base TOML to already have an ``[eliashberg]``
   section -- pre-flight raises an error otherwise, naming the missing
-  section. Pre-flight also refuses, before the first FLEX step, a
-  ``num_eigenvalues`` that is not an integer,
-  a wrong ``fft_workers`` of the dynamic solver, and ``Ncond`` with the static
-  solver, which needs ``filling``. Set to ``false`` to run a FLEX-only sweep that chains only
+  section. Before the first FLEX step, pre-flight also checks the values of
+  the FLEX step and of ``hwave_sc`` at every temperature, and refuses
+  ``Ncond``, because ``hwave_sc`` needs ``filling``. Set to ``false`` to run a FLEX-only sweep that chains only
   ``sigma_init``.
 - ``warm_start`` (default ``true``): chain each rung's final self-energy
   (converged or not) into the next rung's ``sigma_init``. With
@@ -3290,8 +3291,8 @@ components of the gap mix as the model dictates.
    To reproduce an earlier result, remove the affected rows or imaginary
    parts, or run the non-spin-orbital solver.
 
-   In spin-orbital mode the value of ``orbital_site`` is not read; an
-   invalid value is ignored too. One WARNING is logged per run when the key
+   In spin-orbital mode the value of ``orbital_site`` is not used, but it
+   must be a non-empty list of non-negative integers. One WARNING is logged per run when the key
    is present: ``orbital_site is ignored in spin-orbital mode; all R=0 rows
    are treated exactly (see migration note)``.
 
@@ -5027,8 +5028,9 @@ change avoids.
 
   The value check of every spin-orbital run still applies first: a value
   other than ``"calc"``, ``"load"`` or ``"flex"`` (``"FLEX"`` included,
-  the value is case-sensitive) is refused with that check's message. Any
-  other ``chi0q_mode`` or ``chi0q_tensor`` is accepted but not used, with
+  the value is case-sensitive) is refused before any file is read, and
+  so is a ``chi0q_tensor`` other than ``"auto"``, ``"general"`` or ``"reduced"``. Any
+  other valid ``chi0q_mode`` or ``chi0q_tensor`` is accepted but not used, with
   one WARNING (``unset`` stands for a key that is not given)::
 
      [eliashberg] bond_channels=true in spin-orbital mode builds its own bond-resolved bubble directly from the Green function, so chi0q_mode = '<value>' and chi0q_tensor = '<value>' are not used: no chi0q file is read or computed on this path.

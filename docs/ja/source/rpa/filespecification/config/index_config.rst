@@ -285,8 +285,8 @@ TOML形式
   **説明 :**
   元の単位胞の各軌道がどのサイト（原子や分子）に属するかを指定します。
   同じラベルの軌道は同じサイトに属します。**スピン軌道モードでは
-  このキーは無視されます**\ （\ ``mode.enable_spin_orbital = true``\ ）。値は読まれず
-  （不正な値も無視されます）、WARNING が 1 回出て、\ ``R = 0``\ の行はすべて交換交差も含めて
+  このキーは無視されます**\ （\ ``mode.enable_spin_orbital = true``\ ）。値は使われず
+  （ただし、空でない、0 以上の整数のリストである必要があります）、WARNING が 1 回出て、\ ``R = 0``\ の行はすべて交換交差も含めて
   厳密に扱われます（\ :ref:`移行上の注意 <so_migration_note>`\ を参照）。以下の説明は
   非スピン軌道ソルバーについてのものです。\ ``hwave``\ （RPA、FLEX）と\ ``hwave_sc``\ が読み、UHF の
   ソルバーは使いません。
@@ -1140,6 +1140,9 @@ TOML形式
 :doc:`Eliashberg ソルバーのチュートリアル <../../tutorial/sc-index>`\ （表にリンクがある場合は
 その節）で説明しています。
 
+計算で使われない値も含めて、すべての値をファイルを読む前に検査します。\ ``hwave_sc``\ は、
+ほかのセクションにある自分のキーの値も同じように検査します。
+
 .. list-table::
    :header-rows: 1
    :widths: 24 24 52
@@ -1167,7 +1170,7 @@ TOML形式
      - ``"eigenvalue"``\ （固有値解析）、\ ``"iteration"``\ （べき乗反復）、\ ``"both"``\ のいずれかを指定します。
    * - ``eigenvalue_method``
      - str型（\ ``"arnoldi"``\ ）
-     - ``"arnoldi"``, ``"subspace"``, ``"shift-invert-gmres"``, ``"shift-invert-bicgstab"``, ``"shift-invert-lgmres"``\ のいずれかを指定します。スピン軌道モードで使えるのは\ ``"arnoldi"``\ だけです。
+     - ``"arnoldi"``, ``"subspace"``\ （静的ソルバーのみ）, ``"shift-invert-gmres"``, ``"shift-invert-bicgstab"``, ``"shift-invert-lgmres"``\ のいずれかを指定します。スピン軌道モードで使えるのは\ ``"arnoldi"``\ だけです。
    * - ``num_eigenvalues``
      - int型（10）
      - 計算する固有値の数です。

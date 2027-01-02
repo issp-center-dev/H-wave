@@ -26,6 +26,7 @@ import unittest
 import hwave.sc as sc
 from hwave.solver.eliashberg import config as sc_config
 from hwave.solver.eliashberg import io as sc_io
+from tests.solver_checks import solver_checks_only
 
 
 class TestSpinOrbitalGuardUnit(unittest.TestCase):
@@ -175,6 +176,7 @@ class TestSpinOrbitalGuardPublicEntries(unittest.TestCase):
         self.assertIn("pairing_type", str(cm.exception))
         self.assertEqual(os.listdir(out), [])
 
+    @solver_checks_only()
     def test_static_entry_config_guard_is_the_first_operation(self):
         """A mode and an eliashberg section suffice: the configuration guard
         fires before any required key (mode.param, files) is even read -- a
@@ -195,6 +197,7 @@ class TestSpinOrbitalGuardPublicEntries(unittest.TestCase):
                                 "eliashberg": {"Bond_Channels": True}})
         self.assertEqual(cm.exception.args, ("param",))
 
+    @solver_checks_only()
     def test_dynamic_entry_rejects_first(self):
         """solve_dynamic is publicly callable; in spin-orbital mode it reaches
         the spin-orbital dynamic solver, whose configuration guard fires before
@@ -212,11 +215,13 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
     in preflight, before any FLEX rung."""
 
     def _base(self, so_mode, run_eli=True):
-        base = {"mode": dict(so_mode,
-                             param={"CellShape": [2, 2, 1], "Nmat": 8,
-                                    "filling": 0.5}),
+        base = {"mode": dict(so_mode, mode="FLEX", calc_scheme="general",
+                             param={"CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
+                                    "Nmat": 8, "filling": 0.5,
+                                    "flex_hartree_fock": True}),
                 "eliashberg": {"solver_mode": "eigenvalue", "chi0q_mode": "flex"},
-                "file": {"input": {}, "output": {
+                "file": {"input": {"interaction": {"Geometry": "geom.dat",
+                                                   "Transfer": "transfer.dat"}}, "output": {
                     k: k for k in ("chiq", "chi0q", "green", "sigma")}}}
         cont = {"run_eliashberg": run_eli}
         return base, cont
@@ -228,7 +233,6 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                          ({"eigenvalue_method": "subspace"}, "eigenvalue_method"),
                          ({"frequency": "dynamic", "chi0q_mode": "load"}, "chi0q_mode"),
                          ({"chi0q_mode": "load"}, "chi0q_mode"),
-                         (dict(dyn, matsubara_basis="dlr"), "matsubara_basis"),
                          (dict(dyn, bond_channels=True), "bond_channels"),
                          (dict(dyn, Zero_Chi_S=True), "zero_chi_s")):
             for so in ({"enable_spin_orbital": True}, {"Enable_Spin_Orbital": "true"}):
@@ -331,7 +335,7 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         for names in ({"chiq": "x", "green": "x"}, {"chi0q": "./x", "sigma": "x"},
                       {"green": "sigma"}):
             with self.subTest(names=names):
-                check(names, "needs separate files")
+                check(names, "is the same file as")
         for names in ({"chiq": ".//chiq", "green": "./green"}, {"sigma": "..sigma"}):
             with self.subTest(names=names):
                 check(names)

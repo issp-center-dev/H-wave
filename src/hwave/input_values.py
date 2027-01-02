@@ -11,6 +11,7 @@ machine (the lower limit of ``fft_workers``) or the route that the solver
 chooses stays in the solver.
 """
 import contextlib
+import dataclasses
 import logging
 import math
 import numbers
@@ -23,6 +24,8 @@ import numpy as np
 from hwave import input_spec
 from hwave.input_spec import REQUIRED, Finding, InputError
 
+#: words that hwave_sc reads in any case only in its dynamic solver by bond
+_EXACT_WORDS = ("solver_mode", "pairing_type", "eigenvalue_method")
 #: the words the solvers read as a boolean, in any case
 _WORDS = {"true": True, "yes": True, "on": True, "1": True,
           "false": False, "no": False, "off": False, "0": False}
@@ -32,7 +35,13 @@ _WORDS = {"true": True, "yes": True, "on": True, "1": True,
 _WORD_SWITCHES = {
     ("gpu", None), ("gpu_required", None), ("write_densified", None),
     ("flex_sigma_hermitian_projection", None), ("chi_full", None),
-    ("enable_spin_orbital", None), ("flag_fock", "UHFk")}
+    ("enable_spin_orbital", None), ("flag_fock", "UHFk"),
+    ("g2_tail", None), ("zero_chi_c", None), ("zero_chi_s", None),
+    ("ir_keep_static_chi", "hwave_sc"), ("spinful_vertex_exchange", "hwave_sc")}
+
+#: The switches that take the words but not 0 and 1.
+_TEXT_SWITCHES = {("bond_channels", None), ("bond_diagnostics", None),
+                  ("ir_keep_static_chi", "FLEX")}
 
 #: The switches that take 0 and 1 but no word: their truth value is used, and
 #: the word "false" would mean true.
@@ -51,6 +60,7 @@ _KIND_NAMES = (("int", "an integer"), ("float", "a number"), ("int_list", "a lis
 _OUTPUT = "file.output"
 _PARAM = "mode.param"
 _INTERACTION = "file.input.interaction"
+_PAIRING = "eliashberg"
 
 
 class _Bad(Exception):
@@ -129,10 +139,11 @@ def _switch(spec, solver, value):
     def listed(switches):
         return (spec.name, None) in switches or (spec.name, solver) in switches
 
-    words = listed(_WORD_SWITCHES)
+    words = listed(_WORD_SWITCHES) or listed(_TEXT_SWITCHES)
     if isinstance(value, bool):
         return
-    if (words or listed(_NUMBER_SWITCHES)) and isinstance(value, int) and value in (0, 1):
+    if ((listed(_WORD_SWITCHES) or listed(_NUMBER_SWITCHES))
+            and isinstance(value, int) and value in (0, 1)):
         return
     if listed(_FLOAT_SWITCHES) and isinstance(value, float) and value in (0.0, 1.0):
         return
@@ -146,8 +157,9 @@ def _switch(spec, solver, value):
 
 
 def _word(spec, solver, value):
-    if solver == "FLEX" and spec.name.startswith(
-            ("flex_", "longitudinal_bond_", "so_bond_layout")):
+    if (solver == "FLEX" and spec.name.startswith(
+            ("flex_", "longitudinal_bond_", "so_bond_layout"))
+            or spec.name == "spectral_shift"):
         value = value.strip()    # as the solver does
     if not spec.choices or value in spec.choices:
         return
@@ -164,9 +176,11 @@ def _word(spec, solver, value):
                         spec.table, spec.name).for_program(program).choices)
     hint = (" Write it as {!r}.".format(meant) if meant else
             " {!r} exists in {} only.".format(value, ", ".join(others)) if others else "")
+    exact = (spec.name == "spectral_shift"
+             or solver == "hwave_sc" and spec.name in _EXACT_WORDS)
     raise _Bad("unknown-value", "must be {}{}, got {!r}.{}".format(
         _expected(spec, set(spec.kind.split("|"))),
-        " (in any case)" if spec.any_case else "", value, hint))
+        " (in any case)" if spec.any_case and not exact else "", value, hint))
 
 
 def _retired(spec, word):
@@ -234,7 +248,8 @@ def _silenced(*names):
 
 
 class _Settings:
-    """One call of :func:`check_settings`, for one solver of ``hwave``."""
+    """One call of :func:`check_settings`, for one solver of ``hwave`` or for
+    ``hwave_sc``."""
 
     def __init__(self, tables, solver, findings):
         self.tables = tables
@@ -272,23 +287,25 @@ class _Settings:
 
     # -- one key -----------------------------------------------------------
 
-    def values(self):
-        # [eliashberg] is checked by the pairing step that reads it
-        for table in ("mode", _PARAM, "file.input", _INTERACTION, _OUTPUT, "log"):
+    def values(self, tables=("mode", _PARAM, "file.input", _INTERACTION, _OUTPUT, "log")):
+        for table in tables:
             contents = self.contents(table)
             for spec in input_spec.specs(table, self.solver):
+                if (self.solver, spec.name) == ("hwave_sc", "SubShape"):
+                    spec = dataclasses.replace(spec, maximum=None)    # unfolded() explains it
                 value = contents.get(spec.name)
+                good = self.good(spec.name, table=table)
                 if value is None:
                     # None, from a caller in Python
-                    if table in (_PARAM, "log"):    # not given
+                    if table in (_PARAM, "log", _PAIRING):    # not given
                         contents.pop(spec.name, None)
-                    elif table == _OUTPUT and spec.name in contents:
+                    elif table == _OUTPUT and spec.name in contents and good:
                         self.add("wrong-type", spec.name, "{} must be {}, got None.".format(
                             spec.name, _expected(spec, set(spec.kind.split("|")))), table)
-                    if spec.default is REQUIRED and spec.kind != "table":
+                    if spec.default is REQUIRED and spec.kind != "table" and good:
                         self.add("missing-key", spec.name,
                                  "{} must be given for {}.".format(spec.name, self.solver), table)
-                elif spec.kind != "table" and self.good(spec.name, table=table):
+                elif spec.kind != "table" and good:
                     try:
                         contents[spec.name] = _value(spec, self.solver, value)
                     except _Bad as error:
@@ -412,12 +429,15 @@ class _Settings:
                          "longitudinal_bond_channels=true and transverse_bond_channels=true "
                          "cannot be combined: the first needs calc_type='ring', the second "
                          "calc_type='ring+ladder'.")
-        if (self.good("gpu", "gpu_required") and self.on("gpu_required")
-                and not self.on("gpu")):
-            self.add("no-effect", "gpu_required", "gpu_required has no effect without "
-                     "gpu = true: the run uses the CPU.", level="warning")
+        self.gpu(_PARAM)
         if self.solver == "FLEX":
             self.flex()
+
+    def gpu(self, table):
+        if (self.good("gpu", "gpu_required", table=table) and self.on("gpu_required", table)
+                and not self.on("gpu", table)):
+            self.add("no-effect", "gpu_required", "gpu_required has no effect without "
+                     "gpu = true: the run uses the CPU.", table, level="warning")
 
     def frequencies(self, wanted, nmat):
         """The rule of ``RPA._find_index_range``."""
@@ -448,14 +468,172 @@ class _Settings:
                 and self.get("matsubara_basis", "uniform").lower() != "ir"):
             self.add("conflict", "write_densified", "write_densified = false requires "
                      "matsubara_basis = \"ir\".")
-        if any(table in ("mode", _PARAM) for table, _ in self.bad):
-            return
-        from hwave.solver.flex import FLEX
-        with _silenced("hwave.solver.flex", "hwave.solver.spin_orbital"):
+        if not any(table in ("mode", _PARAM) for table, _ in self.bad):
+            from hwave.solver.flex import FLEX
+            self.ask(_PARAM, FLEX._parse_flex_keys, self.contents("mode"))
+        if (self.good("longitudinal_bond_pairing")
+                and self.get("longitudinal_bond_pairing", "none").strip().lower() != "none"):
+            self.values((_PAIRING,))
+            self.pairing_in_flex()
+
+    def ask(self, table, check, *args, **kwargs):
+        """A finding with the text of the ValueError of ``check``, a check of a
+        solver that stops at the first problem. Whether there was none."""
+        with _silenced("hwave.solver.flex", "hwave.solver.spin_orbital",
+                       "hwave.solver.so_bond", "hwave_sc"):
             try:
-                FLEX._parse_flex_keys(self.contents("mode"))
+                check(*args, **kwargs)
             except ValueError as error:
-                self.findings.append(Finding("error", "conflict", str(error), _PARAM))
+                self.findings.append(Finding("error", "conflict", str(error), table))
+                return False
+        return True
+
+    # -- [eliashberg] ------------------------------------------------------
+
+    def pairing_in_flex(self):
+        """The rules of the pairing step at the end of FLEX."""
+        from hwave.solver.flex import FLEX
+        table = self.contents(_PAIRING)
+        if table.get("pairing_type") is not None and self.good("pairing_type", table=_PAIRING):
+            self.add("conflict", "pairing_type", "pairing_type is not used here: in-process "
+                     "pairing selects its channels with [mode.param] "
+                     "longitudinal_bond_pairing; remove [eliashberg] pairing_type.", _PAIRING)
+        self.shift()
+        if not any(name == _PAIRING for name, _ in self.bad):
+            self.controls({key: value for key, value in table.items()
+                           if key not in FLEX._PAIRING_IGNORED_KEYS}, ("singlet",))
+
+    def controls(self, table, types):
+        from hwave.solver.eliashberg.bond_io import PairingControls
+        if self.get("fft_workers", 1, _PAIRING) < 0:
+            # the lower limit depends on the machine
+            table = {key: value for key, value in table.items() if key != "fft_workers"}
+        self.ask(_PAIRING, PairingControls.from_param, table, pairing_types=types)
+
+    def shift(self):
+        if not self.good("spectral_shift", table=_PAIRING):
+            return
+        shift = self.get("spectral_shift", "none", _PAIRING)
+        if isinstance(shift, str):
+            word = shift.strip().lower()
+            if word == "none":
+                return
+            if shift != "auto":
+                self.add("unknown-value", "spectral_shift", "spectral_shift must be a number, "
+                         "'auto' or 'none', got {!r}. Write it as 'auto'.".format(shift), _PAIRING)
+                return
+        if (self.good("solver_mode", "eigenvalue_method", table=_PAIRING)
+                and self.get("solver_mode", "eigenvalue", _PAIRING).lower() != "iteration"
+                and self.get("eigenvalue_method", "arnoldi", _PAIRING).lower() != "arnoldi"):
+            self.add("conflict", "spectral_shift", "spectral_shift needs eigenvalue_method = "
+                     "\"arnoldi\" or solver_mode = \"iteration\"; the eigenvalue solver {} does "
+                     "not use it. Remove spectral_shift, or change one of them.".format(
+                         self.get("eigenvalue_method", table=_PAIRING)), _PAIRING)
+
+    def pairing_solver(self, direct):
+        """The rules of ``hwave_sc``. ``direct``: a dynamic solver is called
+        itself, not through ``calc_eliashberg``; ``"bond"``: the one by bond."""
+        self.shift()
+        if self.good("T"):
+            from hwave.solver.eliashberg.config import _coerce_run_beta
+            try:
+                _coerce_run_beta(self.get("T"))
+            except ValueError as error:
+                self.add("out-of-range", "T", "T is too small: " + str(error))
+        if not (self.good("frequency", "bond_channels", table=_PAIRING)
+                and self.good("enable_spin_orbital", table="mode")):
+            return
+        dynamic = direct or self.get("frequency", "static", _PAIRING) == "dynamic"
+        spin_orbital = self.on("enable_spin_orbital", "mode")
+        bond = direct == "bond" or self.on("bond_channels", _PAIRING)
+        if spin_orbital or not (dynamic and bond):
+            self.exact(*_EXACT_WORDS)
+        if (dynamic and not spin_orbital and self.good("eigenvalue_method", table=_PAIRING)
+                and self.get("eigenvalue_method", "arnoldi", _PAIRING).lower() == "subspace"):
+            self.add("conflict", "eigenvalue_method", "eigenvalue_method = \"subspace\" is not "
+                     "available with frequency = \"dynamic\"; use \"arnoldi\" or a shift-invert "
+                     "method.", _PAIRING)
+        # the spin-free dynamic solvers take the chemical potential from FLEX
+        if (not direct or spin_orbital) and self.good("filling") and not self.given("filling"):
+            self.add("missing-key", "filling", "filling must be specified.{}".format(
+                " Ncond not yet supported in eliashberg. Use filling."
+                if self.contents(_PARAM).get("Ncond") is not None
+                or self.contents(_PARAM).get("Nelec") is not None else ""))
+        self.unfolded(dynamic and spin_orbital)
+        if dynamic and self.good("Nmat") and self.get("Nmat", 1024) % 2:
+            self.add("out-of-range", "Nmat", "Nmat must be even with frequency = \"dynamic\": "
+                     "Nmat={}.".format(self.get("Nmat")))
+        self.pairing_outputs(dynamic, spin_orbital)
+        if not (spin_orbital and bond):
+            self.gpu(_PAIRING)
+        if not any(table in ("mode", _PARAM, _PAIRING, "file.input") for table, _ in self.bad):
+            self.route(direct, dynamic, spin_orbital, bond)
+
+    def exact(self, *keys):
+        """The solvers by bond and FLEX read these words in any case, the
+        others do not."""
+        for key in keys:
+            value = self.get(key, table=_PAIRING)
+            choices = input_spec.find(_PAIRING, key).for_program("hwave_sc").choices
+            if self.good(key, table=_PAIRING) and value is not None and value not in choices:
+                self.add("unknown-value", key, "{} must be one of {}, got {!r}. Write it as "
+                         "{!r}.".format(key, ", ".join(map(repr, choices)), value,
+                                        value.lower()), _PAIRING)
+
+    def unfolded(self, alone):
+        """The lattice of ``hwave_sc``; ``alone``: one number is a shape."""
+        if not self.good("CellShape", "SubShape") or not self.given("CellShape"):
+            return
+        cell, sub = self.get("CellShape"), self.get("SubShape")
+        if not isinstance(cell, list):
+            if not alone:
+                self.add("wrong-type", "CellShape", "CellShape must be a list of integers, "
+                         "got {}. Write it as [{}].".format(cell, cell))
+                return
+            cell = [cell]
+        for key, shape in (("CellShape", cell), ("SubShape", sub)):
+            if shape is not None and len(shape) > 3:
+                self.add("out-of-range", key, "{} must have one, two or three entries, got {}."
+                         .format(key, shape))
+                return
+        if any(length != 1 for length in (cell if sub is None else sub)):
+            self.add("conflict", "SubShape", "SubShape (sublattice folding) is not supported by "
+                     "the Eliashberg module: fold the model into the unit cell yourself, or set "
+                     "SubShape = [1, 1, 1] explicitly. (Note: omitting SubShape defaults it to "
+                     "CellShape -- the whole cell as one supercell -- per the package "
+                     "convention, so it must be set explicitly here.)")
+
+    def pairing_outputs(self, dynamic, spin_orbital):
+        if not (self.good("path_to_output", table=_OUTPUT)
+                and self.given("path_to_output", _OUTPUT)
+                and self.good("output_gap", "output_eigenvalue", table=_PAIRING)):
+            return
+        from hwave.solver.eliashberg.output import check_sc_output_names
+        from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+        gap = self.get("output_gap", "gap.dat", _PAIRING)
+        archive = "gap_dynamic.npz" if dynamic else _so_gap_npz_name(gap) if spin_orbital else None
+        try:
+            check_sc_output_names(self.get("path_to_output", table=_OUTPUT), gap,
+                                  self.get("output_eigenvalue", "eigenvalue.dat", _PAIRING), archive)
+        except ValueError as error:
+            self.findings.append(Finding("error", "same-output", str(error), _PAIRING))
+
+    def route(self, direct, dynamic, spin_orbital, bond):
+        """The checks that the solver of this run makes of its configuration."""
+        from hwave.solver.eliashberg import config
+        table = self.contents(_PAIRING)
+        if spin_orbital:
+            from hwave.solver.so_pairing import check_so_config
+            if direct:
+                table = dict(table, frequency="dynamic")
+            if self.ask(_PAIRING, check_so_config, dict(self.tables, eliashberg=table)):
+                self.ask(_PAIRING, config._read_so_bond_config, table)
+        elif not dynamic:
+            if self.ask(_PAIRING, config._read_bond_config, table) and bond:
+                self.ask(_PAIRING, config._refuse_bond_with_flex, table.get("chi0q_mode"))
+        elif direct or self.ask(_PAIRING, config._validate_dynamic_prereqs, self.tables):
+            if bond:
+                self.controls(table, (self.get("pairing_type", "singlet", _PAIRING).lower(),))
 
     def lattice(self):
         if not self.good("CellShape", "SubShape"):
@@ -525,24 +703,35 @@ class _Settings:
                 seen[file] = ("{} {}".format(input_spec._label(table), key), name)
 
 
-def check_settings(tables, program):
+def check_settings(tables, program, dynamic=False):
     """The input ``tables`` as the solver is to read them, and the
     :class:`~hwave.input_spec.Finding` list of names and values.
 
     This is :func:`hwave.input_spec.normalise` followed by the checks on the
     values. In the result an integer written as ``8.0`` is an int, a tuple or
     array of numbers is a list, other objects of NumPy and path objects are
-    plain values, and a key of ``[mode.param]`` or ``[log]`` that is None is
-    left out.
+    plain values, and a key of ``[mode.param]``, ``[log]`` or ``[eliashberg]``
+    that is None is left out.
     Other values are as they were given. ``tables`` is not changed.
 
-    Only ``program = "hwave"`` is supported, and only the keys of the solver in
-    ``[mode] mode`` are checked. Of these every value is: also one that the run
-    would not use. Without a valid mode the values are not checked.
+    ``program`` is ``"hwave"`` or ``"hwave_sc"``. For ``hwave`` only the keys of
+    the solver in ``[mode] mode`` are checked, and ``[eliashberg]`` only for a
+    FLEX run with ``longitudinal_bond_pairing``; without a valid mode the values
+    are not checked. Of these keys every value is checked: also one that the run
+    would not use. ``dynamic = True`` is for a dynamic solver of ``hwave_sc``
+    that is called itself: it solves the dynamic equation without
+    ``frequency = "dynamic"``. ``dynamic = "bond"`` is for the one by bond,
+    which does not need ``bond_channels = true`` either.
     """
-    if program != "hwave":
+    if program not in ("hwave", "hwave_sc"):
         raise ValueError("the values of {!r} are not checked here".format(program))
     tables, findings = input_spec.normalise(tables, program)
+    if program == "hwave_sc":
+        settings = _Settings(tables, program, findings)
+        settings.values()
+        settings.values((_PAIRING,))
+        settings.pairing_solver(dynamic)
+        return tables, findings
     mode = tables.get("mode")
     solver = mode.get("mode") if isinstance(mode, Mapping) else None
     if isinstance(solver, str) and solver in input_spec.SOLVER_MODES:
@@ -552,14 +741,26 @@ def check_settings(tables, program):
     return tables, findings
 
 
-def checked(tables, program, logger, source=None):
+def checked(tables, program, logger, source=None, dynamic=False):
     """The tables of :func:`check_settings`. Raises
     :class:`~hwave.input_spec.InputError` with every error, and logs the
     warnings on the logger named ``logger`` (not at all with ``None``)."""
-    result, findings = check_settings(tables, program)
+    result, findings = check_settings(tables, program, dynamic)
     if any(finding.level == "error" for finding in findings):
         raise InputError(findings, source)
     if logger is not None:
         for finding in findings:
             logging.getLogger(logger).warning(finding.message)
     return result
+
+
+def checked_pairing(table):
+    """The ``[eliashberg]`` ``table`` of the pairing step inside FLEX, checked
+    as :func:`checked` does for a FLEX run that asks for it."""
+    tables, findings = input_spec.normalise({_PAIRING: table or {}}, "hwave_sc")
+    settings = _Settings(tables, "FLEX", findings)
+    settings.values((_PAIRING,))
+    settings.pairing_in_flex()
+    if any(finding.level == "error" for finding in findings):
+        raise InputError(findings)
+    return tables[_PAIRING]

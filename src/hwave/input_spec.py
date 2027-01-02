@@ -5,7 +5,7 @@
 accepted values, its default and the programs that use it (GitHub issue
 #376). A new option must be added here; ``tests/test_input_spec.py`` compares
 the list with the sources. :mod:`hwave.input_values` checks the values of an
-input of ``hwave`` against it before the solver starts.
+input of ``hwave`` and ``hwave_sc`` against it before the solver starts.
 
 What the list says and does not say:
 
@@ -26,8 +26,8 @@ What the list says and does not say:
 * A floating-point number with an integral value (``4.0``) counts as an
   integer for ``"int"``, although several solvers refuse it (IterationMax,
   Nsite, RndSeed, Nmat, the shapes, the shell limits of ``[mode.param]``,
-  matsubara_frequency and orbital_site); ``hwave`` converts it before its
-  solver starts. A list of integers follows the same rule.
+  matsubara_frequency and orbital_site); :mod:`hwave.input_values` converts it
+  before the solver starts. A list of integers follows the same rule.
 * ``used_by`` names the programs whose run the key can change. A program that
   reads a key only to store it, or to warn that it has no effect, is not named.
 * An entry describes one key. Rules between keys ("exactly one of ``mu``,
@@ -158,8 +158,8 @@ def _by(*groups):
     return {program: value for programs, value in groups for program in programs}
 
 
-# The comments on values describe the solvers. Of these values, the check of
-# hwave (hwave.input_values) lets only those pass that are listed, and for the
+# The comments on values describe the solvers. Of these values, the check in
+# hwave.input_values lets only those pass that are listed, and for the
 # switches the words and numbers named there.
 
 # ---------------------------------------------------------------- [mode]
@@ -415,19 +415,17 @@ _PARAM = (
 # do not check values alike.
 # The choices of solver_mode, eigenvalue_method and pairing_type are matched
 # in any case by FLEX and by the dynamic bond solver only. Elsewhere hwave_sc
-# refuses another spelling, except that the spin-free solvers take an unknown
-# solver_mode without a message. hwave_tsweep needs "eigenvalue" or "both".
+# refuses another spelling. hwave_tsweep needs "eigenvalue" or "both".
 # Booleans: accept_up_block_only accepts true and false only. The ones named
 # bond_* and, in FLEX and the dynamic bond solver, ir_keep_static_chi also
 # accept the words true/yes/on/1 and false/no/off/0 in quotes; g2_tail and
-# ir_keep_static_chi elsewhere accept these and the numbers 0/1; gpu,
-# gpu_required, zero_chi_c and zero_chi_s accept 0/1 and any string (an unknown
-# word is false), but the dynamic solvers by bond and spin-orbital refuse
-# zero_chi_c and zero_chi_s with any value but false.
-# FLEX runs its pairing step after the self-consistency: a wrong init_gap,
-# spectral_shift or sigma_shift costs the pairing results but not the run.
+# ir_keep_static_chi elsewhere, gpu, gpu_required, zero_chi_c and zero_chi_s
+# accept these and the numbers 0/1, but the dynamic solvers by bond and
+# spin-orbital refuse zero_chi_c and zero_chi_s with any value but false.
 _key = _table("eliashberg")
 _BOTH = _FLEX + _SC
+_EIGENVALUE_METHODS = ("arnoldi", "shift-invert-bicgstab", "shift-invert-gmres",
+                       "shift-invert-lgmres")
 _ELIASHBERG = (
     _key("accept_up_block_only", _SC, "bool",
          "Whether the spin-up part of a spin-resolved Green function may stand "
@@ -464,26 +462,27 @@ _ELIASHBERG = (
          "The relative tolerance of the consistency check of the bond kernel.",
          minimum=0, default=1.0e-8),
     # The static solver by bond does not read it, except that it refuses
-    # "flex". The static on-site solver takes another string like "load".
+    # "flex".
     _key("chi0q_mode", _SC, "str",
          "Where the susceptibility comes from: \"load\" by default in static "
          "calculations; dynamic ones need \"flex\", spin-orbital ones also "
          "accept \"calc\".",
          choices=("calc", "load", "flex")),
-    # another string is not refused; it means "reduced"
     _key("chi0q_tensor", _SC, "str",
          "The index structure of the susceptibility matrices.",
          choices=("auto", "general", "reduced"), default="auto"),
     _key("convergence_tol", _BOTH, "float",
          "The convergence threshold of the power iteration.",
          open_minimum=_by((_FLEX, 0), (_SC, None)), default=1.0e-5),
-    # spin-orbital calculations accept "arnoldi" only
+    # spin-orbital calculations accept "arnoldi" only, and "subspace" is for
+    # static ones
     _key("eigenvalue_method", _BOTH, "str", "The eigenvalue solver.",
-         choices=("arnoldi", "shift-invert-bicgstab", "shift-invert-gmres",
-                  "shift-invert-lgmres"), any_case=True, default="arnoldi"),
+         choices=_by((_FLEX, _EIGENVALUE_METHODS),
+                     (_SC, _EIGENVALUE_METHODS + ("subspace",))),
+         any_case=True, default="arnoldi"),
     # hwave_sc: read by the dynamic solvers, except the spin-orbital one by
-    # bond. The on-site ones also accept 0 (serial like 1) and a string holding
-    # an integer; FLEX and the dynamic bond solver refuse both.
+    # bond. The on-site ones also accept 0 (serial like 1); FLEX and the dynamic
+    # bond solver refuse it.
     _key("fft_workers", _BOTH, "int",
          "The number of threads of the Fourier transforms; -1 means all cores.",
          default=1),
@@ -535,17 +534,15 @@ _ELIASHBERG = (
     _key("matsubara_basis", _BOTH, "str",
          "The representation of the Matsubara frequencies.",
          choices=("uniform", "ir"), any_case=True, default="uniform"),
-    # hwave_sc: the solvers by bond refuse numbers below 1, except max_iter in
-    # the dynamic spin-orbital one; the same holds for num_eigenvalues
     _key("max_iter", _BOTH, "int",
          "The largest number of steps of the power iteration.",
-         minimum=_by((_FLEX, 1), (_SC, None)), default=1000),
+         minimum=1, default=1000),
     # read by the on-site dynamic solvers
     _key("mem_limit_gb", _SC, "float",
          "The memory limit of the dynamic calculation, 0.8 times the available "
          "memory by default; 0 removes it.", minimum=0, unit="GiB"),
     _key("num_eigenvalues", _BOTH, "int", "The number of eigenvalues.",
-         minimum=_by((_FLEX, 1), (_SC, None)), default=10),
+         minimum=1, default=10),
     _key("output_eigenvalue", _SC, "path", "The output file of the eigenvalues.",
          default="eigenvalue.dat"),
     _key("output_gap", _SC, "path", "The output file of the gap function.",

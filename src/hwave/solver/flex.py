@@ -20,7 +20,7 @@ import os
 import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from hwave import input_spec
+from hwave import input_values
 from .base import (ParamDict, check_distinct_outputs, check_output_names,
                    check_scf_status_path, npz_path, scf_status_file_name,
                    write_scf_status)
@@ -1054,12 +1054,7 @@ class FLEX(RPA):
                             "'none': ignored (it configures hwave_sc, not this run)")
             return
         # qlms.run has done this; FLEX can also be constructed directly
-        table = input_spec.checked({"eliashberg": eliashberg_param or {}}, "hwave_sc",
-                                   logger.name)["eliashberg"]
-        if "pairing_type" in table:
-            raise ValueError(
-                "in-process pairing selects its channels with [mode.param] "
-                "longitudinal_bond_pairing; remove [eliashberg] pairing_type")
+        table = input_values.checked_pairing(eliashberg_param)
         ignored = [k for k in FLEX._PAIRING_IGNORED_KEYS if k in table]
         if ignored:
             logger.info("[eliashberg] keys ignored in-process (the FLEX solve's backend and "

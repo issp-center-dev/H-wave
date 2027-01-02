@@ -2550,6 +2550,7 @@ import logging as _logging
 import unittest as _unittest
 from contextlib import contextmanager as _contextmanager
 from unittest import mock as _mock
+from tests.solver_checks import solver_checks_only
 
 
 @_contextmanager
@@ -3653,6 +3654,7 @@ class TestReducedChannelSolve(_unittest.TestCase):
 
 
 @pytest.mark.parametrize("spin_orbital,bond", [(False, False), (True, False), (False, True)])
+@solver_checks_only()
 def test_malformed_thread_count_is_refused_first(spin_orbital, bond, monkeypatch):
     """HWAVE_RPA_THREADS is checked with fft_workers, before anything is read."""
     from hwave.solver.eliashberg import dynamic as ed

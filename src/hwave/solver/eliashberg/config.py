@@ -310,7 +310,7 @@ def _resolve_bond_coeff_tail(eli_param):
 
 def _warn_stale_bond_options(eli_param):
     """The WARNING naming every bond option set while ``bond_channels`` is
-    off (they are ignored, never parsed)."""
+    off (they have no effect)."""
     stale = [name for name in _BOND_OPTION_KEYS if name in eli_param]
     if stale:
         logger.warning(
@@ -347,8 +347,8 @@ def _read_bond_config(eli_param):
     authoritative), and ``bond_diagnostics`` the opt-in character analysis of
     the leading state (default ``False``).
     Every bond option set while ``bond_channels`` is off is IGNORED WITH A
-    WARNING (they have no meaning on the default path) and never parsed, so a
-    stale option cannot fail an otherwise valid run.
+    WARNING (they have no meaning on the default path) and not parsed here; the
+    entries check every value of the input (:mod:`hwave.input_values`).
 
     Every value is validated centrally (``_bond_bool_option`` /
     ``_bond_float_option`` / ``_bond_int_option``): an unrecognised boolean
@@ -589,17 +589,9 @@ def _so_bond_entry_warnings(eli_param, log):
         log.warning(_SO_BOND_FLEX_KEYS_UNUSED, ", ".join(flex_keys))
 
 
-def _validate_bond_prereqs(chi0q_mode, norb, interactions,
-                           imag_tol=_BOND_IMAG_TOL):
-    """Top-level guards for ``bond_channels=true`` (spec S5).
-
-    Every one of these is a "no silent wrong result" refusal: the shared
-    bond modules (``bubble.bond_bubble_static``,
-    ``bond_channels.build_sc_bond_channel``, ``eliashberg_bond``) stay
-    general so the unit and reduction tests can exercise multi-orbital
-    physics directly; only this top-level entry point restricts what a
-    production run may request.
-    """
+def _refuse_bond_with_flex(chi0q_mode):
+    """``bond_channels = true`` of the static solver reads no FLEX
+    susceptibility."""
     if chi0q_mode == "flex":
         raise ValueError(
             "[eliashberg] bond_channels=true is incompatible with "
@@ -613,6 +605,20 @@ def _validate_bond_prereqs(chi0q_mode, norb, interactions,
             "set [eliashberg] bond_green = '<path to green.npz>' together "
             "with chi0q_mode='calc' or 'load' (which are then unused anyway) "
             "to feed an external/FLEX green.")
+
+
+def _validate_bond_prereqs(chi0q_mode, norb, interactions,
+                           imag_tol=_BOND_IMAG_TOL):
+    """Top-level guards for ``bond_channels=true`` (spec S5).
+
+    Every one of these is a "no silent wrong result" refusal: the shared
+    bond modules (``bubble.bond_bubble_static``,
+    ``bond_channels.build_sc_bond_channel``, ``eliashberg_bond``) stay
+    general so the unit and reduction tests can exercise multi-orbital
+    physics directly; only this top-level entry point restricts what a
+    production run may request.
+    """
+    _refuse_bond_with_flex(chi0q_mode)
 
     # The bond channels are the off-site shells of every bond-resolved type
     # (CoulombInter, Hund, Ising, Exchange, PairHop). "Truly absent from the

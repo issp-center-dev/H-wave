@@ -57,6 +57,7 @@ from hwave.solver.eliashberg import dynamic_so as dso
 from hwave.solver.so_pairing import so_pairing_vertex, so_pairing_vertex_parts
 from tests.gpu_requirement import skip_unless_gpu
 from tests.heavy_tests import heavy
+from tests.solver_checks import solver_checks_only
 import tests.test_sc_spin_orbital as S
 import tests.test_so_pairing_ed as E
 import tests.test_so_pairing_vertex as T
@@ -570,6 +571,7 @@ class TestCalcMode(_FlexFixture):
         self.assertIn("# init_gap = random", txt)
         self.assertIn("# eigenvalue_selection: iteration", txt)
 
+    @solver_checks_only()
     def test_iteration_with_max_iter_zero_reports_that_no_step_ran(self):
         out = self._out("no_step")
         inp = S._input(self.d, self.files, True,
@@ -1395,16 +1397,21 @@ class TestRefusals(unittest.TestCase):
 
     def test_tsweep(self):
         import hwave.tsweep as ts
-        base = {"mode": {"enable_spin_orbital": True,
-                         "param": {"CellShape": [2, 2, 1], "Nmat": 8,
-                                   "filling": 0.5}},
+        base = {"mode": {"mode": "FLEX", "calc_scheme": "general",
+                         "enable_spin_orbital": True,
+                         "param": {"CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
+                                   "Nmat": 8, "filling": 0.5,
+                                   "flex_hartree_fock": True}},
                 "eliashberg": {"solver_mode": "eigenvalue", "frequency": "dynamic"},
-                "file": {"input": {}, "output": {}}}
+                "file": {"input": {"interaction": {"Geometry": "geom.dat",
+                                                   "Transfer": "transfer.dat"}},
+                         "output": {}}}
         # the default chi0q_mode = "load"; the supported sweeps are in
         # test_sc_spin_orbital_guard.py
         with self.assertRaisesRegex(ValueError, "chi0q_mode"):
             ts.preflight(base, {"run_eliashberg": True, "warm_start": False})
 
+    @solver_checks_only()
     def test_direct_solve_dynamic_call_is_checked_first(self):
         with self.assertRaisesRegex(ValueError, "chi0q_mode"):
             dyn.solve_dynamic({"mode": {"enable_spin_orbital": True},

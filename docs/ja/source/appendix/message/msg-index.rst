@@ -133,23 +133,23 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` は、ファイルを読む前に、選んだモードのすべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。（\ ``[eliashberg]`` は、それを読む対形成の計算が後で検査する。）この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
+  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` （選んだモードについて）と ``hwave_sc`` は、ファイルを読む前に、すべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。FLEX は、\ ``longitudinal_bond_pairing`` が ``"none"`` でないときに ``[eliashberg]`` も検査する。\ ``hwave_tsweep`` は、FLEX の値と、\ ``hwave_sc`` を実行するときはその値も、すべての温度について最初の計算の前に検査する。この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
 
   以下の節には、同じ値についてソルバーのクラスが出すメッセージも載せてある。それらは、クラスを Python から直接使ったときや、ほかのプログラムが使ったときに出る。
 
   **対処 :** 値を直す。数と真偽値は引用符なしで書く。
 
-  **プログラム :** hwave [エラー]
+  **プログラム :** hwave, hwave_sc, hwave_tsweep [エラー]
 
-- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode*\ ``.``
+- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode or program*\ ``.``
 
   ``[file.input.interaction] Transfer must be given for`` *mode* ``(or the one-body terms as [file.input] trans_mod).``
 
-  **原因 :** そのモードに欠かせないキーがない。
+  **原因 :** その計算に欠かせないキーがない。
 
   **対処 :** キーを加える。モードのパラメータファイルの節を参照。
 
-  **プログラム :** hwave [エラー]
+  **プログラム :** hwave, hwave_sc, hwave_tsweep [エラー]
 
 - ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
 
@@ -1316,7 +1316,7 @@ FLEX
 
   ``[mode.param] longitudinal_bond_pairing needs the bond gate (longitudinal_bond_channels = true)``
 
-  ``in-process pairing selects its channels with [mode.param] longitudinal_bond_pairing; remove [eliashberg] pairing_type``
+  ``[eliashberg] pairing_type is not used here: in-process pairing selects its channels with [mode.param] longitudinal_bond_pairing; remove [eliashberg] pairing_type.``
 
   **原因 :** これらは、FLEX の中で行う対形成の計算（\ :ref:`flex_bond_pairing_tutorial`\ ）に関するものである。
 
@@ -1510,14 +1510,18 @@ FLEX
 hwave_sc（エリアシュベルグ方程式）
 ----------------------------------
 
-``hwave_sc`` が入力を拒否するときは、通常は Python のトレースバックになる。パラメータファイルが見つからないとき、セクションやキーの名前が正しくないとき（\ :ref:`troubleshooting_toml`\ ）、ファイルの読み込みや ``chi0q_mode = "calc"`` の RPA の計算の検査で止まるときは、ログ行になる（\ ``hwave_sc: ...`` や ``qlms...: ...`` の形で、\ ``ERROR`` の語は付かない）。どちらも終了ステータスは 1 である。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
+``hwave_sc`` は、最初にパラメータファイルのセクションとキーの名前、および値を検査し、見つかった問題をすべてログ行で報告する（\ ``hwave_sc: ...`` の形で、\ ``ERROR`` の語は付かない）。パラメータファイルが見つからないときと、ファイルの読み込みや ``chi0q_mode = "calc"`` の RPA の計算の検査で止まるときも、ログ行になる（\ ``hwave_sc: ...`` や ``qlms...: ...``\ ）。それより後で入力を拒否するときは、通常は Python のトレースバックになる。どちらも終了ステータスは 1 である。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
 
 設定
 ^^^^
 
-- ``[eliashberg]`` *key* ``must be an integer, got`` *value*
+- ``[eliashberg]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``.``
 
-  ``[eliashberg] solver_mode must be one of`` *choices*\ ``, got`` *value*
+  ``[eliashberg]`` *key* ``must be one of`` *choices*\ ``, got`` *value*\ ``. Write it as`` *choice*\ ``.``
+
+  ``[eliashberg] spectral_shift needs eigenvalue_method = "arnoldi" or solver_mode = "iteration"; the eigenvalue solver`` *method* ``does not use it. Remove spectral_shift, or change one of them.``
+
+  ``[eliashberg] eigenvalue_method = "subspace" is not available with frequency = "dynamic"; use "arnoldi" or a shift-invert method.``
 
   ``Unknown pairing_type: '``\ *value*\ ``'. Use 'singlet' or 'triplet'.``
 
@@ -1525,17 +1529,25 @@ hwave_sc（エリアシュベルグ方程式）
 
   ``Unknown init_gap mode: '``\ *value*\ ``'. Available:`` *choices*
 
-  **原因 :** ``[eliashberg]`` のキーの値が、型が違う（たとえば引用符つきの ``max_iter = "50"`` や ``num_eigenvalues = 4.5``\ ）か、選択肢の外にある。このうちいくつかは、入力ファイルを読んだ後で初めて見つかる。
+  **原因 :** ``[eliashberg]`` のキーの値が、型が違う（たとえば引用符つきの ``max_iter = "50"`` や ``num_eigenvalues = 4.5``\ ）か、範囲または選択肢の外にある。または、2 つの値の組み合わせが正しくない。\ ``solver_mode``\ 、\ ``pairing_type``\ 、\ ``eigenvalue_method`` の語は小文字で書く。大文字も受け付けるのは、スピン軌道モードでない、ボンドを分解した動的ソルバーだけである。\ ``Unknown`` で始まるメッセージは、ソルバーの関数を Python から呼び出したときにだけ出る。
 
   **対処 :** 値を直す。
 
   **プログラム :** hwave_sc [エラー]
 
-- ``SubShape (sublattice folding) is not supported by the Eliashberg module: fold the model into the unit cell yourself, or set SubShape = [1, 1, 1] explicitly.``
+- ``[eliashberg] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  ``Ncond not yet supported in eliashberg. Use filling.``
+  **原因 :** ``gpu_required`` は、\ ``gpu = true`` を満たせないときの動作を決めるだけのキーである。
 
-  ``filling must be specified.``
+  **対処 :** GPU を使うなら ``gpu = true`` とする。使わないなら ``gpu_required`` を削除する。
+
+  **プログラム :** hwave_sc [警告]
+
+- ``[mode.param] SubShape (sublattice folding) is not supported by the Eliashberg module: fold the model into the unit cell yourself, or set SubShape = [1, 1, 1] explicitly.``
+
+  ``[mode.param] filling must be specified.``
+
+  ``[mode.param] filling must be specified. Ncond not yet supported in eliashberg. Use filling.``
 
   **原因 :** ``hwave_sc`` には、明示的に書いた ``SubShape = [1, 1, 1]`` （\ ``SubShape`` を省くと ``CellShape`` 全体を意味する）と、\ ``filling`` による占有の指定が要る。
 
@@ -1545,7 +1557,7 @@ hwave_sc（エリアシュベルグ方程式）
 
 - ``eliashberg.frequency='dynamic' requires chi0q_mode='flex' (full-frequency chiq_s/chiq_c and a dressed green are only produced by the FLEX path); got chi0q_mode='``\ *value*\ ``'``
 
-  ``eliashberg.frequency='dynamic' requires an even Nmat (centered Matsubara grid); got Nmat=``\ *Nmat*
+  ``[mode.param] Nmat must be even with frequency = "dynamic": Nmat=``\ *Nmat*\ ``.``
 
   **原因 :** 振動数に依存するソルバーは、FLEX の実行の出力を読む。
 
@@ -1726,7 +1738,7 @@ hwave_sc（エリアシュベルグ方程式）
 hwave_tsweep（温度の掃引）
 --------------------------
 
-``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。セクションやキーの名前の誤りはログ行になり（\ :ref:`troubleshooting_toml`\ ）、終了ステータスは 1 である。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
+``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。セクションやキーの名前の誤りと、FLEX や ``hwave_sc`` の値の誤りはログ行になり（\ :ref:`troubleshooting_toml`\ ）、終了ステータスは 1 である。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
 
 - ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 

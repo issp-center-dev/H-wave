@@ -5,6 +5,7 @@ import os
 import numpy as np
 import pytest
 
+from tests.solver_checks import solver_checks_only
 from tests.test_eliashberg_ir import (
     LX,
     LY,
@@ -133,6 +134,7 @@ def test_static_channel_flags_warn_they_are_ignored(caplog, flags, ignored):
 
 
 @pytest.mark.parametrize("freq", [None, "static"])
+@solver_checks_only()
 def test_static_channel_flags_warn_through_calc_eliashberg(caplog, monkeypatch, freq):
     """Integration: the warning is wired into calc_eliashberg's static path
     (not just the helper), for both explicit and default (omitted) static
@@ -174,6 +176,7 @@ def test_static_channel_flags_warn_through_calc_eliashberg(caplog, monkeypatch, 
     )
 
 
+@solver_checks_only()
 def test_dynamic_path_does_not_warn_about_channel_flags(monkeypatch):
     """The static-only channel-flag warning must NOT fire on a dynamic run:
     calc_eliashberg dispatches to solve_dynamic before reaching the warning, so

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.lib import format as _npfmt
 
-from hwave import input_spec
+from hwave import input_values
 
 logger = logging.getLogger("qlms").getChild("solver").getChild("eliashberg_bond")
 
@@ -604,7 +604,7 @@ def solve_dynamic_bond(input_dict):
     from hwave.solver.eliashberg import dynamic as _ed
     from hwave.solver import flex_bond as _fb
 
-    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+    input_dict = input_values.checked(input_dict, "hwave_sc", None, dynamic="bond")
     # publicly callable, so guard the unsupported mode here too (issue #83)
     reject_spin_orbital_mode(input_dict)
     from hwave.solver.eliashberg.output import check_dynamic_output_names

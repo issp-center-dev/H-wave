@@ -36,6 +36,7 @@ from hwave.solver.eliashberg import static as sc_static
 from hwave.solver.eliashberg import bond as sc_bond
 from tests.approx_util import ApproxTestCase, _caplog, assert_approx_array
 from tests.bit_identity import assert_same_text, same_values
+from tests.solver_checks import solver_checks_only
 
 
 # ---------------------------------------------------------------------------
@@ -2137,6 +2138,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                     self.assertTrue([m for m in warnings
                                      if "no power iteration ran" in m])
 
+    @solver_checks_only()
     def test_note_when_max_iter_is_zero(self):
         """An ordinary initial gap with max_iter = 0: no "after 0 steps", no
         "last iterate" and no spectral_shift advice."""
@@ -2159,6 +2161,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                             self.assertNotIn(word, text)
                     self.assertFalse([m for m in warnings if "converge after" in m])
 
+    @solver_checks_only()
     def test_eigenvector_seed_with_max_iter_zero(self):
         for mode in ("both", "iteration"):
             with self.subTest(solver_mode=mode):
@@ -2170,6 +2173,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                 self.assertNotIn("max_iter", note)
                 self.assertFalse([m for m in warnings if "max_iter" in m])
 
+    @solver_checks_only()
     def test_command_with_an_eigenvector_seed(self):
         """Exit status 3 with an advice that applies, not an error after the
         outputs, whatever the unused ``max_iter`` entry is."""
@@ -2191,6 +2195,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                 self.assertEqual("another init_gap" in log.output[-1], max_iter != 0)
                 self.assertTrue(os.path.exists(os.path.join(d, "eigenvalue.dat")))
 
+    @solver_checks_only()
     def test_both_mode_gap_when_the_analysis_fails(self):
         """The iteration's gap is written then, and the note says which."""
         real = sc_static._channel_eigenpairs

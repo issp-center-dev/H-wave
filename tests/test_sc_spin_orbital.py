@@ -62,6 +62,7 @@ from hwave.solver.eliashberg import io as sc_io
 from hwave.solver import so_pairing
 from hwave.solver.spin_orbital import ORBITAL_SITE_WARNING
 from tests.so_run_compare import assignment_max
+from tests.solver_checks import solver_checks_only
 
 #: physical orbitals
 NP = 2
@@ -845,6 +846,7 @@ class TestRefusals(_TmpDir):
                 sc.calc_eliashberg(inp)
         self.assertEqual(os.listdir(out), ["chi0q.npz"])
 
+    @solver_checks_only()
     def test_dynamic_entry_checks_the_configuration_first(self):
         """A direct solve_dynamic call reaches the spin-orbital dynamic solver,
         whose configuration checks run before anything else is read."""
