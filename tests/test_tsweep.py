@@ -144,6 +144,26 @@ def test_preflight_missing_filling_and_ncond():
         ts.preflight(base, {"run_eliashberg": True})
 
 
+def test_preflight_requires_filling_also_when_mu_is_fixed():
+    """FLEX would run with mu alone, and hwave_sc refuse the rung after it."""
+    base = _valid_base()
+    base["mode"]["param"].update(filling=None, mu=0.0)
+    del base["eliashberg"]["frequency"]
+    with pytest.raises(ValueError, match="filling"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_path_to_input_none_is_refused_before_anything_is_written(tmp_path):
+    base = _valid_base()
+    base["file"]["output"]["green"] = "green"
+    base["file"]["input"]["path_to_input"] = None
+    out = tmp_path / "sweep"
+    with pytest.raises(ValueError, match="path_to_input must be"):
+        ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(out)}),
+               dry_run=True)
+    assert not out.exists()
+
+
 def test_preflight_run_eliashberg_without_section():
     base = _valid_base()
     del base["eliashberg"]
@@ -181,6 +201,39 @@ def test_none_in_eliashberg_is_not_given(tmp_path):
     rows = ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(tmp_path)}),
                   dry_run=True)
     assert [row["status"] for row in rows] == ["dry"]
+
+
+def test_none_in_mode_param_is_not_given():
+    base = _valid_base()
+    base["mode"]["param"]["Ncond"] = None
+    ts.preflight(base, {"run_eliashberg": True})
+
+
+@pytest.mark.parametrize("mode", ["RPA", "UHFk"])
+def test_preflight_requires_flex(mode):
+    base = _valid_base()
+    base["mode"]["mode"] = mode
+    for run_eliashberg in (True, False):
+        with pytest.raises(ValueError, match="a temperature sweep runs FLEX"):
+            ts.preflight(base, {"run_eliashberg": run_eliashberg})
+
+
+def test_empty_ladder_is_refused(tmp_path):
+    out = tmp_path / "sweep"
+    with pytest.raises(ValueError, match="temperatures must not be empty"):
+        ts.run(dict(_valid_base(), continuation={"temperatures": [], "output_dir": str(out)}),
+               dry_run=True)
+    assert not out.exists()
+
+
+def test_path_objects_are_names(tmp_path):
+    from pathlib import Path
+    base = _valid_base()
+    base["file"]["output"].update(green=Path("green"), sigma=Path("sigma"))
+    base["file"]["input"]["path_to_input"] = tmp_path
+    rows = ts.run(dict(base, continuation={"temperatures": [0.5, 0.4],
+                                           "output_dir": tmp_path / "sweep"}), dry_run=True)
+    assert [row["status"] for row in rows] == ["dry", "dry"]
 
 
 @pytest.mark.parametrize("key", ["fft_workers", "FFT_Workers"])
@@ -334,6 +387,14 @@ def test_dynamic_bond_sweep_uses_the_bond_archive_instead(tmp_path):
     base["mode"]["param"].update(SubShape=[1, 1, 1], flex_hartree_fock=True,
                                   longitudinal_bond_channels=True, longitudinal_bond_output_full=True)
     _check_green_of_sweep(base, tmp_path)
+    # the solver by bond takes its words in any case
+    base["eliashberg"]["solver_mode"] = "Eigenvalue"
+    ts.preflight(base, {"run_eliashberg": True})
+    # integral floats are integers, as in the FLEX step
+    base["mode"]["param"].update(Nmat=16.0, IterationMax=10.0)
+    _check_green_of_sweep(base, tmp_path)
+    ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(tmp_path)}),
+           dry_run=True)
 
 
 @pytest.mark.parametrize("frequency", ["static", "dynamic"])
@@ -1246,7 +1307,7 @@ class TestFingerprintCaseInsensitivity(unittest.TestCase):
 
     def _base(self, d, key, fname):
         return {
-            "mode": {"mode": "RPA", "param": {"T": 1.0,
+            "mode": {"mode": "FLEX", "param": {"T": 1.0,
                                               "CellShape": [2, 2, 1]}},
             "file": {"input": {"interaction": {"path_to_input": d,
                                                key: fname}}},
@@ -1375,7 +1436,7 @@ class TestRunTimePathResolutionCase(unittest.TestCase):
 
         d = tempfile.mkdtemp()
         cfg = {
-            "mode": {"mode": "RPA", "param": {"T": 1.0, "Nmat": 16,
+            "mode": {"mode": "FLEX", "param": {"T": 1.0, "Nmat": 16,
                                               "CellShape": [2, 2, 1],
                                               "filling": 0.5}},
             "continuation": {"temperatures": [1.0],

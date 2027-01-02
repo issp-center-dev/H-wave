@@ -115,6 +115,26 @@ class TestShapeKeysCaseInsensitive(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "past the shape keys"):
                 bond_io.solve_dynamic_bond(inp)
 
+    def test_shapes_of_different_length(self):
+        """Missing entries are 1, also in the RPA run inside hwave_sc, which
+        needs two shapes of the same length."""
+        def chain(so, dynamic, cell, sub, out):
+            inp = self._inp(so, dynamic, out)
+            inp["mode"]["param"].update(CellShape=cell, SubShape=sub)
+            if dynamic:
+                inp["eliashberg"]["chi0q_mode"] = "calc"
+            with _quiet():
+                return sc.calc_eliashberg(inp)
+        for so, dynamic, cell, sub in ((False, False, [4, 1], [1, 1, 1]),
+                                       (False, False, [4, 1, 1], [1]),
+                                       (True, False, [4], [1, 1]),
+                                       (True, True, [4, 1], [1, 1, 1]),
+                                       (True, True, 4, [1, 1, 1])):
+            with self.subTest(so=so, dynamic=dynamic, cell=cell, sub=sub):
+                self.assertAlmostEqual(
+                    chain(so, dynamic, [4, 1, 1], [1, 1, 1], "chain_ref"),
+                    chain(so, dynamic, cell, sub, "chain"), delta=1e-9)
+
     def test_two_spellings_are_refused(self):
         for so, call in ((False, sc.calc_eliashberg), (True, sc.calc_eliashberg),
                          (False, eliashberg_dynamic.solve_dynamic),

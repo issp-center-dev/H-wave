@@ -181,11 +181,11 @@ names the programs that print them.
 
   ``[file.output] values must be file names (strings); got`` *key = value*
 
-  **Cause :** An output file name of ``[file.output]`` is not a string (for example ``energy = 3`` or ``green = true``). ``hwave`` examines every name, also that of a file the run would not write.
+  **Cause :** An output file name of ``[file.output]`` is not a string (for example ``energy = 3`` or ``green = true``). Every name is examined, also that of a file the run would not write.
 
   **What to do :** Write the name in quotation marks. To suppress an output, omit its key.
 
-  **Program :** UHFr, UHFk, RPA, FLEX [error]
+  **Program :** UHFr, UHFk, RPA, FLEX, hwave_sc, hwave_tsweep [error]
 
 - ``[``\ *table*\ ``]`` *key* ``(``\ *name*\ ``) is the same file as [``\ *table*\ ``]`` *key* ``(``\ *name*\ ``), so one would overwrite the other; choose different names.``
 
@@ -195,7 +195,7 @@ names the programs that print them.
 
   **What to do :** Give the two outputs different names.
 
-  **Program :** UHFr, UHFk, RPA, FLEX, hwave_sc [error]
+  **Program :** UHFr, UHFk, RPA, FLEX, hwave_sc, hwave_tsweep [error]
 
 - ``[file.output] scf_status must be a file name (a string), or "" to disable the file; got`` *value*
 
@@ -870,7 +870,7 @@ Parameters
 
   **What to do :** Correct ``Nmat``.
 
-  **Program :** RPA, FLEX [error]
+  **Program :** RPA, FLEX, hwave_sc, hwave_tsweep [error]
 
 - ``[mode.param] SubShape is not set and defaults to CellShape =`` *shape*\ ``: the whole lattice is one supercell with`` *n* ``times the orbitals of the unit cell and 1 k point, and susceptibilities are written at q = 0 of that supercell only.``
 
@@ -1558,8 +1558,6 @@ Configuration
   **Program :** hwave_sc [error]
 
 - ``eliashberg.frequency='dynamic' requires chi0q_mode='flex' (full-frequency chiq_s/chiq_c and a dressed green are only produced by the FLEX path); got chi0q_mode='``\ *value*\ ``'``
-
-  ``[mode.param] Nmat must be even with frequency = "dynamic": Nmat=``\ *Nmat*\ ``.``
 
   **Cause :** The frequency-dependent solver reads the output of a FLEX run.
 

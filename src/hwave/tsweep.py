@@ -62,12 +62,19 @@ _MANIFEST_VERSION_CHANGES = {
 
 def _checked(base):
     """``base`` with sections and keys in the spelling of ``hwave.input_spec``
-    (:func:`hwave.input_spec.checked`), and without the ``[eliashberg]`` keys
-    that are None: hwave_sc reads them as not given."""
-    base = input_spec.checked(base, "hwave_tsweep", logger.name)
-    if base.get("eliashberg") is not None:
-        base["eliashberg"] = {key: value for key, value in base["eliashberg"].items()
-                              if value is not None}
+    (:func:`hwave.input_spec.checked`), with strings in place of path objects,
+    and without the keys of ``[mode.param]`` and ``[eliashberg]`` that are
+    None: the programs read them as not given."""
+    def plain(value):
+        if isinstance(value, dict):
+            return {key: plain(entry) for key, entry in value.items()}
+        return os.fspath(value) if isinstance(value, os.PathLike) else value
+
+    base = plain(input_spec.checked(base, "hwave_tsweep", logger.name))
+    for tables, name in ((base, "eliashberg"), (base.get("mode", {}), "param")):
+        if tables.get(name) is not None:
+            tables[name] = {key: value for key, value in tables[name].items()
+                            if value is not None}
     return base
 
 
@@ -77,6 +84,8 @@ def build_ladder(cont):
     temps = cont.get("temperatures")
     if temps is not None:
         ladder = [float(t) for t in temps]
+        if not ladder:
+            raise ValueError("[continuation] temperatures must not be empty.")
     else:
         if not all(k in cont for k in ("T_start", "T_stop", "num")):
             raise ValueError(
@@ -207,6 +216,14 @@ def _check_so_flex_handover(base):
         owner[written] = key
 
 
+def _bond_options(base):
+    """The ``longitudinal_bond_*`` options as the FLEX step reads them, that is
+    after :mod:`hwave.input_values` has converted the values."""
+    from hwave.solver.flex import FLEX
+    return FLEX._parse_phase_b_keys(
+        input_values.check_settings({"mode": base["mode"]}, "hwave")[0]["mode"])
+
+
 def _check_flex_handover(base, rung_outs):
     """Check what the pairing step will read *before* changing a sweep.
 
@@ -267,9 +284,8 @@ def _check_flex_handover(base, rung_outs):
 
     if bond:
         # Dynamic bond pairing uses the full bond archive instead of chi_s/c.
-        from hwave.solver.flex import FLEX
         full = (param.get("longitudinal_bond_channels", False)
-                and FLEX._parse_phase_b_keys(base["mode"])["longitudinal_bond_output_full"])
+                and _bond_options(base)["longitudinal_bond_output_full"])
         check("flex_bond_archive", eli.get("flex_bond_archive", "longitudinal_bond.npz"),
               "longitudinal_bond", out.get("longitudinal_bond", "longitudinal_bond") if full else None)
     else:
@@ -282,7 +298,8 @@ def _check_flex_handover(base, rung_outs):
 def _check_values(base, ladder, rung_outs, run_eliashberg):
     """Raise :class:`~hwave.input_spec.InputError` with every value that the
     FLEX step or hwave_sc would refuse at a temperature of ``ladder``, with
-    the output directory of that rung in ``rung_outs``. The warnings are left to those programs, which check their inputs again."""
+    the output directory of that rung in ``rung_outs``. The warnings are left
+    to those programs, which check their inputs again."""
     errors = {}
     for T, rung_out in zip(ladder, rung_outs):
         flex, eli = make_rung_dicts(base, T, rung_out, run_eliashberg)
@@ -318,6 +335,9 @@ def preflight(base, cont, ladder=(1.0,), rung_outs=None):
                 "[continuation] run_eliashberg = false.")
     _check_values(base, ladder, rung_outs or ["output"] * len(ladder),
                   cont.get("run_eliashberg", True))
+    if base["mode"]["mode"] != "FLEX":
+        raise ValueError("[mode] mode = %r: a temperature sweep runs FLEX at every "
+                         "temperature; set mode = \"FLEX\"." % base["mode"]["mode"])
     if cont.get("run_eliashberg", True):
         # The per-rung summary reports the parity-selected leading eigenpair
         # (Re/Im/parity), which sc.py writes to eigenvalue.dat only in the
@@ -328,7 +348,7 @@ def preflight(base, cont, ladder=(1.0,), rung_outs=None):
         # failing on rung 0.
         from hwave.sc import DEFAULT_SOLVER_MODE
         smode = str(base["eliashberg"].get("solver_mode", DEFAULT_SOLVER_MODE))
-        if smode not in ("eigenvalue", "both"):
+        if smode.lower() not in ("eigenvalue", "both"):
             raise ValueError(
                 "[eliashberg] solver_mode = %r cannot drive a temperature "
                 "sweep: hwave_tsweep reads the parity-selected leading "
@@ -389,7 +409,7 @@ def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, share
     param = ParamDict(base.get("mode", {}).get("param", {}) or {})
     bond_labels = set()
     if param.get("longitudinal_bond_channels", False):
-        parsed = FLEX._parse_phase_b_keys(base["mode"])
+        parsed = _bond_options(base)
         if param.get("IterationMax", 100) > 0:
             if parsed["longitudinal_bond_output_full"]:
                 bond_labels.add("[file.output] longitudinal_bond")

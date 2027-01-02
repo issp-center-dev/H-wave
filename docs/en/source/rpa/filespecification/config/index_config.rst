@@ -1483,7 +1483,8 @@ in :doc:`the tutorial of the Eliashberg solver <../../tutorial/sc-index>`, in
 the section linked in the table where there is one.
 
 Every value is checked before any file is read, also one that the run would not
-use. ``hwave_sc`` checks the keys that it knows in the other sections in the same way.
+use. ``hwave_sc`` checks the keys that it knows in the other sections in the same
+way; the in-process pairing of FLEX checks only the keys of this section that it uses.
 
 .. list-table::
    :header-rows: 1
@@ -1525,10 +1526,10 @@ use. ``hwave_sc`` checks the keys that it knows in the other sections in the sam
        mode supports ``"arnoldi"`` only.
    * - ``num_eigenvalues``
      - Integer (10)
-     - Number of eigenvalues to compute.
+     - Number of eigenvalues to compute (at least 1).
    * - ``max_iter``
      - Integer (1000)
-     - Maximum number of iterations.
+     - Maximum number of iterations (at least 1).
    * - ``convergence_tol``
      - Float (1e-5)
      - Convergence criterion of the power iteration

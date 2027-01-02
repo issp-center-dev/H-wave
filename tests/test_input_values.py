@@ -532,11 +532,11 @@ class TestPairing(unittest.TestCase):
                 ({"SubShape": [2, 2, 1]}, [("conflict", "SubShape")]),
                 ({"CellShape": 4}, [("wrong-type", "CellShape")]),
                 ({"T": 1e-320}, [("out-of-range", "T")]),
-                ({"Nmat": 63}, [])):
+                ({"CellShape": [2, 2, 1, 1], "SubShape": [1, 1, 1, 1]},
+                 [("out-of-range", "CellShape"), ("out-of-range", "SubShape")]),
+                ({"Nmat": 63}, [("out-of-range", "Nmat")])):
             with self.subTest(param=param):
                 self.assertEqual(self.found(param=param), expected)
-        self.assertEqual(self.found({"frequency": "dynamic"}, {"Nmat": 63}),
-                         [("out-of-range", "Nmat")])
 
     def test_a_dynamic_solver_called_itself(self):
         """It needs neither ``frequency`` nor, without spin-orbital coupling, ``filling``."""
@@ -546,6 +546,37 @@ class TestPairing(unittest.TestCase):
                 self.assertEqual(self.found(param=param, direct=True), expected)
         self.assertEqual(self.found(param={"filling": None}, mode=self.SO, direct=True),
                          [("missing-key", "filling")])
+        # the spin-orbital one needs no enable_spin_orbital
+        flex = {"pairing_type": None, "chi0q_mode": "flex"}
+        self.assertEqual(self.found(flex, {"filling": None}, direct="spin-orbital"),
+                         [("missing-key", "filling")])
+        self.assertEqual(self.found(flex, {"CellShape": 4}, direct="spin-orbital"), [])
+        from hwave.solver.eliashberg.dynamic_so import solve_dynamic_so
+        with self.assertRaisesRegex(input_spec.InputError, "filling must be specified"):
+            solve_dynamic_so(_pairing(flex, {"filling": None}))
+        # and the one by bond refuses what it would ignore
+        for key, value in (("zero_chi_s", True), ("zero_chi_c", "true"), ("bond_green", "g"),
+                           ("bond_max_shells", 1)):
+            with self.subTest(key=key):
+                self.assertEqual(self.found({"chi0q_mode": "flex", key: value}, direct="bond"),
+                                 [("conflict", None)])
+        self.assertEqual(self.found({"chi0q_mode": "flex", "zero_chi_s": False}, direct="bond"),
+                         [])
+
+    def test_the_dynamic_solver_by_bond_refuses_spin_orbital_mode(self):
+        (finding,) = check_settings(_pairing({"chi0q_mode": "flex"}, mode=self.SO),
+                                    "hwave_sc", dynamic="bond")[1]
+        self.assertIn("enable_spin_orbital = true is not supported", finding.message)
+
+    def test_path_to_input_none_is_refused(self):
+        for solver in ("hwave", "hwave_sc"):
+            for table in ("input", "interaction"):
+                given = _pairing() if solver == "hwave_sc" else _input("RPA")
+                files = given["file"]["input"]
+                (files if table == "input" else files["interaction"])["path_to_input"] = None
+                with self.subTest(solver=solver, table=table):
+                    self.assertEqual([(f.code, f.key) for f in check_settings(given, solver)[1]],
+                                     [("wrong-type", "path_to_input")])
 
     def test_rules_of_the_solvers(self):
         """Each solver check adds one finding, without its log."""
@@ -567,6 +598,11 @@ class TestPairing(unittest.TestCase):
         names = {"output_gap": "a.dat", "output_eigenvalue": "./a.dat"}
         self.assertEqual([code for code, _ in self.found(names)], ["same-output"])
         self.assertEqual(self.found({"output_gap": "a.dat"}), [])
+
+    def test_empty_output_name(self):
+        for key in ("output_gap", "output_eigenvalue"):
+            with self.subTest(key=key):
+                self.assertEqual(self.found({key: ""}), [("unknown-value", key)])
 
     def test_entries_refuse_before_reading(self):
         from hwave.solver.eliashberg.static import calc_eliashberg

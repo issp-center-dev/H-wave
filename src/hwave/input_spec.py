@@ -202,8 +202,8 @@ _PARAM = (
          choices=("free",)),
     # UHFk and hwave_dos: a list of three; the others complete a shorter list
     # with 1 (in RPA and FLEX both shapes must have the same length). RPA and
-    # FLEX, and in hwave_sc the dynamic spin-orbital solver by bond only, take a
-    # number as a list of one.
+    # FLEX, and in hwave_sc only the dynamic spin-orbital solver, take a number
+    # as a list of one.
     _key("CellShape", _KSPACE + _DOS,
          _by((_UHFK + _DOS, "int_list"), (_PH + _SC, "int|int_list")),
          "The numbers of unit cells along the three directions.",

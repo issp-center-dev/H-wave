@@ -198,6 +198,27 @@ def _eliashberg_frequency(input_dict):
     return freq
 
 
+def _refuse_keys_without_use_by_bond(eli):
+    """Refuse the ``[eliashberg]`` keys of the other solvers that the dynamic
+    solver by bond would ignore."""
+    for key in ("bond_green", "bond_max_shells"):
+        if eli.get(key) is not None:
+            raise ValueError(
+                "[eliashberg] {} is not used by the dynamic bond path "
+                "(frequency='dynamic' with bond_channels=true): the Green "
+                "function comes from path_to_flex_output and the topology "
+                "from the bond archive; remove the key".format(key))
+    for key in ("zero_chi_s", "zero_chi_c"):
+        # the same strict parser as bond_channels just above: read as
+        # plain truthiness a typo like "ture" would slip past this
+        # refusal and the unimplemented decomposition would be requested
+        if _bond_bool_option(eli, key, False):
+            raise ValueError(
+                "[eliashberg] {} is not implemented on the dynamic bond "
+                "path (frequency='dynamic' with bond_channels=true)"
+                .format(key))
+
+
 def _validate_dynamic_prereqs(input_dict):
     """Validate prerequisites for dynamic Eliashberg calculation.
 
@@ -219,22 +240,7 @@ def _validate_dynamic_prereqs(input_dict):
     # keys rather than accept and ignore them (a silently ignored bond_green
     # would leave the user believing a different propagator was used).
     if _bond_bool_option(eli, "bond_channels", False):
-        for key in ("bond_green", "bond_max_shells"):
-            if eli.get(key) is not None:
-                raise ValueError(
-                    "[eliashberg] {} is not used by the dynamic bond path "
-                    "(frequency='dynamic' with bond_channels=true): the Green "
-                    "function comes from path_to_flex_output and the topology "
-                    "from the bond archive; remove the key".format(key))
-        for key in ("zero_chi_s", "zero_chi_c"):
-            # the same strict parser as bond_channels just above: read as
-            # plain truthiness a typo like "ture" would slip past this
-            # refusal and the unimplemented decomposition would be requested
-            if _bond_bool_option(eli, key, False):
-                raise ValueError(
-                    "[eliashberg] {} is not implemented on the dynamic bond "
-                    "path (frequency='dynamic' with bond_channels=true)"
-                    .format(key))
+        _refuse_keys_without_use_by_bond(eli)
     if eli.get("chi0q_mode") != "flex":
         raise ValueError(
             "eliashberg.frequency='dynamic' requires chi0q_mode='flex' "

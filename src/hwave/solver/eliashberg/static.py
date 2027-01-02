@@ -336,6 +336,8 @@ def _read_mode_params(input_dict, spin_orbital_mode):
             "cell as one supercell -- per the package convention, so it "
             "must be set explicitly here.)")
     sub_shape = _ss
+    # the nested RPA needs shapes of the same length
+    mode_param["SubShape"] = list(_ss)
     run.nmat = mode_param.get("Nmat", _DEFAULT_NMAT)
 
     # Filling

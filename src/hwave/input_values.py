@@ -170,7 +170,7 @@ def _word(spec, solver, value):
     retired = _retired(spec, value.strip().lower())
     if retired:
         raise _Bad("retired-value", retired)
-    others = sorted(program for program in input_spec.SOLVER_MODES
+    others = sorted(program for program in (*input_spec.SOLVER_MODES, "hwave_sc")
                     if program in input_spec.find(spec.table, spec.name).used_by
                     and value in input_spec.find(
                         spec.table, spec.name).for_program(program).choices)
@@ -299,7 +299,8 @@ class _Settings:
                     # None, from a caller in Python
                     if table in (_PARAM, "log", _PAIRING):    # not given
                         contents.pop(spec.name, None)
-                    elif table == _OUTPUT and spec.name in contents and good:
+                    elif ((table == _OUTPUT or spec.name == "path_to_input")
+                          and spec.name in contents and good):
                         self.add("wrong-type", spec.name, "{} must be {}, got None.".format(
                             spec.name, _expected(spec, set(spec.kind.split("|")))), table)
                     if spec.default is REQUIRED and spec.kind != "table" and good:
@@ -532,7 +533,8 @@ class _Settings:
 
     def pairing_solver(self, direct):
         """The rules of ``hwave_sc``. ``direct``: a dynamic solver is called
-        itself, not through ``calc_eliashberg``; ``"bond"``: the one by bond."""
+        itself, not through ``calc_eliashberg``; ``"bond"``: the one by bond;
+        ``"spin-orbital"``: the spin-orbital one."""
         self.shift()
         if self.good("T"):
             from hwave.solver.eliashberg.config import _coerce_run_beta
@@ -544,8 +546,12 @@ class _Settings:
                 and self.good("enable_spin_orbital", table="mode")):
             return
         dynamic = direct or self.get("frequency", "static", _PAIRING) == "dynamic"
-        spin_orbital = self.on("enable_spin_orbital", "mode")
+        spin_orbital = direct == "spin-orbital" or self.on("enable_spin_orbital", "mode")
         bond = direct == "bond" or self.on("bond_channels", _PAIRING)
+        if direct == "bond":
+            from hwave.solver.eliashberg.static import reject_spin_orbital_mode
+            if not self.ask("mode", reject_spin_orbital_mode, self.tables):
+                return
         if spin_orbital or not (dynamic and bond):
             self.exact(*_EXACT_WORDS)
         if (dynamic and not spin_orbital and self.good("eigenvalue_method", table=_PAIRING)
@@ -560,9 +566,9 @@ class _Settings:
                 if self.contents(_PARAM).get("Ncond") is not None
                 or self.contents(_PARAM).get("Nelec") is not None else ""))
         self.unfolded(dynamic and spin_orbital)
-        if dynamic and self.good("Nmat") and self.get("Nmat", 1024) % 2:
-            self.add("out-of-range", "Nmat", "Nmat must be even with frequency = \"dynamic\": "
-                     "Nmat={}.".format(self.get("Nmat")))
+        if self.good("Nmat") and self.get("Nmat", 1024) % 2:
+            self.add("out-of-range", "Nmat", "Nmat must be even: Nmat={}.".format(
+                self.get("Nmat")))
         self.pairing_outputs(dynamic, spin_orbital)
         if not (spin_orbital and bond):
             self.gpu(_PAIRING)
@@ -595,8 +601,8 @@ class _Settings:
             if shape is not None and len(shape) > 3:
                 self.add("out-of-range", key, "{} must have one, two or three entries, got {}."
                          .format(key, shape))
-                return
-        if any(length != 1 for length in (cell if sub is None else sub)):
+        if self.good("CellShape", "SubShape") and any(length != 1 for length in (
+                cell if sub is None else sub)):
             self.add("conflict", "SubShape", "SubShape (sublattice folding) is not supported by "
                      "the Eliashberg module: fold the model into the unit cell yourself, or set "
                      "SubShape = [1, 1, 1] explicitly. (Note: omitting SubShape defaults it to "
@@ -604,6 +610,9 @@ class _Settings:
                      "convention, so it must be set explicitly here.)")
 
     def pairing_outputs(self, dynamic, spin_orbital):
+        for key in ("output_gap", "output_eigenvalue"):
+            if self.good(key, table=_PAIRING) and self.get(key, table=_PAIRING) == "":
+                self.add("unknown-value", key, "{} must not be empty.".format(key), _PAIRING)
         if not (self.good("path_to_output", table=_OUTPUT)
                 and self.given("path_to_output", _OUTPUT)
                 and self.good("output_gap", "output_eigenvalue", table=_PAIRING)):
@@ -632,7 +641,8 @@ class _Settings:
             if self.ask(_PAIRING, config._read_bond_config, table) and bond:
                 self.ask(_PAIRING, config._refuse_bond_with_flex, table.get("chi0q_mode"))
         elif direct or self.ask(_PAIRING, config._validate_dynamic_prereqs, self.tables):
-            if bond:
+            if bond and (direct != "bond" or self.ask(
+                    _PAIRING, config._refuse_keys_without_use_by_bond, table)):
                 self.controls(table, (self.get("pairing_type", "singlet", _PAIRING).lower(),))
 
     def lattice(self):
@@ -721,7 +731,9 @@ def check_settings(tables, program, dynamic=False):
     would not use. ``dynamic = True`` is for a dynamic solver of ``hwave_sc``
     that is called itself: it solves the dynamic equation without
     ``frequency = "dynamic"``. ``dynamic = "bond"`` is for the one by bond,
-    which does not need ``bond_channels = true`` either.
+    which does not need ``bond_channels = true`` either, and
+    ``dynamic = "spin-orbital"`` for the spin-orbital one, which does not need
+    ``enable_spin_orbital = true``.
     """
     if program not in ("hwave", "hwave_sc"):
         raise ValueError("the values of {!r} are not checked here".format(program))

@@ -179,11 +179,11 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ``[file.output] values must be file names (strings); got`` *key = value*
 
-  **原因 :** ``[file.output]`` の出力ファイル名が文字列でない（たとえば ``energy = 3`` や ``green = true``\ ）。\ ``hwave`` は、その実行が書かないファイルの名前も含めて、すべての名前を検査する。
+  **原因 :** ``[file.output]`` の出力ファイル名が文字列でない（たとえば ``energy = 3`` や ``green = true``\ ）。その実行が書かないファイルの名前も含めて、すべての名前を検査する。
 
   **対処 :** 名前を引用符で囲む。出力をやめるには、そのキーを書かない。
 
-  **プログラム :** UHFr, UHFk, RPA, FLEX [エラー]
+  **プログラム :** UHFr, UHFk, RPA, FLEX, hwave_sc, hwave_tsweep [エラー]
 
 - ``[``\ *table*\ ``]`` *key* ``(``\ *name*\ ``) is the same file as [``\ *table*\ ``]`` *key* ``(``\ *name*\ ``), so one would overwrite the other; choose different names.``
 
@@ -193,7 +193,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **対処 :** 2 つの出力に別の名前を付ける。
 
-  **プログラム :** UHFr, UHFk, RPA, FLEX, hwave_sc [エラー]
+  **プログラム :** UHFr, UHFk, RPA, FLEX, hwave_sc, hwave_tsweep [エラー]
 
 - ``[file.output] scf_status must be a file name (a string), or "" to disable the file; got`` *value*
 
@@ -868,7 +868,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   **対処 :** ``Nmat`` を直す。
 
-  **プログラム :** RPA, FLEX [エラー]
+  **プログラム :** RPA, FLEX, hwave_sc, hwave_tsweep [エラー]
 
 - ``[mode.param] SubShape is not set and defaults to CellShape =`` *shape*\ ``: the whole lattice is one supercell with`` *n* ``times the orbitals of the unit cell and 1 k point, and susceptibilities are written at q = 0 of that supercell only.``
 
@@ -1556,8 +1556,6 @@ hwave_sc（エリアシュベルグ方程式）
   **プログラム :** hwave_sc [エラー]
 
 - ``eliashberg.frequency='dynamic' requires chi0q_mode='flex' (full-frequency chiq_s/chiq_c and a dressed green are only produced by the FLEX path); got chi0q_mode='``\ *value*\ ``'``
-
-  ``[mode.param] Nmat must be even with frequency = "dynamic": Nmat=``\ *Nmat*\ ``.``
 
   **原因 :** 振動数に依存するソルバーは、FLEX の実行の出力を読む。
 

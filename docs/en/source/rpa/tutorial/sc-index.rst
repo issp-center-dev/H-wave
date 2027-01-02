@@ -319,7 +319,7 @@ such values are reported at once. Key parameters:
   ``"p_y"``/``"p_z"`` for the triplet channel, and ``"d_y2z2"`` — which has
   opposite-sign anti-nodes at :math:`(\pi,0)` and :math:`(0,\pi)`, unlike the
   nodal ``"d_yz"`` that vanishes there — for the in-plane :math:`d`-wave.
-- ``max_iter``: Maximum number of self-consistent iterations, an integer
+- ``max_iter``: Maximum number of self-consistent iterations, a positive integer
   (default ``1000``). A power iteration that reaches it without converging reports no
   eigenvalue (``NaN`` with ``eigen_converged = false``, see
   :ref:`sc_eigen_convergence`). The shifted iteration (the default
@@ -402,7 +402,8 @@ such values are reported at once. Key parameters:
 - ``spectral_shift`` (used by the Arnoldi eigenvalue solver,
   ``eigenvalue_method = "arnoldi"``; and by the power iteration,
   ``solver_mode = "iteration"`` / ``"both"``): a positive number, ``"auto"``, or
-  ``"none"``. **Default:** ``"auto"`` for the power iteration
+  ``"none"``. With ``solver_mode = "eigenvalue"`` / ``"both"``, a value other than
+  ``"none"`` is refused together with another ``eigenvalue_method``. **Default:** ``"auto"`` for the power iteration
   (``solver_mode = "iteration"``, and the iteration leg of ``"both"``); no
   shift for the eigenvalue solver. ``"none"`` switches the shift off for
   both (the unshifted power iteration of earlier versions, which follows the
@@ -885,8 +886,8 @@ contract.
   global eigen-analysis set holds (it may contain a channel eigenpair of
   large magnitude but not the channel's leader). The sector solve is a
   largest-real-part Arnoldi solve that honours ``spectral_shift``; with
-  ``eigenvalue_method = "subspace"`` or a shift-invert method, only the
-  global table uses that method.
+  ``eigenvalue_method = "subspace"`` or a shift-invert method (which do not
+  accept ``spectral_shift``), only the global table uses that method.
 
   *How it is recorded.* The leader is written as row 0 of the table of
   ``eigenvalue.dat`` (``match`` 1) and as the machine-readable line
@@ -977,11 +978,8 @@ contract.
   value was reported, and a comment line in ``eigenvalue.dat`` repeats it.
   With ``solver_mode = "iteration"`` the gap written with a ``NaN`` is the
   last iterate, **not a converged eigenvector** of the requested channel. If
-  no iteration ran, it is the initial gap: either because ``max_iter = 0``
-  (which the bond-resolved solvers refuse, except the static one without
-  spin-orbital coupling), or
-  because the initial gap is itself an eigenvector (see above; it is then a
-  mode of its symmetry sector, not necessarily the leading one). In a
+  no iteration ran, it is the initial gap, which is then itself an
+  eigenvector (see above; it is a mode of its symmetry sector, not necessarily the leading one). In a
   static ``"both"`` run the gap is that of the eigenvalue analysis when the
   analysis succeeds, whatever the iteration did, and the iteration's (its
   converged gap, last iterate or initial gap) when the analysis fails. When ``max_iter`` ran out while the iterate was still

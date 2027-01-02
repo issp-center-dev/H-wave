@@ -192,12 +192,9 @@ _LISTED_ONLY = {
     (E, "eigenvalue_method", "hwave_sc"): ("SUBSPACE",),
     # shorter than the interaction or the hopping files of the model
     (P, "Nsite", "UHFr"): (1, 3),
-    # A list has three numbers, but one may do where a number may. The
-    # shortest cell is too short for the bonds of the only solver of hwave_sc
-    # that takes a number.
+    # A list has three numbers, but one may do where a number may.
     (P, "CellShape", "UHFk"): ([1], [4], [4, 1]),
     (P, "SubShape", "UHFk"): ([1], [1, 1]),
-    (P, "CellShape", "hwave_sc"): (1,),
     # the calculation needs an off-site interaction
     (P, "transverse_bond_max_shells", "RPA"): (0,),
     # needs gpu = true
