@@ -61,6 +61,7 @@ _OUTPUT = "file.output"
 _PARAM = "mode.param"
 _INTERACTION = "file.input.interaction"
 _PAIRING = "eliashberg"
+_SWEEP = "continuation"
 
 
 class _Bad(Exception):
@@ -297,7 +298,7 @@ class _Settings:
                 good = self.good(spec.name, table=table)
                 if value is None:
                     # None, from a caller in Python
-                    if table in (_PARAM, "log", _PAIRING):    # not given
+                    if table in (_PARAM, "log", _PAIRING, _SWEEP):    # not given
                         contents.pop(spec.name, None)
                     elif ((table == _OUTPUT or spec.name == "path_to_input")
                           and spec.name in contents and good):
@@ -331,6 +332,16 @@ class _Settings:
         return isinstance(value, int) and value == 1
 
     # -- rules between keys ------------------------------------------------
+
+    def sweep(self):
+        ends = ("T_start", "T_stop", "num")
+        if not self.given("temperatures", _SWEEP):
+            missing = [key for key in ends if not self.given(key, _SWEEP)]
+            if missing and self.good("temperatures", table=_SWEEP):
+                self.add("missing-key", missing[0], "a sweep needs either `temperatures` or "
+                         "`T_start`/`T_stop`/`num` (+ optional `spacing`).", _SWEEP)
+        if self.get("summary_file", "-", _SWEEP) == "":
+            self.add("unknown-value", "summary_file", "summary_file must not be empty.", _SWEEP)
 
     def rules(self):
         if self.solver in ("UHFr", "UHFk"):
@@ -776,3 +787,15 @@ def checked_pairing(table):
     if any(finding.level == "error" for finding in findings):
         raise InputError(findings)
     return tables[_PAIRING]
+
+
+def checked_sweep(table):
+    """The ``[continuation]`` ``table`` of hwave_tsweep, checked as
+    :func:`checked` does for the other tables."""
+    tables, findings = input_spec.normalise({_SWEEP: table or {}}, "hwave_tsweep")
+    settings = _Settings(tables, "hwave_tsweep", findings)
+    settings.values((_SWEEP,))
+    settings.sweep()
+    if any(finding.level == "error" for finding in findings):
+        raise InputError(findings)
+    return tables[_SWEEP]

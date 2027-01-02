@@ -714,15 +714,15 @@ _LOG = (
 )
 
 # ------------------------------------------------------- [continuation]
-# Booleans: the truth value of whatever is given is used.
 _key = _table("continuation")
 _CONTINUATION = (
     _key("temperatures", _SWEEP, "float_list",
-         "The temperatures in the order of the sweep."),
-    _key("T_start", _SWEEP, "float", "The first temperature without temperatures."),
-    _key("T_stop", _SWEEP, "float", "The last temperature without temperatures."),
-    # truncated to an integer; also a string holding an integer
-    _key("num", _SWEEP, "int|float",
+         "The temperatures in the order of the sweep.", open_minimum=0),
+    _key("T_start", _SWEEP, "float", "The first temperature without temperatures.",
+         open_minimum=0),
+    _key("T_stop", _SWEEP, "float", "The last temperature without temperatures.",
+         open_minimum=0),
+    _key("num", _SWEEP, "int",
          "The number of temperatures without temperatures.", minimum=1),
     _key("spacing", _SWEEP, "str", "The spacing between T_start and T_stop.",
          choices=("linear", "log"), default="linear"),

@@ -612,6 +612,9 @@ Basic usage
 
         $ python3 path_to_H-wave/src/qlms.py input.toml
 
+     ``hwave_check input.toml`` reports mistakes in the input files without a
+     calculation (:doc:`check_input`).
+
      When the calculation is completed, the results will be written in the output directory.
      See File format sections for the details of the output files.
 
@@ -624,6 +627,7 @@ Basic usage
 .. toctree::
    :hidden:
 
+   check_input
    initial_states
    results_scan
    results_symmetry

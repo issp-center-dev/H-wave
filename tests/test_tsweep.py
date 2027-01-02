@@ -220,7 +220,7 @@ def test_preflight_requires_flex(mode):
 
 def test_empty_ladder_is_refused(tmp_path):
     out = tmp_path / "sweep"
-    with pytest.raises(ValueError, match="temperatures must not be empty"):
+    with pytest.raises(ValueError, match="temperatures must be a list with at least one entry"):
         ts.run(dict(_valid_base(), continuation={"temperatures": [], "output_dir": str(out)}),
                dry_run=True)
     assert not out.exists()

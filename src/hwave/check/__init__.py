@@ -1,4 +1,12 @@
-"""Information about the input files of H-wave.
+"""Checks of the input files of H-wave, and information about them.
+
+:func:`validate` checks an input file, and the files it names, without a
+calculation (GitHub issue #359; the command is ``hwave_check``)::
+
+    from hwave.check import validate
+    report = validate("input.toml")
+    for finding in report.findings:
+        print(finding.level, finding.line, finding.message)
 
 :func:`key_schema` returns the keys a program reads, with type, accepted
 values and default (GitHub issue #376)::
@@ -12,8 +20,10 @@ from types import MappingProxyType
 from typing import Any, Optional
 
 from hwave import input_spec
+from hwave.check._report import CheckReport, Finding
+from hwave.check._validate import validate
 
-__all__ = ["KeyInfo", "key_schema"]
+__all__ = ["CheckReport", "Finding", "KeyInfo", "key_schema", "validate"]
 
 _MODES = input_spec.SOLVER_MODES + ("hwave_sc",)
 

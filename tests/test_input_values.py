@@ -664,6 +664,28 @@ class TestSweep(unittest.TestCase):
         self.assertEqual(sorted(f.key for f in caught.exception.findings),
                          ["Mix", "Nmat", "max_iter"])
 
+    def test_settings_of_the_sweep(self):
+        good = {"temperatures": [0.5, 0.4]}
+        for given, expected in (
+                (None, [("missing-key", "T_start")]),
+                ({}, [("missing-key", "T_start")]),
+                ({"T_start": 0.5, "T_stop": 0.1}, [("missing-key", "num")]),
+                ({"temperatures": []}, [("wrong-type", "temperatures")]),
+                ({"temperatures": [0.5, 0]}, [("out-of-range", "temperatures")]),
+                ({"T_start": 0.5, "T_stop": -0.1, "num": 1.5},
+                 [("out-of-range", "T_stop"), ("wrong-type", "num")]),
+                (dict(good, warm_start="false"), [("wrong-type", "warm_start")]),
+                (dict(good, run_eliashberg=0), [("wrong-type", "run_eliashberg")]),
+                (dict(good, seed_gap="no", resume=1),
+                 [("wrong-type", "resume"), ("wrong-type", "seed_gap")]),
+                (dict(good, summary_file=""), [("unknown-value", "summary_file")])):
+            with self.subTest(given=given):
+                with self.assertRaises(input_spec.InputError) as caught:
+                    input_values.checked_sweep(given)
+                self.assertEqual(sorted((f.code, f.key) for f in caught.exception.findings),
+                                 sorted(expected))
+        self.assertEqual(input_values.checked_sweep(dict(good, warm_start=None)), good)
+
 
 class TestRun(unittest.TestCase):
 

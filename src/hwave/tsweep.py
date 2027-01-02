@@ -80,21 +80,13 @@ def _checked(base):
 
 def build_ladder(cont):
     """Resolve the temperature ladder from a [continuation] dict."""
-    cont = _checked({"continuation": cont})["continuation"]
+    cont = input_values.checked_sweep(cont)
     temps = cont.get("temperatures")
     if temps is not None:
         ladder = [float(t) for t in temps]
-        if not ladder:
-            raise ValueError("[continuation] temperatures must not be empty.")
     else:
-        if not all(k in cont for k in ("T_start", "T_stop", "num")):
-            raise ValueError(
-                "[continuation] needs either `temperatures` or "
-                "`T_start`/`T_stop`/`num` (+ optional `spacing`).")
-        t0, t1, n = float(cont["T_start"]), float(cont["T_stop"]), int(cont["num"])
+        t0, t1, n = float(cont["T_start"]), float(cont["T_stop"]), cont["num"]
         spacing = cont.get("spacing", "linear")
-        if n < 1:
-            raise ValueError("[continuation] num must be >= 1.")
         if n == 1:
             ladder = [t0]
         elif spacing == "log":
@@ -102,8 +94,6 @@ def build_ladder(cont):
             ladder = [math.exp(lg0 + (lg1 - lg0) * i / (n - 1)) for i in range(n)]
         elif spacing == "linear":
             ladder = [t0 + (t1 - t0) * i / (n - 1) for i in range(n)]
-        else:
-            raise ValueError("spacing must be 'linear' or 'log', got %r" % spacing)
     seed_on = cont.get("warm_start", True) or cont.get("seed_gap", True)
     if seed_on and any(ladder[i] <= ladder[i + 1] for i in range(len(ladder) - 1)):
         logger.warning("temperature ladder does not strictly descend; "
@@ -1175,7 +1165,8 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # output exists
     input_dict = _checked(copy.deepcopy(input_dict))
     base_dir = os.path.abspath(base_dir)
-    cont = input_dict.get("continuation", {})
+    cont = input_values.checked_sweep(input_dict.get("continuation"))
+    input_dict["continuation"] = cont
     ladder = build_ladder(cont)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     rung_outs = [os.path.join(rung_dir(out_dir, idx, T), "output")

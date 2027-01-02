@@ -55,7 +55,8 @@ The parameter file
 ------------------
 
 These messages come before any interaction file is read. The line **Program**
-names the programs that print them.
+names the programs that print them. ``hwave_check`` shows them without a
+calculation (:ref:`check_input`).
 
 - ``tomli._parser.TOMLDecodeError:`` *description* ``(at line`` *L*\ ``, column`` *C*\ ``)``
 
@@ -1738,11 +1739,11 @@ The eigenvalue
 hwave_tsweep (temperature sweep)
 --------------------------------
 
-``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key, and a wrong value of the FLEX step or of ``hwave_sc``, give log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
+``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key, and a wrong value, give log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
 
-- ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
+- ``[continuation] a sweep needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 
-  ``[continuation] num must be >= 1.``
+  ``[continuation] num must be >= 1, got 0.``
 
   **Cause :** The ``[continuation]`` section does not define the temperatures.
 
