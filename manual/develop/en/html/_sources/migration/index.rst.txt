@@ -353,6 +353,10 @@ These inputs ran in v1.0 and now stop with an error.
   section. v1.0 ignored most of them. Top-level sections whose name starts with
   ``x-`` are not read and can hold your own notes.
 - One section or key given twice in different case, such as ``T`` and ``t``.
+- A value of the wrong type or outside its range for any key of the chosen mode of ``hwave``, also
+  when the calculation would not use it: a number in quotation marks such as
+  ``T = "0.1"``, an unknown word such as ``gpu = "maybe"``, or ``Nmat = 0``. An
+  integer may still be written as ``8.0``.
 - Extra columns in interaction files, such as a comment at the end of a row.
 - ``Extern`` files with orbital indices outside the model, a wrong number of
   orbitals in the header, or a table that is not Hermitian.

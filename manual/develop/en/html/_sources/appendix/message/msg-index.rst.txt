@@ -18,7 +18,7 @@ H-wave reports a problem in one of three forms.
 
   ::
 
-     2027-01-01 10:58:48,790 ERROR qlms.uhfk: CellShape is missing. abort
+     2027-01-01 10:58:48,790 ERROR qlms: [mode.param] CellShape must be given for UHFk.
 
   and the program ends with exit status 1. The name before the colon (``qlms``, ``qlms.uhfk``, ``qlms.read_input``, ``qlms.wan90``, ...) is the part of the program that found the problem. No result file is written unless the entry below says otherwise.
 
@@ -26,7 +26,7 @@ H-wave reports a problem in one of three forms.
 
   ::
 
-     ValueError: [file.output] values must be file names (strings); got energy = 3
+     ValueError: CoulombIntra in ./coulombintra.dat declares R=(0, 0, 1) orbitals (1, 1) = (8+0j): the documented operator is on-site and same-orbital (R = 0, a == b); off-site or inter-orbital entries belong in CoulombInter
 
   The lines above it show where in the program the check is; they are not needed to correct the input. The exit status is 1.
 
@@ -131,6 +131,28 @@ names the programs that print them.
 
   **Program :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [error]
 
+- ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``.``
+
+  ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
+
+  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` compares every value of the chosen mode with the key list before it reads a file, also those that the run would not use, and reports all the problems at once. (``[eliashberg]`` is checked later, by the pairing step that reads it.) Nothing is written in this case. An integer may be written as ``8.0``.
+
+  The messages of a solver class on the same values, which are listed in the following sections, appear when the class is used directly from Python or by another program.
+
+  **What to do :** Correct the value. Write numbers and booleans without quotation marks.
+
+  **Program :** hwave [error]
+
+- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode*\ ``.``
+
+  ``[file.input.interaction] Transfer must be given for`` *mode* ``(or the one-body terms as [file.input] trans_mod).``
+
+  **Cause :** A key without which the mode cannot run is missing.
+
+  **What to do :** Add the key. See the section on the parameter file of the mode.
+
+  **Program :** hwave [error]
+
 - ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
 
   **Cause :** The key is valid, but only other solvers read it. The warning is printed at the start.
@@ -155,21 +177,25 @@ names the programs that print them.
 
   **Program :** QLMSkInput, called from Python [error]
 
-- ``[file.output] values must be file names (strings); got`` *key = value*
+- ``[file.output]`` *key* ``must be a file name (a string), got`` *value*\ ``.``
 
-  **Cause :** An output file name of ``[file.output]`` is not a string (for example ``energy = 3`` or ``green = true``). Only the names of the files that the run would write are examined.
+  ``[file.output] values must be file names (strings); got`` *key = value*
+
+  **Cause :** An output file name of ``[file.output]`` is not a string (for example ``energy = 3`` or ``green = true``). ``hwave`` examines every name, also that of a file the run would not write.
 
   **What to do :** Write the name in quotation marks. To suppress an output, omit its key.
 
   **Program :** UHFr, UHFk, RPA, FLEX [error]
 
-- ``the outputs`` *A* ``(``\ *path*\ ``) and`` *B* ``(``\ *path*\ ``) resolve to the same file, so one would overwrite the other;`` *remedy*
+- ``[``\ *table*\ ``]`` *key* ``(``\ *name*\ ``) is the same file as [``\ *table*\ ``]`` *key* ``(``\ *name*\ ``), so one would overwrite the other; choose different names.``
+
+  ``the outputs`` *A* ``(``\ *path*\ ``) and`` *B* ``(``\ *path*\ ``) resolve to the same file, so one would overwrite the other;`` *remedy*
 
   **Cause :** Two outputs of the run would be written to the same file, for example ``eigen`` and ``green`` of UHFk given the same name (both receive the extension ``.npz``).
 
   **What to do :** Give the two outputs different names.
 
-  **Program :** UHFk, RPA, FLEX, hwave_sc [error]
+  **Program :** UHFr, UHFk, RPA, FLEX, hwave_sc [error]
 
 - ``[file.output] scf_status must be a file name (a string), or "" to disable the file; got`` *value*
 
@@ -181,15 +207,17 @@ names the programs that print them.
 
   **Program :** UHFr, UHFk, RPA, FLEX [error]
 
-- ``Parameter '``\ *name*\ ``' should be boolean, not string. Use '``\ *name* ``= true' instead of '``\ *name* ``= "``\ *value*\ ``"'``
+- ``[mode] flag_fock must be a boolean (true or false), got`` *value*\ ``.``
+
+  ``Parameter '``\ *name*\ ``' should be boolean, not string. Use '``\ *name* ``= true' instead of '``\ *name* ``= "``\ *value*\ ``"'``
 
   ``Parameter '``\ *name*\ ``' has invalid value '``\ *value*\ ``'. Expected boolean (true/false).``
 
-  **Cause :** ``flag_fock`` is given as a string. ``"true"`` and ``"false"`` (also ``yes`` / ``no``, ``on`` / ``off``, ``1`` / ``0``) are accepted with the first message, a warning; any other string stops the run.
+  **Cause :** ``flag_fock`` is not a boolean, for example a string. UHFk accepts ``"true"`` and ``"false"`` (also ``yes`` / ``no``, ``on`` / ``off``, ``1`` / ``0``) with the second message, a warning; any other string stops the run. UHFr accepts no string.
 
   **What to do :** Write the boolean without quotation marks: ``flag_fock = true``.
 
-  **Program :** UHFk [error or warning]
+  **Program :** UHFr, UHFk [error or warning]
 
 .. _troubleshooting_uhf_param:
 
@@ -198,11 +226,15 @@ Number of electrons, spin and temperature (UHFr, UHFk)
 
 The checks marked *relaxable* become warnings when ``trustme_interaction_range = true`` is set in ``[mode.param]``; the run then prints ``TRUST-ME mode enabled. parameter checks are relaxed`` at the start. The other checks stop the run in every case.
 
-- ``Neigher Ncond nor filling is specified.``
+- ``[mode.param] none of Ncond, Nelec and filling is specified.``
+
+  ``[mode.param] both Ncond (or Nelec) and filling are specified; give one of them.``
+
+  ``Neigher Ncond nor filling is specified.``
 
   ``Both Ncond and filling are specified.``
 
-  **Cause :** The number of electrons must be given in exactly one way: ``Ncond`` (``Nelec`` is read as the same key) or ``filling``. ``Ncond = 0`` counts as not given. (The first message is printed with this spelling.)
+  **Cause :** The number of electrons must be given in exactly one way: ``Ncond`` (``Nelec`` is read as the same key) or ``filling``. ``Ncond = 0`` counts as not given. (The third message is printed with this spelling.)
 
   **What to do :** Give ``Ncond`` or ``filling``, not both. For an empty band use ``filling = 0``.
 
@@ -216,7 +248,9 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
   **Program :** UHFr, UHFk [warning]
 
-- ``Parameter range check failed for filling``
+- ``[mode.param] filling must be >= 0.0 and <= 1.0, got`` *value*\ ``.``
+
+  ``Parameter range check failed for filling``
 
   **Cause :** ``filling`` is outside the range from 0 to 1. ``filling`` is the number of electrons divided by the number of one-particle states (two per orbital and site), so half filling is ``0.5``.
 
@@ -236,7 +270,7 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
 - ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **Cause :** The number of electrons is negative or larger than the number of one-particle states *Nstate* (2 × sites × orbitals; in UHFk the sites are those of ``CellShape``). *Relaxable.*
+  **Cause :** The number of electrons is negative or larger than the number of one-particle states *Nstate* (2 × sites × orbitals; in UHFk the sites are those of ``CellShape``). *Relaxable*, except that ``hwave`` always stops for a negative number, with ``[mode.param] Ncond must be >= 0, got`` *value*\ ``.``
 
   **What to do :** Correct ``Ncond``, or the lattice size if that is what is wrong.
 
@@ -258,7 +292,9 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
   **Program :** UHFr, UHFk [error]
 
-- ``mode.param.2Sz must be an integer or "free": 2Sz=``\ *value*
+- ``[mode.param] 2Sz must be an integer or 'free', got`` *value*\ ``.``
+
+  ``mode.param.2Sz must be an integer or "free": 2Sz=``\ *value*
 
   **Cause :** ``2Sz`` is fractional, not a number, or not finite. Note that the key is twice the total :math:`S_z`: one unpaired electron is ``2Sz = 1``.
 
@@ -266,11 +302,13 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
   **Program :** UHFr, UHFk [error]
 
-- ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
+- ``[mode.param] 2Sz must be even(odd) when Ncond is even(odd): Ncond=``\ *Ncond*\ ``, 2Sz=``\ *2Sz*\ ``.``
+
+  ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
 
   ``mode.param.2Sz must be even(odd) when Ncond is even(odd): 2Sz=``\ *2Sz*\ ``, Ncond=``\ *Ncond* ``(from filling)``
 
-  **Cause :** ``2Sz`` and the number of electrons differ in parity, so no division into up and down electrons exists. The first message is followed by ``Parameter check failed for param_mod.`` *Relaxable.*
+  **Cause :** ``2Sz`` and the number of electrons differ in parity, so no division into up and down electrons exists. The second message is followed by ``Parameter check failed for param_mod.`` *Relaxable.*
 
   **What to do :** Change ``2Sz`` or the number of electrons by one.
 
@@ -284,15 +322,19 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
   **Program :** UHFr, UHFk [error]
 
-- ``mode.param.``\ *key* ``must be greater than`` *value*\ ``.``
+- ``[mode.param]`` *key* ``must be >=`` *limit*\ ``, got`` *value*\ ``.``
+
+  ``[mode.param] Mix must be >= 0.0 and <= 1.0, got`` *value*\ ``.``
+
+  ``mode.param.``\ *key* ``must be greater than`` *value*\ ``.``
 
   ``mode.param.``\ *key* ``must be smaller than`` *value*\ ``.``
 
   ``Parameter range check failed for param_mod.``
 
-  **Cause :** A parameter is outside its range. The first lines (warnings) name the key; the last line stops the run. The ranges are ``T`` ≥ 0, ``IterationMax`` ≥ 0, ``EPS`` ≥ 0 and 0 ≤ ``Mix`` ≤ 1; UHFr also needs ``Nsite`` ≥ 1 (its last line is ``parameter range check failed.``). *Relaxable*, except ``Nsite``.
+  **Cause :** A parameter is outside its range. ``hwave`` stops with the first or the second message. From a solver class, or with the check relaxed, the lines ``must be greater than`` and ``must be smaller than`` are warnings that name the key; without the relaxation the last line then stops the run. The ranges are ``T`` ≥ 0, ``IterationMax`` ≥ 0, ``EPS`` ≥ 0 and 0 ≤ ``Mix`` ≤ 1; UHFr also needs ``Nsite`` ≥ 1 (its last line is ``parameter range check failed.``). *Relaxable*, except ``Nsite``.
 
-  **What to do :** Correct the value of the key named in the warning.
+  **What to do :** Correct the value of the key named in the message.
 
   **Program :** UHFr, UHFk [error]
 
@@ -343,7 +385,9 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 Lattice (UHFk, RPA, FLEX)
 -------------------------
 
-- ``CellShape is missing. abort``
+- ``[mode.param] CellShape must be given for`` *mode*\ ``.``
+
+  ``CellShape is missing. abort``
 
   ``Lattice initialization failed: 'CellShape' not found.``
 
@@ -353,7 +397,9 @@ Lattice (UHFk, RPA, FLEX)
 
   **Program :** UHFk; RPA, FLEX [error]
 
-- ``SubShape is not compatible with CellShape. abort``
+- ``[mode.param] SubShape is not compatible with CellShape:`` *SubShape* ``does not divide`` *CellShape*\ ``.``
+
+  ``SubShape is not compatible with CellShape. abort``
 
   ``SubShape is not compatible with CellShape.``
 
@@ -363,7 +409,15 @@ Lattice (UHFk, RPA, FLEX)
 
   **Program :** UHFk; RPA, FLEX [error]
 
-- ``dimension of CellShape must be one, two, or three.``
+- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.`` (the first three messages also name ``SubShape``)
+
+  ``[mode.param] CellShape must have three entries in UHFk, got`` *value*\ ``.``
+
+  ``[mode.param] CellShape must have one, two or three entries, got`` *value*\ ``.``
+
+  ``[mode.param] SubShape =`` *SubShape* ``and CellShape =`` *CellShape* ``must have the same number of entries.``
+
+  ``dimension of CellShape must be one, two, or three.``
 
   ``invalid CellShape.``
 
@@ -373,9 +427,9 @@ Lattice (UHFk, RPA, FLEX)
 
   **Cause :** ``CellShape`` or ``SubShape`` is not a list of one to three positive integers, or the two lists differ in length.
 
-  **What to do :** Write both as lists of positive integers of the same length.
+  **What to do :** Write both as lists of positive integers of the same length; UHFk needs three entries in each.
 
-  **Program :** RPA, FLEX [error]
+  **Program :** UHFk, RPA, FLEX [error]
 
 .. _troubleshooting_files:
 
@@ -766,15 +820,21 @@ Parameters
 
   ``both Ncond and filling are specified``
 
+  ``[mode.param] both Ncond (or Nelec) and filling are specified; give one of them.``
+
   **Cause :** The filling must be given in exactly one way: ``mu``, ``Ncond`` (or ``Nelec``), or ``filling``.
 
   **What to do :** Keep one of the three keys.
 
   **Program :** RPA, FLEX [error]
 
-- ``T must be greater than zero: T=``\ *T*
+- ``[mode.param] T must be given for`` *mode*\ ``.``
 
-  **Cause :** ``T`` is zero, negative, or absent (the default is 0). RPA and FLEX work at a finite temperature.
+  ``[mode.param] T must be > 0, got`` *T*\ ``.``
+
+  ``T must be greater than zero: T=``\ *T*
+
+  **Cause :** ``T`` is zero, negative, or absent. RPA and FLEX work at a finite temperature.
 
   **What to do :** Set ``T`` greater than zero in ``[mode.param]``.
 
@@ -782,7 +842,7 @@ Parameters
 
 - ``value not integer``
 
-  **Cause :** In RPA and FLEX this message appears only when ``filling`` is given and ``T`` is zero or absent: the number of electrons is then rounded as at zero temperature, before ``T`` itself is examined.
+  **Cause :** In RPA and FLEX this message appears only when the solver class is used directly from Python, with ``filling`` and with ``T`` zero or absent: the number of electrons is then rounded as at zero temperature, before ``T`` itself is examined.
 
   **What to do :** Set ``T`` greater than zero.
 
@@ -790,15 +850,21 @@ Parameters
 
 - ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
+  ``[mode.param] Ncond must be > 0, got`` *value*\ ``.``
+
+  ``[mode.param] filling must be > 0.0 and < 1.0, got`` *value*\ ``.``
+
   **Cause :** The band is empty or completely filled (``filling = 0`` or ``1`` included). The chemical potential is searched for, which needs a partially filled band. *Nstate* is 2 × (number of cells) × (number of orbitals).
 
   **What to do :** Correct ``Ncond`` or ``filling``; or give ``mu`` directly.
 
   **Program :** RPA, FLEX [error]
 
-- ``Nmat must be greater than zero: Nmat=``\ *Nmat*
+- ``Nmat must be even: Nmat=``\ *Nmat*
 
-  ``Nmat must be even: Nmat=``\ *Nmat*
+  ``[mode.param] Nmat must be >= 2, got`` *Nmat*\ ``.``
+
+  ``Nmat must be greater than zero: Nmat=``\ *Nmat*
 
   **Cause :** ``Nmat``, the number of Matsubara frequencies, must be a positive even integer.
 
@@ -817,6 +883,8 @@ Parameters
 - ``calc_scheme must be specified for chi0q-only mode.``
 
   ``calc_type='ring+ladder' requires calc_scheme='general' or 'auto'.``
+
+  ``[mode] calc_type must be one of 'ring', 'ring+ladder', got`` *value*\ ``.``
 
   ``calc_type must be 'ring' or 'ring+ladder', got '``\ *value*\ ``'``
 
@@ -844,17 +912,21 @@ Parameters
 
 - ``matsubara_frequency =`` *value* ``is outside the range 0 ..`` *max* ``(Nmat =`` *Nmat*\ ``)``
 
+  ``matsubara_frequency =`` *value* ``is too long: a list is [index], [min, max] or [min, max, step].``
+
+  ``matsubara_frequency =`` *value* ``is wrong: the step must not be zero.``
+
   ``matsubara_frequency =`` *value*\ ``: a list is [index], [min, max] or [min, max, step]``
 
   ``matsubara_frequency =`` *value* ``selects no frequency``
 
   ``invalid value for matsubara_frequency``
 
-  **Cause :** ``matsubara_frequency`` selects the frequencies written to ``chi0q`` and ``chiq``. It is ``"all"``, ``"center"`` (the default), ``"none"``, one index, or a list of one to three integers; every index must lie in 0 ... ``Nmat`` − 1.
+  **Cause :** ``matsubara_frequency`` selects the frequencies written to ``chi0q`` and ``chiq``. It is ``"all"``, ``"center"`` (the default of RPA; ``"zero"`` means the same), ``"none"``, one index, or a list of one to three integers; every index must lie in 0 ... ``Nmat`` − 1. FLEX does not apply the key, but a wrong value is refused there as well.
 
   **What to do :** Correct the value.
 
-  **Program :** RPA [error]
+  **Program :** RPA, FLEX [error]
 
 - ``[mode.param]`` *keys*\ ``: FLEX-only key(s), ignored in mode '``\ *mode*\ ``'.``
 
@@ -897,9 +969,9 @@ Interaction input
 
 - ``Transfer not found``
 
-  **Cause :** ``[file.input.interaction]`` has no ``Transfer``. Unless the one-body part is supplied by ``trans_mod``, the run then ends with a Python error (``AttributeError``) in place of a message.
+  **Cause :** ``[file.input.interaction]`` has no ``Transfer``. ``hwave`` continues only when the one-body part is supplied by ``trans_mod`` or, in RPA, the susceptibility by ``chi0q_init``; otherwise it has stopped earlier with ``Transfer must be given``. When the solver class is used directly from Python without them, a Python error (``AttributeError``) follows.
 
-  **What to do :** Add ``Transfer``.
+  **What to do :** Add ``Transfer``, unless the run is meant to use ``trans_mod`` or ``chi0q_init``.
 
   **Program :** RPA, FLEX [warning]
 
@@ -1084,7 +1156,7 @@ During the calculation
 FLEX
 ----
 
-The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. A refusal in FLEX is a Python traceback or, for the checks that FLEX shares with RPA (for example the range of ``T`` and ``Ncond``), an ``ERROR`` line. Both end with exit status 1, and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
+The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. Wrong values that ``hwave`` finds before the run starts are reported as ``ERROR`` lines. A later refusal in FLEX is a Python traceback or, for some checks that FLEX shares with RPA, an ``ERROR`` line. All end with exit status 1, and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
 
 Convergence and the quality of the solution
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1167,6 +1239,8 @@ Parameters and scope
 - ``FLEX requires calc_scheme='reduced' or 'general', got '``\ *value*\ ``'.``
 
   ``FLEX does not support calc_type='ring+ladder' (the transverse ladder channel); FLEX general is ring-only. Use the default calc_type='ring' with calc_scheme='general'.``
+
+  ``[mode] calc_type must be 'ring', got`` *value*\ ``.``
 
   **Cause :** ``calc_scheme`` or ``calc_type`` of ``[mode]`` has a value that FLEX does not offer.
 
@@ -1314,9 +1388,11 @@ Memory, GPU and optional packages
 
   ``gpu_required=true but no usable CUDA device was found (``\ *detail*\ ``). Check the driver/runtime, or unset gpu_required to allow the CPU fallback.``
 
-  **Cause :** ``gpu = true`` was requested but the GPU cannot be used. By default the run warns and computes on the CPU; with ``gpu_required = true`` it stops.
+  ``[mode.param] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  **What to do :** Install CuPy for the CUDA version of the machine, or run with ``gpu = false``.
+  **Cause :** ``gpu = true`` was requested but the GPU cannot be used. By default the run warns and computes on the CPU; with ``gpu_required = true`` it stops. The last message is a warning of RPA and FLEX: ``gpu_required = true`` is given without ``gpu = true``.
+
+  **What to do :** Install CuPy for the CUDA version of the machine, or run with ``gpu = false``. For the last message, add ``gpu = true`` or remove ``gpu_required``.
 
   **Program :** RPA, FLEX, hwave_sc [error or warning]
 
