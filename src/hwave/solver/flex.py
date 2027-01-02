@@ -595,7 +595,7 @@ class FLEX(RPA):
             return default
         v = param["flex_hf_density_tol"]
         if (isinstance(v, bool) or not isinstance(v, numbers.Real)
-                or not np.isfinite(v) or float(v) <= 0.0):
+                or not np.isfinite(float(v)) or float(v) <= 0.0):
             raise ValueError(
                 "[mode.param] flex_hf_density_tol must be a finite number > 0 (the relative "
                 "Frobenius tolerance of the Hermitian symmetry rho_ab(r) = conj(rho_ba(-r)) "
@@ -818,7 +818,7 @@ class FLEX(RPA):
                 "longitudinal_bond_memory_cap_gb", None)
         else:
             cap = param.get("longitudinal_bond_memory_cap_gb", 8.0)
-            if isinstance(cap, bool) or not isinstance(cap, numbers.Real) or not np.isfinite(cap) or cap <= 0:
+            if isinstance(cap, bool) or not isinstance(cap, numbers.Real) or not np.isfinite(float(cap)) or cap <= 0:
                 raise ValueError("[mode.param] longitudinal_bond_memory_cap_gb must be a finite number > 0 (binary GiB), got {!r}".format(cap))
             out["longitudinal_bond_memory_cap_gb"] = float(cap)
         gf = param.get("longitudinal_bond_guard_freqs", "all")
@@ -873,7 +873,7 @@ class FLEX(RPA):
                 "\"auto\" or \"host\".")
         ct = param.get("longitudinal_bond_cond_tol", FLEX._GUARD_BOND_COND_TOL)
         if (isinstance(ct, bool) or not isinstance(ct, numbers.Real)
-                or not np.isfinite(ct) or not (0.0 < float(ct) < 1.0)):
+                or not np.isfinite(float(ct)) or not (0.0 < float(ct) < 1.0)):
             raise ValueError(
                 "[mode.param] longitudinal_bond_cond_tol must be a finite number in (0, 1) "
                 "(the conditioning floor of the enlarged bond RPA denominator, applied to "

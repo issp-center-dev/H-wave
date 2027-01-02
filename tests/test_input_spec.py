@@ -289,8 +289,9 @@ class TestTheList(unittest.TestCase):
         mix = input_spec.find("mode.param", "Mix")
         self.assertEqual((mix.for_program("UHFk").default, mix.for_program("FLEX").default),
                          (0.5, 0.2))
-        self.assertEqual((mix.for_program("UHFk").maximum, mix.for_program("FLEX").maximum),
-                         (1.0, None))
+        filling = input_spec.find("mode.param", "filling")
+        self.assertEqual((filling.for_program("UHFk").maximum,
+                          filling.for_program("FLEX").maximum), (1.0, None))
         for call in (lambda: mix.for_program("RPA"), lambda: input_spec.specs("mod"),
                      lambda: input_spec.find("mod", "mode"),
                      lambda: input_spec.specs("mode", "SC")):

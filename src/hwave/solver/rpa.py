@@ -27,7 +27,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 #import read_input_k
-from hwave import input_spec
+from hwave import input_spec, input_values
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.vertex_table import fierz_coefficients, ring_spin_table
@@ -69,6 +69,18 @@ SO_OFFSITE_INFO = (
     "off-site exchange use hwave_sc with [eliashberg] bond_channels = true "
     "or FLEX with [mode.param] "
     "longitudinal_bond_channels = true.")
+
+
+#: The refusal of ``calc_scheme = "squashed"`` (issue #144).
+SQUASHED_REMOVED = (
+    "calc_scheme='squashed' was removed in H-wave 2.0: it "
+    "computed the same susceptibility as calc_scheme='reduced' "
+    "at several times the cost, and the extra spin-resolved "
+    "slots of its output were structurally zero (issue #144). "
+    "Use calc_scheme='reduced'. The physics is identical; the "
+    "output layout changes from (l,q,s1,s2,a,s3,s4,b) to "
+    "(l,q,a,b) over generalized indices a = s*norb + orb. See "
+    "the migration note in the RPA output-file documentation.")
 
 
 def canonical_scheme_name(raw):
@@ -1749,15 +1761,7 @@ class RPA:
             # two share one bubble representation). Checked before
             # Lattice/Interaction construction so that no other validation
             # error can mask this message.
-            raise ValueError(
-                "calc_scheme='squashed' was removed in H-wave 2.0: it "
-                "computed the same susceptibility as calc_scheme='reduced' "
-                "at several times the cost, and the extra spin-resolved "
-                "slots of its output were structurally zero (issue #144). "
-                "Use calc_scheme='reduced'. The physics is identical; the "
-                "output layout changes from (l,q,s1,s2,a,s3,s4,b) to "
-                "(l,q,a,b) over generalized indices a = s*norb + orb. See "
-                "the migration note in the RPA output-file documentation.")
+            raise ValueError(SQUASHED_REMOVED)
 
         self.lattice = Lattice(self.param_mod)
         self.ham_info = Interaction(
@@ -2399,7 +2403,7 @@ class RPA:
                                       LONGITUDINAL_BOND_MEMORY_CAP_GB_DEFAULT)
         if (isinstance(_cap_gb, (bool, np.bool_))
                 or not isinstance(_cap_gb, numbers.Real)
-                or not np.isfinite(_cap_gb) or _cap_gb <= 0):
+                or not np.isfinite(float(_cap_gb)) or _cap_gb <= 0):
             raise ValueError(
                 "[mode.param] longitudinal_bond_memory_cap_gb must be a "
                 "finite number > 0 (binary GiB), got {!r}".format(_cap_gb))
@@ -6773,7 +6777,7 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     RuntimeError
         If input_dict is None.
     hwave.input_spec.InputError
-        If the names in input_dict are refused or the mode is not "RPA".
+        If a name or value in input_dict is refused or the mode is not "RPA".
         Nothing is written in this case.
 
     Notes
@@ -6804,7 +6808,7 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     if input_dict is None:
         raise RuntimeError("input_dict not passed")
 
-    input_dict = input_spec.checked(input_dict, "hwave", logger.name)
+    input_dict = input_values.checked(input_dict, "hwave", logger.name)
     mode = input_dict["mode"]["mode"]
     if mode != "RPA":
         raise input_spec.InputError([input_spec.Finding(

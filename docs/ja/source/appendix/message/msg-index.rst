@@ -18,7 +18,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ::
 
-     2027-01-01 10:58:48,790 ERROR qlms.uhfk: CellShape is missing. abort
+     2027-01-01 10:58:48,790 ERROR qlms: [mode.param] CellShape must be given for UHFk.
 
   プログラムは終了ステータス 1 で終わる。コロンの前の名前（\ ``qlms``\ 、\ ``qlms.uhfk``\ 、\ ``qlms.read_input``\ 、\ ``qlms.wan90`` など）は、問題を見つけたプログラムの部分を表す。下の項目に断りがない限り、結果のファイルは書かれない。
 
@@ -26,7 +26,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ::
 
-     ValueError: [file.output] values must be file names (strings); got energy = 3
+     ValueError: CoulombIntra in ./coulombintra.dat declares R=(0, 0, 1) orbitals (1, 1) = (8+0j): the documented operator is on-site and same-orbital (R = 0, a == b); off-site or inter-orbital entries belong in CoulombInter
 
   それより上の行は、検査がプログラムのどこにあるかを示すもので、入力を直すためには読まなくてよい。終了ステータスは 1 である。
 
@@ -129,6 +129,28 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
 
+- ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``.``
+
+  ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
+
+  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` は、ファイルを読む前に、選んだモードのすべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。（\ ``[eliashberg]`` は、それを読む対形成の計算が後で検査する。）この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
+
+  以下の節には、同じ値についてソルバーのクラスが出すメッセージも載せてある。それらは、クラスを Python から直接使ったときや、ほかのプログラムが使ったときに出る。
+
+  **対処 :** 値を直す。数と真偽値は引用符なしで書く。
+
+  **プログラム :** hwave [エラー]
+
+- ``[``\ *table*\ ``]`` *key* ``must be given for`` *mode*\ ``.``
+
+  ``[file.input.interaction] Transfer must be given for`` *mode* ``(or the one-body terms as [file.input] trans_mod).``
+
+  **原因 :** そのモードに欠かせないキーがない。
+
+  **対処 :** キーを加える。モードのパラメータファイルの節を参照。
+
+  **プログラム :** hwave [エラー]
+
 - ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
 
   **原因 :** 正しいキーだが、ほかのソルバーだけが読む。この警告は計算の最初に出る。
@@ -153,21 +175,25 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** Python から呼び出した QLMSkInput [エラー]
 
-- ``[file.output] values must be file names (strings); got`` *key = value*
+- ``[file.output]`` *key* ``must be a file name (a string), got`` *value*\ ``.``
 
-  **原因 :** ``[file.output]`` の出力ファイル名が文字列でない（たとえば ``energy = 3`` や ``green = true``\ ）。検査されるのは、その実行が書くファイルの名前だけである。
+  ``[file.output] values must be file names (strings); got`` *key = value*
+
+  **原因 :** ``[file.output]`` の出力ファイル名が文字列でない（たとえば ``energy = 3`` や ``green = true``\ ）。\ ``hwave`` は、その実行が書かないファイルの名前も含めて、すべての名前を検査する。
 
   **対処 :** 名前を引用符で囲む。出力をやめるには、そのキーを書かない。
 
   **プログラム :** UHFr, UHFk, RPA, FLEX [エラー]
 
-- ``the outputs`` *A* ``(``\ *path*\ ``) and`` *B* ``(``\ *path*\ ``) resolve to the same file, so one would overwrite the other;`` *remedy*
+- ``[``\ *table*\ ``]`` *key* ``(``\ *name*\ ``) is the same file as [``\ *table*\ ``]`` *key* ``(``\ *name*\ ``), so one would overwrite the other; choose different names.``
+
+  ``the outputs`` *A* ``(``\ *path*\ ``) and`` *B* ``(``\ *path*\ ``) resolve to the same file, so one would overwrite the other;`` *remedy*
 
   **原因 :** その実行の 2 つの出力が、同じファイルに書かれることになる。たとえば、UHFk の ``eigen`` と ``green`` に同じ名前を指定した場合（どちらにも拡張子 ``.npz`` が付く）。
 
   **対処 :** 2 つの出力に別の名前を付ける。
 
-  **プログラム :** UHFk, RPA, FLEX, hwave_sc [エラー]
+  **プログラム :** UHFr, UHFk, RPA, FLEX, hwave_sc [エラー]
 
 - ``[file.output] scf_status must be a file name (a string), or "" to disable the file; got`` *value*
 
@@ -179,15 +205,17 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFr, UHFk, RPA, FLEX [エラー]
 
-- ``Parameter '``\ *name*\ ``' should be boolean, not string. Use '``\ *name* ``= true' instead of '``\ *name* ``= "``\ *value*\ ``"'``
+- ``[mode] flag_fock must be a boolean (true or false), got`` *value*\ ``.``
+
+  ``Parameter '``\ *name*\ ``' should be boolean, not string. Use '``\ *name* ``= true' instead of '``\ *name* ``= "``\ *value*\ ``"'``
 
   ``Parameter '``\ *name*\ ``' has invalid value '``\ *value*\ ``'. Expected boolean (true/false).``
 
-  **原因 :** ``flag_fock`` が文字列で与えられている。\ ``"true"`` と ``"false"`` （\ ``yes`` / ``no``\ 、\ ``on`` / ``off``\ 、\ ``1`` / ``0`` も）は 1 つ目のメッセージ（警告）を出して受け入れられる。それ以外の文字列では実行が止まる。
+  **原因 :** ``flag_fock`` が真偽値でない（たとえば文字列である）。UHFk では、\ ``"true"`` と ``"false"`` （\ ``yes`` / ``no``\ 、\ ``on`` / ``off``\ 、\ ``1`` / ``0`` も）は 2 つ目のメッセージ（警告）を出して受け入れられる。それ以外の文字列では実行が止まる。UHFr は文字列を受け付けない。
 
   **対処 :** 真偽値を引用符なしで書く: ``flag_fock = true``\ 。
 
-  **プログラム :** UHFk [エラーまたは警告]
+  **プログラム :** UHFr, UHFk [エラーまたは警告]
 
 .. _troubleshooting_uhf_param:
 
@@ -196,11 +224,15 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
 *緩和可* と書いた検査は、\ ``[mode.param]`` に ``trustme_interaction_range = true`` を指定すると警告になる。そのとき実行の最初に ``TRUST-ME mode enabled. parameter checks are relaxed`` が出る。それ以外の検査は、どの場合にも実行を止める。
 
-- ``Neigher Ncond nor filling is specified.``
+- ``[mode.param] none of Ncond, Nelec and filling is specified.``
+
+  ``[mode.param] both Ncond (or Nelec) and filling are specified; give one of them.``
+
+  ``Neigher Ncond nor filling is specified.``
 
   ``Both Ncond and filling are specified.``
 
-  **原因 :** 電子数の指定は、\ ``Ncond`` （\ ``Nelec`` も同じキーとして読まれる）か ``filling`` のどちらか一方だけで行う。\ ``Ncond = 0`` は指定なしとして扱われる。（1 つ目のメッセージは、この綴りのまま表示される。）
+  **原因 :** 電子数の指定は、\ ``Ncond`` （\ ``Nelec`` も同じキーとして読まれる）か ``filling`` のどちらか一方だけで行う。\ ``Ncond = 0`` は指定なしとして扱われる。（3 つ目のメッセージは、この綴りのまま表示される。）
 
   **対処 :** ``Ncond`` か ``filling`` の一方だけを指定する。電子のない系は ``filling = 0`` と書く。
 
@@ -214,7 +246,9 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFr, UHFk [警告]
 
-- ``Parameter range check failed for filling``
+- ``[mode.param] filling must be >= 0.0 and <= 1.0, got`` *value*\ ``.``
+
+  ``Parameter range check failed for filling``
 
   **原因 :** ``filling`` が 0 から 1 の範囲にない。\ ``filling`` は、電子数を 1 粒子状態の数（軌道とサイトごとに 2）で割ったものなので、ハーフフィリングは ``0.5`` である。
 
@@ -234,7 +268,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
 - ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **原因 :** 電子数が負であるか、1 粒子状態の数 *Nstate* （2 × サイト数 × 軌道数。UHFk では ``CellShape`` のサイト）を超えている。\ *緩和可。*
+  **原因 :** 電子数が負であるか、1 粒子状態の数 *Nstate* （2 × サイト数 × 軌道数。UHFk では ``CellShape`` のサイト）を超えている。\ *緩和可。* ただし ``hwave`` は、負の値に対しては緩和していても ``[mode.param] Ncond must be >= 0, got`` *value*\ ``.`` を出して止まる。
 
   **対処 :** ``Ncond`` を直す。格子の大きさのほうが誤っている場合はそちらを直す。
 
@@ -256,7 +290,9 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFr, UHFk [エラー]
 
-- ``mode.param.2Sz must be an integer or "free": 2Sz=``\ *value*
+- ``[mode.param] 2Sz must be an integer or 'free', got`` *value*\ ``.``
+
+  ``mode.param.2Sz must be an integer or "free": 2Sz=``\ *value*
 
   **原因 :** ``2Sz`` が整数でない、数でない、または有限でない。このキーは全 :math:`S_z` の 2 倍である。不対電子 1 個は ``2Sz = 1`` になる。
 
@@ -264,11 +300,13 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFr, UHFk [エラー]
 
-- ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
+- ``[mode.param] 2Sz must be even(odd) when Ncond is even(odd): Ncond=``\ *Ncond*\ ``, 2Sz=``\ *2Sz*\ ``.``
+
+  ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
 
   ``mode.param.2Sz must be even(odd) when Ncond is even(odd): 2Sz=``\ *2Sz*\ ``, Ncond=``\ *Ncond* ``(from filling)``
 
-  **原因 :** ``2Sz`` と電子数の偶奇が合わないので、上向きと下向きの電子数に分けられない。1 つ目のメッセージの後に ``Parameter check failed for param_mod.`` が続く。\ *緩和可。*
+  **原因 :** ``2Sz`` と電子数の偶奇が合わないので、上向きと下向きの電子数に分けられない。2 つ目のメッセージの後に ``Parameter check failed for param_mod.`` が続く。\ *緩和可。*
 
   **対処 :** ``2Sz`` か電子数を 1 だけ変える。
 
@@ -282,15 +320,19 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFr, UHFk [エラー]
 
-- ``mode.param.``\ *key* ``must be greater than`` *value*\ ``.``
+- ``[mode.param]`` *key* ``must be >=`` *limit*\ ``, got`` *value*\ ``.``
+
+  ``[mode.param] Mix must be >= 0.0 and <= 1.0, got`` *value*\ ``.``
+
+  ``mode.param.``\ *key* ``must be greater than`` *value*\ ``.``
 
   ``mode.param.``\ *key* ``must be smaller than`` *value*\ ``.``
 
   ``Parameter range check failed for param_mod.``
 
-  **原因 :** パラメータが範囲の外にある。最初の行（警告）がキーを示し、最後の行で実行が止まる。範囲は ``T`` ≥ 0、\ ``IterationMax`` ≥ 0、\ ``EPS`` ≥ 0、0 ≤ ``Mix`` ≤ 1 である。UHFr ではさらに ``Nsite`` ≥ 1 が要る（最後の行は ``parameter range check failed.``\ ）。\ ``Nsite`` を除いて *緩和可。*
+  **原因 :** パラメータが範囲の外にある。\ ``hwave`` は 1 つ目または 2 つ目のメッセージを出して止まる。ソルバーのクラスを直接使ったときと、検査を緩和したときは、\ ``must be greater than`` と ``must be smaller than`` の行が警告として出て、キーを示す。緩和していなければ、続く最後の行で実行が止まる。範囲は ``T`` ≥ 0、\ ``IterationMax`` ≥ 0、\ ``EPS`` ≥ 0、0 ≤ ``Mix`` ≤ 1 である。UHFr ではさらに ``Nsite`` ≥ 1 が要る（最後の行は ``parameter range check failed.``\ ）。\ ``Nsite`` を除いて *緩和可。*
 
-  **対処 :** 警告に示されたキーの値を直す。
+  **対処 :** メッセージに示されたキーの値を直す。
 
   **プログラム :** UHFr, UHFk [エラー]
 
@@ -341,7 +383,9 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 格子（UHFk、RPA、FLEX）
 -----------------------
 
-- ``CellShape is missing. abort``
+- ``[mode.param] CellShape must be given for`` *mode*\ ``.``
+
+  ``CellShape is missing. abort``
 
   ``Lattice initialization failed: 'CellShape' not found.``
 
@@ -351,7 +395,9 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFk; RPA, FLEX [エラー]
 
-- ``SubShape is not compatible with CellShape. abort``
+- ``[mode.param] SubShape is not compatible with CellShape:`` *SubShape* ``does not divide`` *CellShape*\ ``.``
+
+  ``SubShape is not compatible with CellShape. abort``
 
   ``SubShape is not compatible with CellShape.``
 
@@ -361,7 +407,15 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFk; RPA, FLEX [エラー]
 
-- ``dimension of CellShape must be one, two, or three.``
+- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.`` （初めの 3 つのメッセージは ``SubShape`` についても出る）
+
+  ``[mode.param] CellShape must have three entries in UHFk, got`` *value*\ ``.``
+
+  ``[mode.param] CellShape must have one, two or three entries, got`` *value*\ ``.``
+
+  ``[mode.param] SubShape =`` *SubShape* ``and CellShape =`` *CellShape* ``must have the same number of entries.``
+
+  ``dimension of CellShape must be one, two, or three.``
 
   ``invalid CellShape.``
 
@@ -371,9 +425,9 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **原因 :** ``CellShape`` または ``SubShape`` が、1 個から 3 個の正の整数のリストでないか、2 つのリストの長さが違う。
 
-  **対処 :** 両方を、同じ長さの正の整数のリストとして書く。
+  **対処 :** 両方を、同じ長さの正の整数のリストとして書く。UHFk では、どちらも 3 個の整数が要る。
 
-  **プログラム :** RPA, FLEX [エラー]
+  **プログラム :** UHFk, RPA, FLEX [エラー]
 
 .. _troubleshooting_files:
 
@@ -764,15 +818,21 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   ``both Ncond and filling are specified``
 
+  ``[mode.param] both Ncond (or Nelec) and filling are specified; give one of them.``
+
   **原因 :** 占有の指定は、\ ``mu``\ 、\ ``Ncond`` （または ``Nelec``\ ）、\ ``filling`` のどれか 1 つだけで行う。
 
   **対処 :** 3 つのキーのうち 1 つだけを残す。
 
   **プログラム :** RPA, FLEX [エラー]
 
-- ``T must be greater than zero: T=``\ *T*
+- ``[mode.param] T must be given for`` *mode*\ ``.``
 
-  **原因 :** ``T`` が 0、負、または指定されていない（既定値は 0）。RPA と FLEX は有限温度で計算する。
+  ``[mode.param] T must be > 0, got`` *T*\ ``.``
+
+  ``T must be greater than zero: T=``\ *T*
+
+  **原因 :** ``T`` が 0、負、または指定されていない。RPA と FLEX は有限温度で計算する。
 
   **対処 :** ``[mode.param]`` で ``T`` を 0 より大きくする。
 
@@ -780,7 +840,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``value not integer``
 
-  **原因 :** RPA と FLEX では、このメッセージは ``filling`` を指定し、かつ ``T`` が 0 または指定されていないときにだけ出る。このとき、\ ``T`` 自体の検査より前に、電子数が絶対零度の場合と同じように丸められる。
+  **原因 :** RPA と FLEX では、このメッセージは、ソルバーのクラスを Python から直接使い、\ ``filling`` を指定し、かつ ``T`` が 0 または指定されていないときにだけ出る。このとき、\ ``T`` 自体の検査より前に、電子数が絶対零度の場合と同じように丸められる。
 
   **対処 :** ``T`` を 0 より大きくする。
 
@@ -788,15 +848,21 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
+  ``[mode.param] Ncond must be > 0, got`` *value*\ ``.``
+
+  ``[mode.param] filling must be > 0.0 and < 1.0, got`` *value*\ ``.``
+
   **原因 :** バンドが空であるか、完全に詰まっている（\ ``filling = 0`` や ``1`` を含む）。化学ポテンシャルを探索するので、部分的に詰まったバンドが要る。\ *Nstate* は 2 ×（セルの数）×（軌道の数）である。
 
   **対処 :** ``Ncond`` または ``filling`` を直す。あるいは ``mu`` を直接指定する。
 
   **プログラム :** RPA, FLEX [エラー]
 
-- ``Nmat must be greater than zero: Nmat=``\ *Nmat*
+- ``Nmat must be even: Nmat=``\ *Nmat*
 
-  ``Nmat must be even: Nmat=``\ *Nmat*
+  ``[mode.param] Nmat must be >= 2, got`` *Nmat*\ ``.``
+
+  ``Nmat must be greater than zero: Nmat=``\ *Nmat*
 
   **原因 :** 松原振動数の数 ``Nmat`` は、正の偶数でなければならない。
 
@@ -815,6 +881,8 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 - ``calc_scheme must be specified for chi0q-only mode.``
 
   ``calc_type='ring+ladder' requires calc_scheme='general' or 'auto'.``
+
+  ``[mode] calc_type must be one of 'ring', 'ring+ladder', got`` *value*\ ``.``
 
   ``calc_type must be 'ring' or 'ring+ladder', got '``\ *value*\ ``'``
 
@@ -842,17 +910,21 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``matsubara_frequency =`` *value* ``is outside the range 0 ..`` *max* ``(Nmat =`` *Nmat*\ ``)``
 
+  ``matsubara_frequency =`` *value* ``is too long: a list is [index], [min, max] or [min, max, step].``
+
+  ``matsubara_frequency =`` *value* ``is wrong: the step must not be zero.``
+
   ``matsubara_frequency =`` *value*\ ``: a list is [index], [min, max] or [min, max, step]``
 
   ``matsubara_frequency =`` *value* ``selects no frequency``
 
   ``invalid value for matsubara_frequency``
 
-  **原因 :** ``matsubara_frequency`` は、\ ``chi0q`` と ``chiq`` に書く振動数を選ぶ。値は ``"all"``\ 、\ ``"center"`` （既定）、\ ``"none"``\ 、1 個の添字、または 1 個から 3 個の整数のリストで、添字はすべて 0 ... ``Nmat`` − 1 になければならない。
+  **原因 :** ``matsubara_frequency`` は、\ ``chi0q`` と ``chiq`` に書く振動数を選ぶ。値は ``"all"``\ 、\ ``"center"`` （RPA の既定。\ ``"zero"`` も同じ意味）、\ ``"none"``\ 、1 個の添字、または 1 個から 3 個の整数のリストで、添字はすべて 0 ... ``Nmat`` − 1 になければならない。FLEX はこのキーを使わないが、誤った値は FLEX でも拒否される。
 
   **対処 :** 値を直す。
 
-  **プログラム :** RPA [エラー]
+  **プログラム :** RPA, FLEX [エラー]
 
 - ``[mode.param]`` *keys*\ ``: FLEX-only key(s), ignored in mode '``\ *mode*\ ``'.``
 
@@ -895,9 +967,9 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``Transfer not found``
 
-  **原因 :** ``[file.input.interaction]`` に ``Transfer`` がない。1 体部分が ``trans_mod`` で与えられていなければ、実行はこの後、メッセージではなく Python のエラー（\ ``AttributeError``\ ）で終わる。
+  **原因 :** ``[file.input.interaction]`` に ``Transfer`` がない。\ ``hwave`` が先へ進むのは、1 体部分が ``trans_mod`` で、または RPA で感受率が ``chi0q_init`` で与えられているときだけである。それ以外では、これより前に ``Transfer must be given`` を出して止まる。これらを与えずにソルバーのクラスを Python から直接使うと、この後 Python のエラー（\ ``AttributeError``\ ）になる。
 
-  **対処 :** ``Transfer`` を指定する。
+  **対処 :** ``trans_mod`` や ``chi0q_init`` を使うつもりでなければ、\ ``Transfer`` を指定する。
 
   **プログラム :** RPA, FLEX [警告]
 
@@ -1082,7 +1154,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 FLEX
 ----
 
-:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。FLEX が入力を拒否するときは Python のトレースバックになる。ただし、RPA と共通の検査（たとえば ``T`` や ``Ncond`` の範囲）では ``ERROR`` のログ行になる。どちらも終了ステータスは 1 で、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
+:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。\ ``hwave`` が計算の前に見つけた誤った値は、\ ``ERROR`` のログ行で報告される。その後に FLEX が入力を拒否するときは Python のトレースバックになるが、RPA と共通の検査の一部では ``ERROR`` のログ行になる。いずれも終了ステータスは 1 で、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
 
 収束と解の質
 ^^^^^^^^^^^^
@@ -1165,6 +1237,8 @@ FLEX
 - ``FLEX requires calc_scheme='reduced' or 'general', got '``\ *value*\ ``'.``
 
   ``FLEX does not support calc_type='ring+ladder' (the transverse ladder channel); FLEX general is ring-only. Use the default calc_type='ring' with calc_scheme='general'.``
+
+  ``[mode] calc_type must be 'ring', got`` *value*\ ``.``
 
   **原因 :** ``[mode]`` の ``calc_scheme`` または ``calc_type`` が、FLEX にない値になっている。
 
@@ -1312,9 +1386,11 @@ FLEX
 
   ``gpu_required=true but no usable CUDA device was found (``\ *detail*\ ``). Check the driver/runtime, or unset gpu_required to allow the CPU fallback.``
 
-  **原因 :** ``gpu = true`` が指定されたが、GPU を使えない。既定では警告を出して CPU で計算する。\ ``gpu_required = true`` では実行が止まる。
+  ``[mode.param] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  **対処 :** 計算機の CUDA のバージョンに合う CuPy をインストールするか、\ ``gpu = false`` で実行する。
+  **原因 :** ``gpu = true`` が指定されたが、GPU を使えない。既定では警告を出して CPU で計算する。\ ``gpu_required = true`` では実行が止まる。最後のメッセージは RPA と FLEX の警告で、\ ``gpu_required = true`` なのに ``gpu = true`` でないときに出る。
+
+  **対処 :** 計算機の CUDA のバージョンに合う CuPy をインストールするか、\ ``gpu = false`` で実行する。最後のメッセージに対しては、\ ``gpu = true`` を加えるか、\ ``gpu_required`` を外す。
 
   **プログラム :** RPA, FLEX, hwave_sc [エラーまたは警告]
 

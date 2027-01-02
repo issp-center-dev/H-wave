@@ -14,7 +14,7 @@ import hwave.solver.uhfr as sol_uhfr
 import hwave.solver.uhfk as sol_uhfk
 import hwave.solver.rpa as sol_rpa
 import hwave.solver.flex as sol_flex
-from hwave import input_spec
+from hwave import input_spec, input_values
 from requests.structures import CaseInsensitiveDict
 
 def report_unused_params(info_mode, solver, logger):
@@ -50,8 +50,9 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     RuntimeError
         If neither or both input_dict and input_file are provided
     hwave.input_spec.InputError
-        If a section or key is unknown or in the wrong table, or the mode is
-        missing or wrong; raised before anything is read or written
+        If a section or key is unknown or in the wrong table, the mode is
+        missing or wrong, or a value cannot be used; raised before anything is
+        read or written, with every problem that was found
     """
     # Validate input arguments
     if input_dict is None:
@@ -71,7 +72,7 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
 
     # From here on, sections and keys have the spelling of hwave.input_spec.
     # The result is a copy: the caller's input_dict is not changed.
-    input_dict = input_spec.checked(input_dict, "hwave", "qlms")
+    input_dict = input_values.checked(input_dict, "hwave", "qlms")
 
     # Initialize logging configuration
     info_log = input_dict.get("log", {})

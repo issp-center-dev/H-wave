@@ -4,7 +4,8 @@
 ``hwave_sc``, ``hwave_dos`` and ``hwave_tsweep`` read, with its type, its
 accepted values, its default and the programs that use it (GitHub issue
 #376). A new option must be added here; ``tests/test_input_spec.py`` compares
-the list with the sources.
+the list with the sources. :mod:`hwave.input_values` checks the values of an
+input of ``hwave`` against it before the solver starts.
 
 What the list says and does not say:
 
@@ -12,20 +13,21 @@ What the list says and does not say:
   and they do not check values alike. For one program an entry allows every
   value that at least one path that reads the key accepts, so that a check
   against the list refuses nothing that works. What a single path refuses stays
-  in that solver, and a comment here says so. Three things that pass today are
-  left out on purpose: values that pass only because
+  in that solver, and a comment here says so. Some values that a solver alone
+  would take are left out on purpose: values that pass only because
   ``trustme_interaction_range`` relaxes a check, values out of range that the
-  run does not use (ir_tol = 1 on uniform frequencies), and a fractional Nmat,
-  which the dynamic spin-orbital solver of hwave_sc cuts to an integer.
+  run does not use (ir_tol = 1 on uniform frequencies), a Mix outside 0 ... 1
+  and a negative EPS in FLEX, and a fractional Nmat, which the dynamic
+  spin-orbital solver of hwave_sc cuts to an integer.
 * Some values are accepted by a solver although they are of the wrong type, or
   are read as another value: numbers and booleans in quotes, any string where
   its truth value is used, a word outside ``choices`` that selects some
   branch. They are not in ``kind`` and ``choices``; a comment names them.
 * A floating-point number with an integral value (``4.0``) counts as an
-  integer for ``"int"``, although several solvers still refuse it
-  (IterationMax, Nsite, RndSeed, Nmat, the shapes, the shell limits of
-  ``[mode.param]``, matsubara_frequency and orbital_site). A list of integers follows the
-  same rule.
+  integer for ``"int"``, although several solvers refuse it (IterationMax,
+  Nsite, RndSeed, Nmat, the shapes, the shell limits of ``[mode.param]``,
+  matsubara_frequency and orbital_site); ``hwave`` converts it before its
+  solver starts. A list of integers follows the same rule.
 * ``used_by`` names the programs whose run the key can change. A program that
   reads a key only to store it, or to warn that it has no effect, is not named.
 * An entry describes one key. Rules between keys ("exactly one of ``mu``,
@@ -156,6 +158,10 @@ def _by(*groups):
     return {program: value for programs, value in groups for program in programs}
 
 
+# The comments on values describe the solvers. Of these values, the check of
+# hwave (hwave.input_values) lets only those pass that are listed, and for the
+# switches the words and numbers named there.
+
 # ---------------------------------------------------------------- [mode]
 # flag_fock: UHFk also accepts 0/1 and words such as "true" and "off" (with a
 # warning), UHFr uses the truth value of whatever is given.
@@ -203,18 +209,17 @@ _PARAM = (
          "The numbers of unit cells along the three directions.",
          minimum=1, default=REQUIRED),
     # FLEX: a float below 1 is the threshold itself. UHFr and UHFk refuse a
-    # value so large that 10^(-EPS) is 0.
+    # value so large that 10^(-EPS) is 0. The solver of FLEX takes a negative
+    # value.
     _key("EPS", _UHF + _FLEX, "int|float",
-         "The convergence threshold is 10^(-EPS).",
-         minimum=_by((_UHF, 0), (_FLEX, None)), default=6),
+         "The convergence threshold is 10^(-EPS).", minimum=0, default=6),
     _key("IterationMax", _UHF + _FLEX, "int",
          "The largest number of self-consistency steps.",
          minimum=0, default=_by((_UHF, 20000), (_FLEX, 100))),
-    # FLEX does not check the range
+    # the solver of FLEX does not check the range
     _key("Mix", _UHF + _FLEX, "float",
          "The weight of the new solution in the update.",
-         minimum=_by((_UHF, 0.0), (_FLEX, None)),
-         maximum=_by((_UHF, 1.0), (_FLEX, None)),
+         minimum=0.0, maximum=1.0,
          default=_by((_UHF, 0.5), (_FLEX, 0.2))),
     # UHFr and UHFk treat 0 as "not given", and take a fractional number with
     # T > 0 and without 2Sz only

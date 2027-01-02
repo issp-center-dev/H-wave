@@ -13,6 +13,7 @@ import pytest
 import tomli
 
 import hwave.qlms
+from tests.solver_checks import solver_checks_only
 
 CASES = {"UHFr": "tests/uhfr/coulombintra", "UHFk": "tests/uhfk/CoulombIntra"}
 
@@ -51,6 +52,7 @@ def _energy(tmp_path):
 @pytest.mark.parametrize("trustme", [False, True])
 @pytest.mark.parametrize("number", [
     {"filling": 0.33, "Ncond_round_mode": "as-is"}, {"Ncond": 10.5}])
+@solver_checks_only()
 def test_noninteger_number_is_refused_at_zero_t(
         mode, trustme, number, tmp_path, caplog):
     params = _params(mode, tmp_path, T=0.0, **number)
@@ -120,6 +122,7 @@ def test_uhfr_fij_with_fixed_2sz(ncond, written, tmp_path, caplog):
     assert ("Ne should be even for calculating fij" in caplog.text) != written
 
 
+@solver_checks_only()
 def test_unknown_initial_mode_is_refused(tmp_path, caplog):
     """#490: a misspelled value used to start from zeros."""
     params = _params("UHFk", tmp_path)

@@ -397,9 +397,10 @@ def write_input(model, directory, mode, *, magnetic_cell=None, eliashberg=None,
         removes a key of the preset. Keys that follow from the model or from
         another argument, and keys with which a solver would ignore or
         replace a part of the model, are refused in any case of letters, as
-        is ``calc_scheme = "reduced"`` where it is not exact. Other keys are
-        passed on as they are: **an unknown or misspelt key is not
-        detected.**
+        is ``calc_scheme = "reduced"`` where it is not exact. An unknown
+        or misspelt key, or one in the wrong table, is refused as well, and so
+        is a value that TOML cannot hold. H-wave checks the other values when
+        it starts.
     overwrite : bool
         Replace the input files in a directory that is not empty. Input
         files of an earlier model that this one does not need are removed;

@@ -16,11 +16,13 @@ import numpy as np
 import hwave.qlms as qlms
 import hwave.sc as sc
 import hwave.tsweep as tsweep
+from hwave.input_spec import InputError
 from hwave.solver.eliashberg import dynamic
 from hwave.solver.flex import FLEX
 from hwave.solver.rpa import RPA
 from hwave.solver.uhfk import UHFk
 from hwave.solver.uhfr import UHFr
+from tests.solver_checks import solver_checks_only
 from tests.test_qlms_run_result import _tiny_hubbard_flex_input
 from tests.test_sc_spin_orbital import _quiet
 from tests.test_uhf_scf_status import _input as _uhf_input
@@ -58,15 +60,25 @@ class TestHwave(_Base):
         config["mode"]["param"].update(param)
         return config
 
-    def _refused(self, config, *labels):
+    def _refused(self, config, *labels, late=False):
+        """By ``hwave``, and by the solver itself. Names that are all given in
+        the input are refused before the output directory is made; with
+        ``late`` one is a name that only the solver knows."""
         solver = _SOLVER[config["mode"]["mode"]]
-        with mock.patch.object(solver, "solve") as solve, \
+        if self.out.exists():
+            self.out.rmdir()    # empty, left by the case before
+        with _quiet(), self.assertRaisesRegex(ValueError, "same file") as early:
+            qlms.run(input_dict=config)
+        self.assertEqual(isinstance(early.exception, InputError), not late)
+        self.assertEqual(self.out.exists(), late)
+        with mock.patch.object(solver, "solve") as solve, solver_checks_only(), \
                 mock.patch.object(solver, "save_results") as save, _quiet(), \
                 self.assertRaisesRegex(ValueError, _SAME) as cm:
             qlms.run(input_dict=config)
         solve.assert_not_called()
         save.assert_not_called()
         for label in labels:
+            self.assertIn(label, str(early.exception))
             self.assertIn(label, str(cm.exception))
         self.assertEqual(os.listdir(self.out), [])
 
@@ -92,7 +104,8 @@ class TestHwave(_Base):
                 ({"energy": "h_Transfer.dat", "export_hamiltonian": "h_"},
                  ("energy", "export_hamiltonian"))):
             with self.subTest(output=output):
-                self._refused(self._input("UHFk", output), *labels)
+                self._refused(self._input("UHFk", output), *labels,
+                              late="export_hamiltonian" in output)
         self._accepted(self._input("UHFk", {
             "energy": "same", "eigen": "same", "green": "green", "rpa": "rpa",
             "export_hamiltonian": "h_"}))
@@ -135,7 +148,7 @@ class TestHwave(_Base):
                 with self.subTest(scheme=scheme, param=param, output=output):
                     config = self._input("FLEX", output, **param)
                     config["mode"]["calc_scheme"] = scheme
-                    self._refused(config, *(k for k in output))
+                    self._refused(config, *output, late="chiq_s" in output.values())
             config = self._input("FLEX", {k: k for k in (
                 "energy", "sigma", "green", "chi0q", "chiq")}, **param)
             config["mode"]["calc_scheme"] = scheme
@@ -150,12 +163,15 @@ class TestHwave(_Base):
         name = "longitudinal_bond_chi_s_w.npy"
         param = {"flex_hartree_fock": True, "longitudinal_bond_channels": True,
                   "longitudinal_bond_output_full": True}
-        for layout, check in (("sidecar", self._refused), ("npz", self._accepted)):
+        for layout in ("sidecar", "npz"):
             with self.subTest(layout=layout):
                 config = self._input("FLEX", {"energy": name}, **param,
                                      longitudinal_bond_output_layout=layout)
                 config["mode"]["calc_scheme"] = "general"
-                check(config)
+                if layout == "sidecar":
+                    self._refused(config, late=True)
+                else:
+                    self._accepted(config)
 
     def test_rpa_save_results_called_directly(self):
         config = self._input("RPA", {"chi0q": "chi0q", "chiq": "chiq"})
@@ -197,7 +213,7 @@ class TestHwave(_Base):
              str(self.tmp / "input.toml")], cwd=self.tmp, capture_output=True, text=True,
             env=dict(os.environ, PYTHONPATH=os.path.join(_ROOT, "src")), timeout=600)
         self.assertNotEqual(run.returncode, 0)
-        self.assertIn(_SAME, run.stderr)
+        self.assertIn("is the same file as", run.stderr)
         self.assertEqual(self._contents(), before)
 
 

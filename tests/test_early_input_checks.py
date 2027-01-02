@@ -21,6 +21,7 @@ from hwave.solver.flex import FLEX
 from hwave.solver.rpa import RPA
 from hwave.solver.uhfk import UHFk
 from hwave.solver.uhfr import UHFr
+from tests.solver_checks import solver_checks_only
 
 AXES = "1.0 0.0 0.0\n0.0 1.0 0.0\n0.0 0.0 1.0\n"
 CENTER = "0.0 0.0 0.0\n"
@@ -111,6 +112,7 @@ class EarlyInputChecks(unittest.TestCase):
         self.assertEqual(cm.exception.code, 1)
         self.assertIn(text, "\n".join(log.output))
 
+    @solver_checks_only()
     def test_ncond_out_of_range_refused(self):
         for mode in ("UHFr", "UHFk"):
             for ncond in (-1, 9, 1000):
@@ -156,6 +158,7 @@ class EarlyInputChecks(unittest.TestCase):
                         self._assert_refused(mode, param, "2Sz must be even(odd)",
                                              drop=("Ncond",))
 
+    @solver_checks_only()
     def test_fractional_electrons_with_fixed_2sz_refused(self):
         # 3.5 electrons: neither spin sector can hold its share
         filling = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
@@ -177,6 +180,7 @@ class EarlyInputChecks(unittest.TestCase):
                     self._assert_refused(mode, {"Ncond": ncond, "2Sz": 0},
                                          "Ncond must be an integer")
 
+    @solver_checks_only()
     def test_2sz_that_is_not_an_integer_refused(self):
         # 1.5 leaves the same remainder as 3.5 electrons do
         filling = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
@@ -240,6 +244,7 @@ class EarlyInputChecks(unittest.TestCase):
 
     # --- [file.output] names -----------------------------------------------
 
+    @solver_checks_only()
     def test_output_name_that_is_not_a_string_refused_before_solve(self):
         for mode, cls in SOLVERS.items():
             for key in cls._output_name_keys:
@@ -255,6 +260,7 @@ class EarlyInputChecks(unittest.TestCase):
                             params["mode"]["calc_scheme"] = "general"
                         self._reaches_solve(mode, params)
 
+    @solver_checks_only()
     def test_unused_bond_archive_name_is_not_looked_at(self):
         self.assertTrue(self._reaches_solve("FLEX", self._input(
             "FLEX", output={"longitudinal_bond": False})))
@@ -266,10 +272,12 @@ class EarlyInputChecks(unittest.TestCase):
         params["mode"]["calc_scheme"] = "general"
         self.assertTrue(self._reaches_solve("FLEX", params))
 
+    @solver_checks_only()
     def test_every_bad_name_is_reported(self):
         with self.assertRaisesRegex(ValueError, r"chiq = 1, chi0q = 2"):
             self._reaches_solve("RPA", self._input("RPA", output={"chi0q": 2, "chiq": 1}))
 
+    @solver_checks_only()
     def test_rpa_module_run_refuses_before_solve(self):
         with mock.patch.object(RPA, "solve", side_effect=_Stop), \
                 self.assertRaisesRegex(ValueError, "chiq = 3"):
@@ -297,6 +305,7 @@ class EarlyInputChecks(unittest.TestCase):
         self.assertEqual(params, given)
         self.assertTrue(os.path.isdir(output))
 
+    @solver_checks_only()
     def test_unused_chiq_name_is_not_looked_at(self):
         for value in (False, "chiq"):
             params = self._input("RPA", output={"chiq": value})
@@ -311,6 +320,9 @@ class EarlyInputChecks(unittest.TestCase):
             for key in cls._output_name_keys:
                 params = self._input(mode, output={key: pathlib.Path("out")})
                 with self.subTest(mode=mode, key=key):
+                    # hwave passes its string to the solver
+                    self.assertTrue(self._reaches_solve(mode, params))
+                with self.subTest(mode=mode, key=key, check="solver"), solver_checks_only():
                     if key in affix:
                         # joined to a generated prefix or suffix when written
                         with self.assertRaisesRegex(ValueError, key + " = "):
@@ -329,6 +341,26 @@ class EarlyInputChecks(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertTrue(self._reaches_solve(mode, self._input(
                     mode, output={k: k + "_out" for k in cls._output_name_keys})))
+
+    # --- the check of hwave, before a solver exists ------------------------
+
+    def test_refused_before_the_output_directory_is_made(self):
+        """Also a name that the run would not use."""
+        cases = [(mode, {key: value}, None, key) for mode in ("UHFr", "UHFk")
+                 for key, value in (("Ncond", -1), ("Ncond", float("nan")), ("2Sz", 1.5),
+                                    ("2Sz", "0"), ("2Sz", True))]
+        cases += [(mode, None, {key: value}, key) for mode, cls in SOLVERS.items()
+                  for key in cls._output_name_keys for value in (3, True, ["a"])]
+        for mode, param, output, key in cases:
+            with self.subTest(mode=mode, param=param, output=output):
+                with self.assertRaises(InputError) as cm:
+                    qlms.run(input_dict=self._input(mode, param, output))
+                self.assertEqual([f.key for f in cm.exception.findings], [key])
+                self.assertFalse(os.path.exists(os.path.join(self.dir, "output")))
+        for run in (qlms.run, sol_rpa.run):
+            with self.subTest(run=run.__module__), self.assertRaises(InputError) as cm:
+                run(input_dict=self._input("RPA", output={"chi0q": 2, "chiq": 1}))
+            self.assertEqual({f.key for f in cm.exception.findings}, {"chi0q", "chiq"})
 
 
 if __name__ == "__main__":

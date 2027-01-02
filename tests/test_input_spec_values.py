@@ -1,7 +1,11 @@
 """The values that ``hwave.input_spec`` lists against those the programs
 accept (issue #376): every program is run on a chain of four sites, once per
 key, value and path, with values at and just outside the listed bounds, the
-choices, also in another case, and an unknown one."""
+choices, also in another case, and an unknown one.
+
+``hwave`` checks the values against the list before its solver starts. Here
+that check is left out of the runs, so that the list is compared with the
+solvers, and is called by itself on the same inputs."""
 import contextlib
 import copy
 import io
@@ -11,9 +15,10 @@ import shutil
 import tempfile
 import unittest
 import warnings
+from unittest import mock
 from importlib.util import find_spec
 
-from hwave import input_spec
+from hwave import input_spec, input_values
 
 E, P, I = "eliashberg", "mode.param", "file.input.interaction"
 _UHF, _PH = ("UHFr", "UHFk"), ("RPA", "FLEX")
@@ -160,12 +165,16 @@ _EXTRA = {
     (P, "matsubara_frequency"): (0, 7, [0], [0, 3], [3, 0, -1]),
     (P, "orbital_site"): ([0], [1]),
     (P, "fft_workers"): (0, -1),
+    (P, "longitudinal_bond_memory_cap_gb"): (10**30,),
     (E, "fft_workers"): (0, -1),
 }
 
 #: Accepted by a program and not listed on purpose, as the comments of the
-#: list say: a word that selects some branch instead of being refused.
+#: list say: a word that selects some branch instead of being refused, and
+#: numbers that make no sense.
 _NOT_LISTED = {
+    (P, "EPS", "FLEX"): (-0.25,),
+    (P, "Mix", "FLEX"): (-0.25, 1.25),
     ("mode", "calc_scheme", "RPA"): ("no-such-word",),
     (E, "chi0q_tensor", "hwave_sc"): ("no-such-word", "AUTO", "REDUCED"),
 }
@@ -200,14 +209,15 @@ _LISTED_ONLY = {
 #: Left out: the result depends on rounding errors.
 _SKIPPED = {(E, "parity_leakage_tol"): (0,)}
 
-#: Integer keys that refuse a floating-point number with an integral value.
+#: Integer keys whose solvers refuse a floating-point number with an integral
+#: value.
 _NO_INTEGRAL_FLOAT = {
     (P, name) for name in (
         "CellShape", "SubShape", "IterationMax", "Nsite", "Nmat", "RndSeed",
         "longitudinal_bond_freq_batch", "longitudinal_bond_max_shells",
         "matsubara_frequency", "orbital_site", "transverse_bond_max_shells")}
 
-#: What the switches accept besides true and false: "yes", 1, an unknown word.
+#: What the switches of the solvers accept besides true and false: "yes", 1, an unknown word.
 _STRICT, _WORDS, _NUMBERS, _ANY = "", "w", "wn", "wna"
 _BOOLEANS = {
     ("mode", "enable_spin_orbital"): _NUMBERS,
@@ -224,6 +234,9 @@ _BOOLEANS.update({(E, name): _WORDS for name in ("bond_channels", "bond_diagnost
 _BOOLEANS[E, "g2_tail"] = _NUMBERS
 _BOOLEANS[P, "flex_sigma_hermitian_projection"] = _NUMBERS
 _BOOLEANS["file.output", "chi_full"] = _NUMBERS
+
+#: The switches whose truth value is used: even "no" would mean true.
+_TRUTH_VALUES = {"strict_hermite", "trustme_interaction_range", ("flag_fock", "UHFr")}
 
 _HEADER = "=====\nN {}\n=====\n=====\n=====\n"
 
@@ -393,7 +406,8 @@ class _Runs:
                 if program == "hwave_sc":
                     calc_eliashberg(run)
                 else:
-                    qlms.run(input_dict=run)
+                    with mock.patch.object(input_values, "checked", input_spec.checked):
+                        qlms.run(input_dict=run)
         except (Exception, SystemExit) as exc:
             return "{}: {}".format(type(exc).__name__, exc)
         # a failure of the pairing step does not end a FLEX run
@@ -430,6 +444,17 @@ class _Runs:
             else:
                 messages.append("{}: {}".format(path, message[:200]))
         return paths, messages
+
+    def refused(self, program, table, key, value):
+        """The paths for which the check of ``hwave`` refuses this ``value``,
+        under whatever key."""
+        paths = []
+        for path in _READ_BY[table, key][program]:
+            run = self.with_value(program, path, table, key, value)
+            findings = input_values.check_settings(run, "hwave")[1]
+            if any(f.level == "error" for f in findings):
+                paths.append(path)
+        return paths
 
 
 def _allows(spec, value):
@@ -501,7 +526,10 @@ class TestValues(unittest.TestCase):
         self.assertEqual(used, existing)
         for program, path in sorted(existing):
             with self.subTest(program=program, path=path):
-                self.assertIsNone(self.runs.error(program, self.runs.inputs[program][path]))
+                run = self.runs.inputs[program][path]
+                self.assertIsNone(self.runs.error(program, run))
+                if program != "hwave_sc":
+                    self.assertEqual(input_values.check_settings(run, "hwave"), (run, []))
 
     def test_covered_keys(self):
         """Every key but the names of files and tables is tested or named in
@@ -544,6 +572,13 @@ class TestValues(unittest.TestCase):
                             self.assertTrue(paths, messages)
                         else:
                             self.assertFalse(paths)
+                        if program == "hwave_sc" or table == E:    # not checked there
+                            continue
+                        refused = self.runs.refused(program, table, key, value)
+                        if not listed:
+                            self.assertEqual(refused, list(programs[program]))
+                        else:    # nothing that the solver takes is refused
+                            self.assertEqual(set(refused) & set(paths), set())
         self.assertEqual(used, set(_NOT_LISTED))
 
     def test_integral_floats(self):
@@ -569,6 +604,13 @@ class TestValues(unittest.TestCase):
                         self.assertNotIn(programs[program][0], paths)
                     else:
                         self.assertTrue(paths, messages)
+                    if program != "hwave_sc" and table != E:
+                        self.assertEqual(self.runs.refused(program, table, key, value), [])
+                        # the solver takes what the check makes of it
+                        for path in {programs[program][0], *paths}:
+                            tables, _ = input_values.check_settings(
+                                self.runs.with_value(program, path, table, key, value), "hwave")
+                            self.assertIsNone(self.runs.error(program, tables), path)
 
     def test_booleans(self):
         """True and false for every switch, and what else it accepts."""
@@ -588,6 +630,18 @@ class TestValues(unittest.TestCase):
                     paths, messages = self.runs.accepting(program, table, key, value)
                     with self.subTest(table=table, key=key, program=program, value=value):
                         self.assertEqual(bool(paths), expected, messages)
+                        # a word only where the solver knows it as a word
+                        if program == "hwave_sc" or table == E:
+                            continue
+                        if value != "no-such-word":
+                            if value == "yes" and (key in _TRUTH_VALUES or
+                                                   (key, program) in _TRUTH_VALUES):
+                                expected = False
+                        else:
+                            expected = False
+                        self.assertEqual(
+                            self.runs.refused(program, table, key, value),
+                            [] if expected else list(_READ_BY[table, key][program]))
 
     def test_continuation(self):
         from hwave.tsweep import build_ladder

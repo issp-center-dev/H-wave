@@ -13,6 +13,7 @@ from hwave.sc import calc_eliashberg
 from tests.bit_identity import same_values
 from tests.initial_reference_capture import dump_toml
 from tests.test_config_key_placement import _tiny_flex_input
+from tests.solver_checks import solver_checks_only
 
 NMAT = 16
 _UNSET = "matsubara_frequency is not set"
@@ -172,6 +173,7 @@ class TestDefaultFrequency(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "needs the static frequency"):
                     results.chi_peak(sc)
 
+    @solver_checks_only()
     def test_index_outside_the_grid_is_refused(self):
         for value, msg in (
                 ([0, NMAT], r"\[0, 16\] is outside the range 0 \.\. 15 \(Nmat = 16\)"),
