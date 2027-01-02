@@ -133,7 +133,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` は、ファイルを読む前に、選んだモードのすべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
+  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` は、ファイルを読む前に、選んだモードのすべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。（\ ``[eliashberg]`` は、それを読む対形成の計算が後で検査する。）この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
 
   以下の節には、同じ値についてソルバーのクラスが出すメッセージも載せてある。それらは、クラスを Python から直接使ったときや、ほかのプログラムが使ったときに出る。
 
@@ -268,7 +268,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
 - ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **原因 :** 電子数が負であるか、1 粒子状態の数 *Nstate* （2 × サイト数 × 軌道数。UHFk では ``CellShape`` のサイト）を超えている。\ *緩和可。*
+  **原因 :** 電子数が負であるか、1 粒子状態の数 *Nstate* （2 × サイト数 × 軌道数。UHFk では ``CellShape`` のサイト）を超えている。\ *緩和可。* ただし ``hwave`` は、負の値に対しては緩和していても ``[mode.param] Ncond must be >= 0, got`` *value*\ ``.`` を出して止まる。
 
   **対処 :** ``Ncond`` を直す。格子の大きさのほうが誤っている場合はそちらを直す。
 
@@ -330,7 +330,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ``Parameter range check failed for param_mod.``
 
-  **原因 :** パラメータが範囲の外にある。\ ``hwave`` は 1 つ目のメッセージを出して止まる。ソルバーのクラスを直接使ったときと、検査を緩和したときは、\ ``must be greater than`` と ``must be smaller than`` の行が警告として出て、キーを示す。緩和していなければ、続く最後の行で実行が止まる。範囲は ``T`` ≥ 0、\ ``IterationMax`` ≥ 0、\ ``EPS`` ≥ 0、0 ≤ ``Mix`` ≤ 1 である。UHFr ではさらに ``Nsite`` ≥ 1 が要る（最後の行は ``parameter range check failed.``\ ）。\ ``Nsite`` を除いて *緩和可。*
+  **原因 :** パラメータが範囲の外にある。\ ``hwave`` は 1 つ目または 2 つ目のメッセージを出して止まる。ソルバーのクラスを直接使ったときと、検査を緩和したときは、\ ``must be greater than`` と ``must be smaller than`` の行が警告として出て、キーを示す。緩和していなければ、続く最後の行で実行が止まる。範囲は ``T`` ≥ 0、\ ``IterationMax`` ≥ 0、\ ``EPS`` ≥ 0、0 ≤ ``Mix`` ≤ 1 である。UHFr ではさらに ``Nsite`` ≥ 1 が要る（最後の行は ``parameter range check failed.``\ ）。\ ``Nsite`` を除いて *緩和可。*
 
   **対処 :** メッセージに示されたキーの値を直す。
 
@@ -407,7 +407,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **プログラム :** UHFk; RPA, FLEX [エラー]
 
-- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.``
+- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.`` （初めの 3 つのメッセージは ``SubShape`` についても出る）
 
   ``[mode.param] CellShape must have three entries in UHFk, got`` *value*\ ``.``
 
@@ -848,6 +848,8 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
+  ``[mode.param] Ncond must be > 0, got`` *value*\ ``.``
+
   ``[mode.param] filling must be > 0.0 and < 1.0, got`` *value*\ ``.``
 
   **原因 :** バンドが空であるか、完全に詰まっている（\ ``filling = 0`` や ``1`` を含む）。化学ポテンシャルを探索するので、部分的に詰まったバンドが要る。\ *Nstate* は 2 ×（セルの数）×（軌道の数）である。
@@ -918,7 +920,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
   ``invalid value for matsubara_frequency``
 
-  **原因 :** ``matsubara_frequency`` は、\ ``chi0q`` と ``chiq`` に書く振動数を選ぶ。値は ``"all"``\ 、\ ``"center"`` （既定）、\ ``"none"``\ 、1 個の添字、または 1 個から 3 個の整数のリストで、添字はすべて 0 ... ``Nmat`` − 1 になければならない。
+  **原因 :** ``matsubara_frequency`` は、\ ``chi0q`` と ``chiq`` に書く振動数を選ぶ。値は ``"all"``\ 、\ ``"center"`` （RPA の既定。\ ``"zero"`` も同じ意味）、\ ``"none"``\ 、1 個の添字、または 1 個から 3 個の整数のリストで、添字はすべて 0 ... ``Nmat`` − 1 になければならない。FLEX はこのキーを使わないが、誤った値は FLEX でも拒否される。
 
   **対処 :** 値を直す。
 
@@ -965,9 +967,9 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 
 - ``Transfer not found``
 
-  **原因 :** ``[file.input.interaction]`` に ``Transfer`` がない。1 体部分が ``trans_mod`` で与えられていなければ、実行はこの後、メッセージではなく Python のエラー（\ ``AttributeError``\ ）で終わる。
+  **原因 :** ``[file.input.interaction]`` に ``Transfer`` がない。\ ``hwave`` が先へ進むのは、1 体部分が ``trans_mod`` で、または RPA で感受率が ``chi0q_init`` で与えられているときだけである。それ以外では、これより前に ``Transfer must be given`` を出して止まる。これらを与えずにソルバーのクラスを Python から直接使うと、この後 Python のエラー（\ ``AttributeError``\ ）になる。
 
-  **対処 :** ``Transfer`` を指定する。
+  **対処 :** ``trans_mod`` や ``chi0q_init`` を使うつもりでなければ、\ ``Transfer`` を指定する。
 
   **プログラム :** RPA, FLEX [警告]
 
@@ -1152,7 +1154,7 @@ FLEX も同じパラメータとファイルを読むので、この節のメッ
 FLEX
 ----
 
-:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。FLEX が入力を拒否するときは Python のトレースバックになる。ただし、RPA と共通の検査（たとえば ``T`` や ``Ncond`` の範囲）では ``ERROR`` のログ行になる。どちらも終了ステータスは 1 で、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
+:ref:`troubleshooting_rpa` のメッセージは FLEX にも当てはまる。\ ``hwave`` が計算の前に見つけた誤った値は、\ ``ERROR`` のログ行で報告される。その後に FLEX が入力を拒否するときは Python のトレースバックになるが、RPA と共通の検査の一部では ``ERROR`` のログ行になる。いずれも終了ステータスは 1 で、出力ファイルは書かれない。収束しなかった実行は拒否ではない。終了ステータス 0 で終わり、すべての出力ファイルを書く。ファイルが解でないことを示すのは、警告と ``scf_status.dat`` （\ :ref:`subsec:scf_status_flex.dat`\ ）だけである。
 
 収束と解の質
 ^^^^^^^^^^^^
@@ -1235,6 +1237,8 @@ FLEX
 - ``FLEX requires calc_scheme='reduced' or 'general', got '``\ *value*\ ``'.``
 
   ``FLEX does not support calc_type='ring+ladder' (the transverse ladder channel); FLEX general is ring-only. Use the default calc_type='ring' with calc_scheme='general'.``
+
+  ``[mode] calc_type must be 'ring', got`` *value*\ ``.``
 
   **原因 :** ``[mode]`` の ``calc_scheme`` または ``calc_type`` が、FLEX にない値になっている。
 
@@ -1382,9 +1386,11 @@ FLEX
 
   ``gpu_required=true but no usable CUDA device was found (``\ *detail*\ ``). Check the driver/runtime, or unset gpu_required to allow the CPU fallback.``
 
-  **原因 :** ``gpu = true`` が指定されたが、GPU を使えない。既定では警告を出して CPU で計算する。\ ``gpu_required = true`` では実行が止まる。
+  ``[mode.param] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  **対処 :** 計算機の CUDA のバージョンに合う CuPy をインストールするか、\ ``gpu = false`` で実行する。
+  **原因 :** ``gpu = true`` が指定されたが、GPU を使えない。既定では警告を出して CPU で計算する。\ ``gpu_required = true`` では実行が止まる。最後のメッセージは RPA と FLEX の警告で、\ ``gpu_required = true`` なのに ``gpu = true`` でないときに出る。
+
+  **対処 :** 計算機の CUDA のバージョンに合う CuPy をインストールするか、\ ``gpu = false`` で実行する。最後のメッセージに対しては、\ ``gpu = true`` を加えるか、\ ``gpu_required`` を外す。
 
   **プログラム :** RPA, FLEX, hwave_sc [エラーまたは警告]
 

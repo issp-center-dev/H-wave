@@ -187,6 +187,10 @@ class TestValues(unittest.TestCase):
         self.assertEqual([(f.code, f.key) for f in findings], [("missing-key", "T")])
         self.assertNotIn("mu", tables["mode"]["param"])
         self.assertIn("mu", given["mode"]["param"])
+        given = _input("UHFk")
+        given["log"] = {"print_step": None, "print_check": None}
+        tables, findings = check_settings(given, "hwave")
+        self.assertEqual((tables["log"], findings), ({}, []))
 
     def test_keys_that_must_be_given(self):
         for solver, key in (("UHFr", "Nsite"), ("UHFk", "CellShape"), ("RPA", "CellShape"),
@@ -224,7 +228,7 @@ class TestValues(unittest.TestCase):
                 with self.subTest(key=key, value=value):
                     self.assertEqual(_found("UHFk", {"Mix": 2}, output={key: value}),
                                      [("out-of-range", "Mix"), ("wrong-type", key)])
-        for value in (two, np.array([1, 1]), {"a": 1}, b"a"):
+        for value in (two, np.array([1, 1]), {"a": 1}, b"a", 1.0):
             with self.subTest(value=value):
                 self.assertEqual(
                     _found("UHFk", {"T": -1, "Ncond": 7, "2Sz": 0,
@@ -245,6 +249,14 @@ class TestValues(unittest.TestCase):
             tables, findings = check_settings(
                 _input("UHFk", output={"energy": name, "green": "b"}), "hwave")
             self.assertEqual((findings, tables["file"]["output"]["energy"]), ([], "a"))
+        class BadPath(os.PathLike):
+            def __fspath__(self):
+                raise OSError("no such thing")
+
+        for key in ("path_to_output", "energy", "green"):
+            for name in (None, BadPath()):
+                with self.subTest(key=key, name=name):
+                    self.assertEqual(_found("UHFk", output={key: name}), [("wrong-type", key)])
         self.assertEqual(_found("UHFk", output={"path_to_output": AnyPath("")}),
                          [("unknown-value", "path_to_output")])
         self.assertEqual(_found("UHFk", {"EPS": 10 ** 5000, "Ncond": "16",

@@ -165,6 +165,7 @@ _EXTRA = {
     (P, "matsubara_frequency"): (0, 7, [0], [0, 3], [3, 0, -1]),
     (P, "orbital_site"): ([0], [1]),
     (P, "fft_workers"): (0, -1),
+    (P, "longitudinal_bond_memory_cap_gb"): (10**30,),
     (E, "fft_workers"): (0, -1),
 }
 
@@ -445,12 +446,13 @@ class _Runs:
         return paths, messages
 
     def refused(self, program, table, key, value):
-        """The paths for which the check of ``hwave`` refuses this ``value``."""
+        """The paths for which the check of ``hwave`` refuses this ``value``,
+        under whatever key."""
         paths = []
         for path in _READ_BY[table, key][program]:
             run = self.with_value(program, path, table, key, value)
             findings = input_values.check_settings(run, "hwave")[1]
-            if any((f.level, f.table, f.key) == ("error", table, key) for f in findings):
+            if any(f.level == "error" for f in findings):
                 paths.append(path)
         return paths
 
@@ -604,6 +606,11 @@ class TestValues(unittest.TestCase):
                         self.assertTrue(paths, messages)
                     if program != "hwave_sc" and table != E:
                         self.assertEqual(self.runs.refused(program, table, key, value), [])
+                        # the solver takes what the check makes of it
+                        for path in {programs[program][0], *paths}:
+                            tables, _ = input_values.check_settings(
+                                self.runs.with_value(program, path, table, key, value), "hwave")
+                            self.assertIsNone(self.runs.error(program, tables), path)
 
     def test_booleans(self):
         """True and false for every switch, and what else it accepts."""

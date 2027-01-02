@@ -2403,7 +2403,7 @@ class RPA:
                                       LONGITUDINAL_BOND_MEMORY_CAP_GB_DEFAULT)
         if (isinstance(_cap_gb, (bool, np.bool_))
                 or not isinstance(_cap_gb, numbers.Real)
-                or not np.isfinite(_cap_gb) or _cap_gb <= 0):
+                or not np.isfinite(float(_cap_gb)) or _cap_gb <= 0):
             raise ValueError(
                 "[mode.param] longitudinal_bond_memory_cap_gb must be a "
                 "finite number > 0 (binary GiB), got {!r}".format(_cap_gb))

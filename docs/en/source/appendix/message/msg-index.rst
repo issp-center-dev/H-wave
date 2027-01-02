@@ -135,7 +135,7 @@ names the programs that print them.
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` compares every value of the chosen mode with the key list before it reads a file, also those that the run would not use, and reports all the problems at once. Nothing is written in this case. An integer may be written as ``8.0``.
+  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` compares every value of the chosen mode with the key list before it reads a file, also those that the run would not use, and reports all the problems at once. (``[eliashberg]`` is checked later, by the pairing step that reads it.) Nothing is written in this case. An integer may be written as ``8.0``.
 
   The messages of a solver class on the same values, which are listed in the following sections, appear when the class is used directly from Python or by another program.
 
@@ -270,7 +270,7 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
 - ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **Cause :** The number of electrons is negative or larger than the number of one-particle states *Nstate* (2 × sites × orbitals; in UHFk the sites are those of ``CellShape``). *Relaxable.*
+  **Cause :** The number of electrons is negative or larger than the number of one-particle states *Nstate* (2 × sites × orbitals; in UHFk the sites are those of ``CellShape``). *Relaxable*, except that ``hwave`` always stops for a negative number, with ``[mode.param] Ncond must be >= 0, got`` *value*\ ``.``
 
   **What to do :** Correct ``Ncond``, or the lattice size if that is what is wrong.
 
@@ -332,7 +332,7 @@ The checks marked *relaxable* become warnings when ``trustme_interaction_range =
 
   ``Parameter range check failed for param_mod.``
 
-  **Cause :** A parameter is outside its range. ``hwave`` stops with the first message. From a solver class, or with the check relaxed, the lines ``must be greater than`` and ``must be smaller than`` are warnings that name the key; without the relaxation the last line then stops the run. The ranges are ``T`` ≥ 0, ``IterationMax`` ≥ 0, ``EPS`` ≥ 0 and 0 ≤ ``Mix`` ≤ 1; UHFr also needs ``Nsite`` ≥ 1 (its last line is ``parameter range check failed.``). *Relaxable*, except ``Nsite``.
+  **Cause :** A parameter is outside its range. ``hwave`` stops with the first or the second message. From a solver class, or with the check relaxed, the lines ``must be greater than`` and ``must be smaller than`` are warnings that name the key; without the relaxation the last line then stops the run. The ranges are ``T`` ≥ 0, ``IterationMax`` ≥ 0, ``EPS`` ≥ 0 and 0 ≤ ``Mix`` ≤ 1; UHFr also needs ``Nsite`` ≥ 1 (its last line is ``parameter range check failed.``). *Relaxable*, except ``Nsite``.
 
   **What to do :** Correct the value of the key named in the message.
 
@@ -409,7 +409,7 @@ Lattice (UHFk, RPA, FLEX)
 
   **Program :** UHFk; RPA, FLEX [error]
 
-- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.``
+- ``[mode.param] CellShape must be >= 1, got`` *value*\ ``.`` (the first three messages also name ``SubShape``)
 
   ``[mode.param] CellShape must have three entries in UHFk, got`` *value*\ ``.``
 
@@ -850,6 +850,8 @@ Parameters
 
 - ``Ncond must satisfy 0 < Ncond < Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
+  ``[mode.param] Ncond must be > 0, got`` *value*\ ``.``
+
   ``[mode.param] filling must be > 0.0 and < 1.0, got`` *value*\ ``.``
 
   **Cause :** The band is empty or completely filled (``filling = 0`` or ``1`` included). The chemical potential is searched for, which needs a partially filled band. *Nstate* is 2 × (number of cells) × (number of orbitals).
@@ -920,7 +922,7 @@ Parameters
 
   ``invalid value for matsubara_frequency``
 
-  **Cause :** ``matsubara_frequency`` selects the frequencies written to ``chi0q`` and ``chiq``. It is ``"all"``, ``"center"`` (the default), ``"none"``, one index, or a list of one to three integers; every index must lie in 0 ... ``Nmat`` − 1.
+  **Cause :** ``matsubara_frequency`` selects the frequencies written to ``chi0q`` and ``chiq``. It is ``"all"``, ``"center"`` (the default of RPA; ``"zero"`` means the same), ``"none"``, one index, or a list of one to three integers; every index must lie in 0 ... ``Nmat`` − 1. FLEX does not apply the key, but a wrong value is refused there as well.
 
   **What to do :** Correct the value.
 
@@ -967,9 +969,9 @@ Interaction input
 
 - ``Transfer not found``
 
-  **Cause :** ``[file.input.interaction]`` has no ``Transfer``. Unless the one-body part is supplied by ``trans_mod``, the run then ends with a Python error (``AttributeError``) in place of a message.
+  **Cause :** ``[file.input.interaction]`` has no ``Transfer``. ``hwave`` continues only when the one-body part is supplied by ``trans_mod`` or, in RPA, the susceptibility by ``chi0q_init``; otherwise it has stopped earlier with ``Transfer must be given``. When the solver class is used directly from Python without them, a Python error (``AttributeError``) follows.
 
-  **What to do :** Add ``Transfer``.
+  **What to do :** Add ``Transfer``, unless the run is meant to use ``trans_mod`` or ``chi0q_init``.
 
   **Program :** RPA, FLEX [warning]
 
@@ -1154,7 +1156,7 @@ During the calculation
 FLEX
 ----
 
-The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. A refusal in FLEX is a Python traceback or, for the checks that FLEX shares with RPA (for example the range of ``T`` and ``Ncond``), an ``ERROR`` line. Both end with exit status 1, and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
+The messages of :ref:`troubleshooting_rpa` apply to FLEX as well. Wrong values that ``hwave`` finds before the run starts are reported as ``ERROR`` lines. A later refusal in FLEX is a Python traceback or, for some checks that FLEX shares with RPA, an ``ERROR`` line. All end with exit status 1, and no output file is written. A run that does not converge is not a refusal: it ends with exit status 0 and writes every output file, and only the warning and ``scf_status.dat`` (:ref:`subsec:scf_status_flex.dat`) tell that the files are not a solution.
 
 Convergence and the quality of the solution
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1237,6 +1239,8 @@ Parameters and scope
 - ``FLEX requires calc_scheme='reduced' or 'general', got '``\ *value*\ ``'.``
 
   ``FLEX does not support calc_type='ring+ladder' (the transverse ladder channel); FLEX general is ring-only. Use the default calc_type='ring' with calc_scheme='general'.``
+
+  ``[mode] calc_type must be 'ring', got`` *value*\ ``.``
 
   **Cause :** ``calc_scheme`` or ``calc_type`` of ``[mode]`` has a value that FLEX does not offer.
 
@@ -1384,9 +1388,11 @@ Memory, GPU and optional packages
 
   ``gpu_required=true but no usable CUDA device was found (``\ *detail*\ ``). Check the driver/runtime, or unset gpu_required to allow the CPU fallback.``
 
-  **Cause :** ``gpu = true`` was requested but the GPU cannot be used. By default the run warns and computes on the CPU; with ``gpu_required = true`` it stops.
+  ``[mode.param] gpu_required has no effect without gpu = true: the run uses the CPU.``
 
-  **What to do :** Install CuPy for the CUDA version of the machine, or run with ``gpu = false``.
+  **Cause :** ``gpu = true`` was requested but the GPU cannot be used. By default the run warns and computes on the CPU; with ``gpu_required = true`` it stops. The last message is a warning of RPA and FLEX: ``gpu_required = true`` is given without ``gpu = true``.
+
+  **What to do :** Install CuPy for the CUDA version of the machine, or run with ``gpu = false``. For the last message, add ``gpu = true`` or remove ``gpu_required``.
 
   **Program :** RPA, FLEX, hwave_sc [error or warning]
 

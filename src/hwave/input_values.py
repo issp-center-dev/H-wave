@@ -18,6 +18,8 @@ import os
 import threading
 from collections.abc import Mapping
 
+import numpy as np
+
 from hwave import input_spec
 from hwave.input_spec import REQUIRED, Finding, InputError
 
@@ -57,7 +59,7 @@ class _Bad(Exception):
 
 def _plain(value):
     """``value`` without NumPy types and tuples."""
-    value = value.tolist() if hasattr(value, "tolist") else value
+    value = value.tolist() if isinstance(value, (np.generic, np.ndarray)) else value
     return [_plain(item) for item in value] if isinstance(value, (list, tuple)) else value
 
 
@@ -191,8 +193,9 @@ def _value(spec, solver, given):
         if isinstance(value, os.PathLike):
             try:
                 value = os.fspath(value)
-            except TypeError:    # neither a string nor bytes; refused below
-                pass
+            except Exception:
+                raise _Bad("wrong-type", "must be {}, got a path object that cannot be "
+                           "used.".format(_expected(spec, kinds))) from None
         if isinstance(value, str) and "\0" in value:
             raise _Bad("unknown-value",
                        "must not contain a null character, got {!r}.".format(value))
@@ -276,9 +279,12 @@ class _Settings:
             for spec in input_spec.specs(table, self.solver):
                 value = contents.get(spec.name)
                 if value is None:
-                    if table == _PARAM:
-                        # None, from a caller in Python: not given
+                    # None, from a caller in Python
+                    if table in (_PARAM, "log"):    # not given
                         contents.pop(spec.name, None)
+                    elif table == _OUTPUT and spec.name in contents:
+                        self.add("wrong-type", spec.name, "{} must be {}, got None.".format(
+                            spec.name, _expected(spec, set(spec.kind.split("|")))), table)
                     if spec.default is REQUIRED and spec.kind != "table":
                         self.add("missing-key", spec.name,
                                  "{} must be given for {}.".format(spec.name, self.solver), table)
@@ -303,7 +309,8 @@ class _Settings:
 
     def trusted(self):
         # also asked when the value has been refused
-        return _plain(self.get("trustme_interaction_range")) in (True, 1)
+        value = _plain(self.get("trustme_interaction_range"))
+        return isinstance(value, int) and value == 1
 
     # -- rules between keys ------------------------------------------------
 
@@ -525,7 +532,8 @@ def check_settings(tables, program):
     This is :func:`hwave.input_spec.normalise` followed by the checks on the
     values. In the result an integer written as ``8.0`` is an int, a tuple or
     array of numbers is a list, other objects of NumPy and path objects are
-    plain values, and a key of ``[mode.param]`` that is None is left out.
+    plain values, and a key of ``[mode.param]`` or ``[log]`` that is None is
+    left out.
     Other values are as they were given. ``tables`` is not changed.
 
     Only ``program = "hwave"`` is supported, and only the keys of the solver in
