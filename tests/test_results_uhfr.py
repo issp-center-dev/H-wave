@@ -13,6 +13,7 @@ from hwave.results import (
 from tests.hf_square_oracle import neel_gap_equation
 from tests.results_fixtures import (
     assert_deep_frozen, copy_fixture, fixture, run_input, write_greenone)
+from tests.solver_checks import solver_checks_only
 
 #: the 4 x 4 cluster of tests/uhfr/coulombintra: site i at (i mod 4, i // 4)
 #: in units of the lattice vectors
@@ -410,6 +411,7 @@ class TestLeftoverOutputs(unittest.TestCase):
             self.assertIn("IterationMax = 0", ctx.exception.hint, reader.__name__)
             self.assertIn("not from this run", ctx.exception.message)
 
+    @solver_checks_only()
     def test_false_iteration_max_without_status_file_refused(self):
         # IterationMax = false passes the solver's range check (False < 0 is
         # False) and loops range(False), zero steps: the left-over files of

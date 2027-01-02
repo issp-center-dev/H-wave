@@ -25,6 +25,7 @@ from tests.so_bond_oracles import (EXPECTED_FLEX_PRODUCER, EXPECTED_RPA_PRODUCER
                                    UNVERSIONED_REFUSAL_TEXT, V1_MEMBERS,
                                    V1_REFUSAL_TEXT, V2_ONLY_MEMBERS, closed_row)
 from tests.so_run_compare import eigenvalues_close, numeric_mismatches
+from tests.solver_checks import solver_checks_only
 
 LOG = logging.getLogger("qlms.test_so_entry_rules")
 NORB = 2
@@ -631,6 +632,7 @@ class TestRPAFlexEntry(unittest.TestCase):
     _SITE_VALUES = dict({"rpa": ([0, 1], "garbage", [0]), "flex": ([0, 1], "garbage", [0])},
                         **{entry: ([0, 1],) for entry in SC_ENTRIES})
 
+    @solver_checks_only()
     def test_orbital_site_ignored_once_and_unchanged(self):
         # one WARNING per public run (a nested RPA included), the
         # interaction compiled once, and every number equal to the run

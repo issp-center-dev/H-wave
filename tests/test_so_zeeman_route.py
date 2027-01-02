@@ -76,6 +76,7 @@ from hwave.solver.eliashberg import static as sc_static
 from tests import so_zero_field
 from tests.bit_identity import assert_same_values
 from tests.so_run_compare import assignment_max
+from tests.solver_checks import solver_checks_only
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SPIN_DIR = os.path.join(_HERE, "equivalence_input", "spin")
@@ -1667,6 +1668,7 @@ class TestCoeffExternValidation(unittest.TestCase):
                 import hwave.sc as sc
                 sc.calc_eliashberg(_sc_input(d, files, coeff_extern=value))
 
+    @solver_checks_only()
     def test_bool_and_non_finite_refused_alike(self):
         import re
         for value, shown in ((True, "True"), (float("nan"), "nan"), ("1.0", "'1.0'")):

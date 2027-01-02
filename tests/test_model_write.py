@@ -244,8 +244,9 @@ class TestArguments(WriteCase):
                              overrides=overrides)
 
     def test_electrons_and_2sz(self):
-        """UHFk itself stops at a 2Sz that does not fit the electrons."""
+        """``hwave`` itself stops at a 2Sz that does not fit the electrons."""
         from hwave import qlms
+        from hwave.input_spec import InputError
         m = lattice("chain", size=(6,), n=5 / 6, T=0.1, U=1.0)
         for i, key in enumerate(("2Sz", "2sz")):
             w = write_input(m, self.tmp / str(i), "UHFk", overrides={"mode.param": {key: 0}})
@@ -254,10 +255,11 @@ class TestArguments(WriteCase):
             doc["file"]["input"]["path_to_input"] = str(w.toml.parent)
             doc["file"]["input"]["interaction"]["path_to_input"] = str(w.toml.parent)
             doc["file"]["output"]["path_to_output"] = str(w.toml.parent / "output")
-            with self.subTest(key=key), self.assertRaises(SystemExit), \
-                    self.assertLogs("qlms", "ERROR") as log:
-                qlms.run(input_dict=doc)
-            self.assertIn("2Sz", " ".join(log.output))
+            with self.subTest(key=key):
+                with self.assertRaises(InputError) as caught:
+                    qlms.run(input_dict=doc)
+                self.assertEqual([(f.code, f.key) for f in caught.exception.findings],
+                                 [("conflict", "2Sz")])
 
     def test_spelling_of_keys(self):
         """The file holds the names of ``hwave.input_spec``, and no others."""

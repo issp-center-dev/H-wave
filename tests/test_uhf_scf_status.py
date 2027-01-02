@@ -19,6 +19,8 @@ import unittest
 import tomli
 
 from hwave import qlms
+from hwave.input_spec import InputError
+from tests.solver_checks import solver_checks_only
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -404,6 +406,7 @@ class TestEdgeCases(_Base):
         self.assertEqual(self._status(out, "other.dat")[0]["converged"], "true")
         self.assertFalse(os.path.exists(os.path.join(out, "scf_status.dat")))
 
+    @solver_checks_only()
     def test_non_string_value_refused_before_solve(self):
         from hwave.solver.base import scf_status_file_name
         for solver in ("UHFk", "UHFr"):
@@ -451,7 +454,13 @@ class TestEdgeCases(_Base):
         inp["log"].update(log or {})
         for key in drop:
             del inp["file"]["output"][key]
-        with self.assertRaisesRegex(ValueError, "scf_status .* is the same file as"):
+        with self.assertRaisesRegex(ValueError, "is the same file as") as cm:
+            self._run(inp)
+        self.assertIn("scf_status", str(cm.exception))
+        if isinstance(cm.exception, InputError):
+            self.assertFalse(os.path.exists(out))
+        with solver_checks_only(), \
+                self.assertRaisesRegex(ValueError, "scf_status .* is the same file as"):
             self._run(inp)
         self.assertEqual(os.listdir(out), [])
 
@@ -534,6 +543,7 @@ class TestEdgeCases(_Base):
                 self.assertEqual(qlms.run(input_dict=copy.deepcopy(_input(solver, out))), {})
                 self.assertIn("scf_status.dat", os.listdir(out))
 
+    @solver_checks_only()
     def test_unusable_eps_refused(self):
         """EPS must give a finite threshold 10^(-EPS) > 0: NaN and infinite
         values and a large EPS that underflows are refused before the SCF

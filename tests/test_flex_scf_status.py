@@ -29,8 +29,10 @@ import numpy as np
 import tomli
 
 from hwave import qlms
+from hwave.input_spec import InputError
 from hwave.solver.flex import FLEX
 from tests.test_uhf_scf_status import check_invariants, read_status
+from tests.solver_checks import solver_checks_only
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _CASE = os.path.join(_REPO, "docs", "tutorial", "Hubbard", "FLEX", "1orb")
@@ -390,8 +392,13 @@ class TestSplit(_Base):
 class TestRefusals(_Base):
 
     def _refused(self, inp, needle):
+        """By ``hwave``, and by the solver itself."""
         out = inp["file"]["output"]["path_to_output"]
-        with mock.patch.object(FLEX, "solve") as solve, \
+        with self.assertRaises(ValueError) as cm:
+            self._run(inp)
+        if isinstance(cm.exception, InputError):
+            self.assertFalse(os.path.exists(out))
+        with mock.patch.object(FLEX, "solve") as solve, solver_checks_only(), \
                 self.assertRaisesRegex(ValueError, needle):
             self._run(inp)
         solve.assert_not_called()
@@ -438,6 +445,7 @@ class TestRefusals(_Base):
         inp["file"]["output"]["scf_status"] = "gap_bond_singlet.dat"
         self._refused(inp, "same file")
 
+    @solver_checks_only()
     def test_non_string_name_clash_refused(self):
         # a non-string output name is written under str(name): a status file
         # of that name is the same file
@@ -467,6 +475,7 @@ class TestIterationMax(_Base):
 
     MESSAGE = "[mode.param] IterationMax must be an integer >= 0, got {!r}"
 
+    @solver_checks_only()
     def test_refused_before_any_work(self):
         from hwave.solver.rpa import RPA
         for make in (_plain_input, _split_input):
