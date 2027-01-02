@@ -761,8 +761,8 @@ in the input TOML file. In this mode:
    To reproduce an earlier result, remove the affected rows or imaginary
    parts, or run the non-spin-orbital solver.
 
-   In spin-orbital mode the value of ``orbital_site`` is not read; an
-   invalid value is ignored too. One WARNING is logged per run when the key
+   In spin-orbital mode the value of ``orbital_site`` is not used, but it
+   must be a non-empty list of non-negative integers. One WARNING is logged per run when the key
    is present: ``orbital_site is ignored in spin-orbital mode; all R=0 rows
    are treated exactly (see migration note)``.
 

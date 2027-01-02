@@ -623,8 +623,8 @@ exchange 配線は2つのフェルミオン運動量に依存するためこの�
 <p><strong>説明 :</strong>
 元の単位胞の各軌道がどのサイト（原子や分子）に属するかを指定します。
 同じラベルの軌道は同じサイトに属します。<strong>スピン軌道モードでは
-このキーは無視されます</strong>（<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>）。値は読まれず
-（不正な値も無視されます）、WARNING が 1 回出て、<code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code>の行はすべて交換交差も含めて
+このキーは無視されます</strong>（<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>）。値は使われず
+（ただし、空でない、0 以上の整数のリストである必要があります）、WARNING が 1 回出て、<code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code>の行はすべて交換交差も含めて
 厳密に扱われます（<a class="reference internal" href="../../../algorithm/rpa.html#so-migration-note"><span class="std std-ref">移行上の注意</span></a>を参照）。以下の説明は
 非スピン軌道ソルバーについてのものです。<code class="docutils literal notranslate"><span class="pre">hwave</span></code>（RPA、FLEX）と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が読み、UHF の
 ソルバーは使いません。</p>
@@ -1367,6 +1367,9 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 <p>一般的なキーの一覧を次の表に示します。詳細は
 <a class="reference internal" href="../../tutorial/sc-index.html"><span class="doc">Eliashberg ソルバーのチュートリアル</span></a>（表にリンクがある場合は
 その節）で説明しています。</p>
+<p>計算で使われない値も含めて、すべての値をファイルを読む前に検査します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、
+ほかのセクションにある自分のキーの値も同じように検査します。FLEX 実行内のペアリングが
+検査するのは、このセクションのうち自分が使うキーの値だけです。</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
@@ -1407,15 +1410,15 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code></p></td>
 <td><p>str型（<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>）</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>のいずれかを指定します。スピン軌道モードで使えるのは<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>だけです。</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>（静的ソルバーのみ）, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>のいずれかを指定します。スピン軌道モードで使えるのは<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>だけです。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code></p></td>
 <td><p>int型（10）</p></td>
-<td><p>計算する固有値の数です。</p></td>
+<td><p>計算する固有値の数です（1 以上）。</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code></p></td>
 <td><p>int型（1000）</p></td>
-<td><p>反復回数の上限です。</p></td>
+<td><p>反復回数の上限です（1 以上）。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code></p></td>
 <td><p>float型（1e-5）</p></td>

@@ -695,7 +695,7 @@ List of non-negative integers (default: not set)</p>
 Assigns each orbital of the original cell to a site (atom or molecule).
 Orbitals with the same label are on the same site. <strong>In spin-orbital mode the
 key is ignored</strong> (<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>): its value is
-not read (an invalid value is ignored too), one WARNING is logged, and
+not used (it must still be a non-empty list of non-negative integers), one WARNING is logged, and
 every <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code> row is treated exactly, exchange crossing included (see
 the <a class="reference internal" href="../../../algorithm/rpa.html#so-migration-note"><span class="std std-ref">migration note</span></a>). The rest of this entry
 describes the non-spin-orbital solvers. Read by <code class="docutils literal notranslate"><span class="pre">hwave</span></code> (RPA, FLEX)
@@ -1717,6 +1717,9 @@ solver) and by <code class="docutils literal notranslate"><span class="pre">hwav
 <p>The following table lists the general keys. Each of them is described in detail
 in <a class="reference internal" href="../../tutorial/sc-index.html"><span class="doc">the tutorial of the Eliashberg solver</span></a>, in
 the section linked in the table where there is one.</p>
+<p>Every value is checked before any file is read, also one that the run would not
+use. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> checks the keys that it knows in the other sections in the same
+way; the in-process pairing of FLEX checks only the keys of this section that it uses.</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
@@ -1765,17 +1768,17 @@ also works), so the key must be set there.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code></p></td>
 <td><p>String (<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code>,
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code> (static solver only), <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>. Spin-orbital
 mode supports <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> only.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code></p></td>
 <td><p>Integer (10)</p></td>
-<td><p>Number of eigenvalues to compute.</p></td>
+<td><p>Number of eigenvalues to compute (at least 1).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code></p></td>
 <td><p>Integer (1000)</p></td>
-<td><p>Maximum number of iterations.</p></td>
+<td><p>Maximum number of iterations (at least 1).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code></p></td>
 <td><p>Float (1e-5)</p></td>

@@ -1013,7 +1013,7 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。</p></li>
 </ol>
 <p>以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
 ソルバーを使ってください。</p>
-<p>スピン軌道モードでは<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>の値は読まれず、不正な値も無視されます。
+<p>スピン軌道モードでは<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>の値は使われませんが、空でない、0 以上の整数のリストである必要があります。
 キーが指定されていると、計算ごとに WARNING が 1 回出ます: <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">is</span>
 <span class="pre">ignored</span> <span class="pre">in</span> <span class="pre">spin-orbital</span> <span class="pre">mode;</span> <span class="pre">all</span> <span class="pre">R=0</span> <span class="pre">rows</span> <span class="pre">are</span> <span class="pre">treated</span> <span class="pre">exactly</span> <span class="pre">(see</span> <span class="pre">migration</span>
 <span class="pre">note)</span></code></p>

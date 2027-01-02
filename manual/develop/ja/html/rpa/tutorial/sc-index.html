@@ -529,7 +529,9 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 変えて二度書いた名前があると、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はエラーで停止します（以前の版では、警告する
 だけか、何も表示せずに無視していました）。FLEX 実行内のペアリング（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
 <span class="pre">longitudinal_bond_pairing</span></code>）も、同じ規則でこのテーブルを読みます。正しいキーで、選んだ
-モードでは効果がないだけのものは表示しません。主なパラメータ:</p>
+モードでは効果がないだけのものは表示しませんが、その値も正しくなければなりません。値の型の
+誤り、範囲や選択肢の外の値があると、ファイルを読む前に停止し、見つかったものをまとめて表示
+します。主なパラメータ:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi固有値解析。既定 -- この版からの
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の既定であり、FLEX 実行内のボンドペアリング
@@ -674,7 +676,7 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 恒等的に消えるため無効です。三重項には<code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code>を、面内<span class="math notranslate nohighlight">\(d\)</span>波
 には<span class="math notranslate nohighlight">\((\pi,0)\)</span>と<span class="math notranslate nohighlight">\((0,\pi)\)</span>でノードを持つ<code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code>ではなく、
 同点で逆符号のアンチノードを持つ<code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code>を用いてください。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: 自己無撞着反復の最大回数（整数、既定<code class="docutils literal notranslate"><span class="pre">1000</span></code>）。これに達しても収束
+<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: 自己無撞着反復の最大回数（正の整数、既定<code class="docutils literal notranslate"><span class="pre">1000</span></code>）。これに達しても収束
 しないべき乗反復は固有値を報告しません（<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>、<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。シフト付き
 反復（既定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>）は、主固有値と次の固有値の差が
@@ -700,7 +702,7 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 場合も実部最大の主固有値は<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>に依存しません。カーネルが
 セクターを保存しない場合は、計算した状態の中から主固有値を選ぶので、値が
 小さすぎるとチャネルの状態が1つも含まれず<code class="docutils literal notranslate"><span class="pre">NaN</span></code>になることがあります。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>（デフォルト）、<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>、
+<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>（デフォルト）、<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>（静的ソルバーのみ）、
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> /
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>: 平均場の一体バンドのスピン非依存性判定の絶対許容誤差
@@ -747,7 +749,8 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 代わりに<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を使ってください。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>（Arnoldi 固有値ソルバー<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>、
 およびべき乗反復<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>/ <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>で使用）: 正の数値、<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>、または
-<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>。<strong>既定:</strong> べき乗反復（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>、および
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>/ <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>では、<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の値を
+他の<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>と組み合わせることはできません。<strong>既定:</strong> べき乗反復（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>、および
 <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>の反復側）では<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>、固有値ソルバーではシフトなし。
 <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>は両方でシフトを無効にします（以前の版のシフトなしべき乗反復。
 <em>絶対値</em> 最大の固有値を追うため、それが負だと収束できません）。素の ARPACK の
@@ -1208,8 +1211,8 @@ shift-invert 実行（<code class="docutils literal notranslate"><span class="pr
 規則で得られます。全体の固有値解析の集合が何を含んでいても（チャネルの主固有値を
 含まず、絶対値の大きいチャネルの固有対だけを含むこともあります）同様です。
 セクターの求解は<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を考慮する実部最大の Arnoldi 求解です。
-<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code>や shift-invert 法では、その手法を使うのは全体の
-表だけです。</p>
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code>や shift-invert 法（<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>は指定
+できません）では、その手法を使うのは全体の表だけです。</p>
 <p><em>記録のされ方。</em> 主固有値は<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の表の 0 行目（<code class="docutils literal notranslate"><span class="pre">match</span></code>1）と、
 機械可読な行<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>に書かれ、その出所は
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code>コメント行に書かれます。その後に全体の固有対が
@@ -1283,9 +1286,8 @@ eigenvector of the kernel ...&quot;）が書かれます。静的な計算の<co
 示し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行にも書かれます。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>で
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>と一緒に書かれるギャップは最後の反復ベクトルであり、指定チャネルの
 <strong>収束した固有ベクトルではありません</strong> 。反復が一度も行われなかった場合は初期ギャップです。
-これは、<code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">0</span></code>の場合（ボンド分解ソルバーは、スピン軌道
-相互作用のない静的なものを除き、受け付けません）と、初期ギャップ自体が固有ベクトルの場合です
-（上記。その対称性のセクターのモードですが、主モードとは限りません）。静的な<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>の
+これは、初期ギャップ自体が固有ベクトルの場合です（上記。その対称性の
+セクターのモードですが、主モードとは限りません）。静的な<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>の
 計算では、固有値解析が成功すれば、反復の結果によらず、そのギャップを書き出します。
 失敗すれば、反復のギャップ（収束したギャップ、最後の反復ベクトル、または初期ギャップ）を
 書き出します。反復が
@@ -2176,10 +2178,9 @@ pre-flight エラーになります。</p></li>
 すべての温度で同じファイルになります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段で Eliashberg ソルバーも実行します。
 これにはベース TOML に<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションが必要で、無い場合は pre-flight
-が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、整数でない
-<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>、
-動的ソルバーの誤った<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>、静的ソルバーでの<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>（<code class="docutils literal notranslate"><span class="pre">filling</span></code>が
-必要です）も、最初の FLEX の計算の前に拒否します。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
+が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、最初の
+FLEX の計算の前に、FLEX と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の値をすべての温度について検査します。
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>には<code class="docutils literal notranslate"><span class="pre">filling</span></code>が必要なので、<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>は拒否します。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のみを連鎖させる FLEX 専用の掃引になります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段の最終的な自己エネルギー（収束の
 有無を問わない）を次の段の<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>として連鎖させます。
@@ -3368,7 +3369,7 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 </ol>
 <p>以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
 ソルバーを使ってください。</p>
-<p>スピン軌道モードでは<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>の値は読まれず、不正な値も無視されます。
+<p>スピン軌道モードでは<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>の値は使われませんが、空でない、0 以上の整数のリストである必要があります。
 キーが指定されていると、計算ごとに WARNING が 1 回出ます: <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">is</span>
 <span class="pre">ignored</span> <span class="pre">in</span> <span class="pre">spin-orbital</span> <span class="pre">mode;</span> <span class="pre">all</span> <span class="pre">R=0</span> <span class="pre">rows</span> <span class="pre">are</span> <span class="pre">treated</span> <span class="pre">exactly</span> <span class="pre">(see</span> <span class="pre">migration</span>
 <span class="pre">note)</span></code></p>
@@ -5073,8 +5074,9 @@ false でも</strong>拒否されるので、無効にするのではなく削�
 </pre></div>
 </div>
 <p>すべてのスピン軌道の計算の値の検査が先に適用されます。<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>、
-<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>以外の値（値は大文字小文字を区別するので<code class="docutils literal notranslate"><span class="pre">&quot;FLEX&quot;</span></code>も含む）は、その
-検査のメッセージで拒否されます。その他の<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>や<code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code>は
+<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>以外の値（値は大文字小文字を区別するので<code class="docutils literal notranslate"><span class="pre">&quot;FLEX&quot;</span></code>も含む）は、
+ファイルを読む前に拒否されます。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code>以外の
+<code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code>も同じです。その他の正しい<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>や<code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code>は
 受け付けますが使われず、WARNING を 1 回出します（<code class="docutils literal notranslate"><span class="pre">unset</span></code>は指定のないキー）:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_channels=true in spin-orbital mode builds its own bond-resolved bubble directly from the Green function, so chi0q_mode = '&lt;value&gt;' and chi0q_tensor = '&lt;value&gt;' are not used: no chi0q file is read or computed on this path.
 </pre></div>

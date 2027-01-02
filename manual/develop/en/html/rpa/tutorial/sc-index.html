@@ -535,8 +535,10 @@ the input has an unknown key, a key in the wrong section, or one name given
 twice in different case. (Earlier versions only warned about such keys, or
 ignored them without a message.) The in-process pairing of FLEX
 (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>) reads this table by the same
-rules. A valid key that has no effect in the chosen mode is not reported. Key
-parameters:</p>
+rules. A valid key that has no effect in the chosen mode is not reported, but
+its value must be valid, too. A value of the wrong type, outside its range or
+outside the choices of the key stops the run before any file is read, and all
+such values are reported at once. Key parameters:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi eigenvalue analysis; the
 default – of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> since this version, and of the in-process FLEX
@@ -686,7 +688,7 @@ For a quasi-two-dimensional cell <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code> for the triplet channel, and <code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code> — which has
 opposite-sign anti-nodes at <span class="math notranslate nohighlight">\((\pi,0)\)</span> and <span class="math notranslate nohighlight">\((0,\pi)\)</span>, unlike the
 nodal <code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code> that vanishes there — for the in-plane <span class="math notranslate nohighlight">\(d\)</span>-wave.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: Maximum number of self-consistent iterations, an integer
+<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: Maximum number of self-consistent iterations, a positive integer
 (default <code class="docutils literal notranslate"><span class="pre">1000</span></code>). A power iteration that reaches it without converging reports no
 eigenvalue (<code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, see
 <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>). The shifted iteration (the default
@@ -716,7 +718,7 @@ state may appear twice. In both cases the leading largest-real
 eigenvalue does not depend on <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>. When the kernel does
 not conserve the sector, the leader is chosen among the computed states, so
 too small a value can leave no state of the channel (<code class="docutils literal notranslate"><span class="pre">NaN</span></code>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> (default), <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>, or
+<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> (default), <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code> (static solver only), or
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>: absolute tolerance, in energy units, of the
 spin-independence check of the mean-field one-body band (see the
@@ -769,7 +771,8 @@ warning) for the plain
 <li><p><code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> (used by the Arnoldi eigenvalue solver,
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>; and by the power iteration,
 <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>): a positive number, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>. <strong>Default:</strong> <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> for the power iteration
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>. With <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>, a value other than
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> is refused together with another <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>. <strong>Default:</strong> <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> for the power iteration
 (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>, and the iteration leg of <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>); no
 shift for the eigenvalue solver. <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> switches the shift off for
 both (the unshifted power iteration of earlier versions, which follows the
@@ -1263,8 +1266,8 @@ own coordinates, with the same largest-real-part rules – whatever the
 global eigen-analysis set holds (it may contain a channel eigenpair of
 large magnitude but not the channel’s leader). The sector solve is a
 largest-real-part Arnoldi solve that honours <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>; with
-<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code> or a shift-invert method, only the
-global table uses that method.</p>
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code> or a shift-invert method (which do not
+accept <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>), only the global table uses that method.</p>
 <p><em>How it is recorded.</em> The leader is written as row 0 of the table of
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> (<code class="docutils literal notranslate"><span class="pre">match</span></code> 1) and as the machine-readable line
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>; the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code> comment
@@ -1355,11 +1358,8 @@ whitespace-tolerant check: take the text after <code class="docutils literal not
 value was reported, and a comment line in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> repeats it.
 With <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> the gap written with a <code class="docutils literal notranslate"><span class="pre">NaN</span></code> is the
 last iterate, <strong>not a converged eigenvector</strong> of the requested channel. If
-no iteration ran, it is the initial gap: either because <code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">0</span></code>
-(which the bond-resolved solvers refuse, except the static one without
-spin-orbital coupling), or
-because the initial gap is itself an eigenvector (see above; it is then a
-mode of its symmetry sector, not necessarily the leading one). In a
+no iteration ran, it is the initial gap, which is then itself an
+eigenvector (see above; it is a mode of its symmetry sector, not necessarily the leading one). In a
 static <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> run the gap is that of the eigenvalue analysis when the
 analysis succeeds, whatever the iteration did, and the iteration’s (its
 converged gap, last iterate or initial gap) when the analysis fails. When <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> ran out while the iterate was still
@@ -2347,10 +2347,9 @@ the temperatures.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): also run the Eliashberg solver at
 each rung. This requires the base TOML to already have an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
 section – pre-flight raises an error otherwise, naming the missing
-section. Pre-flight also refuses, before the first FLEX step, a
-<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> that is not an integer,
-a wrong <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code> of the dynamic solver, and <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> with the static
-solver, which needs <code class="docutils literal notranslate"><span class="pre">filling</span></code>. Set to <code class="docutils literal notranslate"><span class="pre">false</span></code> to run a FLEX-only sweep that chains only
+section. Before the first FLEX step, pre-flight also checks the values of
+the FLEX step and of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> at every temperature, and refuses
+<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>, because <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> needs <code class="docutils literal notranslate"><span class="pre">filling</span></code>. Set to <code class="docutils literal notranslate"><span class="pre">false</span></code> to run a FLEX-only sweep that chains only
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): chain each rung’s final self-energy
 (converged or not) into the next rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>. With
@@ -3614,8 +3613,8 @@ names <code class="docutils literal notranslate"><span class="pre">bond_channels
 </ol>
 <p>To reproduce an earlier result, remove the affected rows or imaginary
 parts, or run the non-spin-orbital solver.</p>
-<p>In spin-orbital mode the value of <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is not read; an
-invalid value is ignored too. One WARNING is logged per run when the key
+<p>In spin-orbital mode the value of <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is not used, but it
+must be a non-empty list of non-negative integers. One WARNING is logged per run when the key
 is present: <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">is</span> <span class="pre">ignored</span> <span class="pre">in</span> <span class="pre">spin-orbital</span> <span class="pre">mode;</span> <span class="pre">all</span> <span class="pre">R=0</span> <span class="pre">rows</span>
 <span class="pre">are</span> <span class="pre">treated</span> <span class="pre">exactly</span> <span class="pre">(see</span> <span class="pre">migration</span> <span class="pre">note)</span></code>.</p>
 </div>
@@ -5435,8 +5434,9 @@ here):</p>
 </div>
 <p>The value check of every spin-orbital run still applies first: a value
 other than <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;FLEX&quot;</span></code> included,
-the value is case-sensitive) is refused with that check’s message. Any
-other <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> or <code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code> is accepted but not used, with
+the value is case-sensitive) is refused before any file is read, and
+so is a <code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code>. Any
+other valid <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> or <code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code> is accepted but not used, with
 one WARNING (<code class="docutils literal notranslate"><span class="pre">unset</span></code> stands for a key that is not given):</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_channels=true in spin-orbital mode builds its own bond-resolved bubble directly from the Green function, so chi0q_mode = '&lt;value&gt;' and chi0q_tensor = '&lt;value&gt;' are not used: no chi0q file is read or computed on this path.
 </pre></div>
