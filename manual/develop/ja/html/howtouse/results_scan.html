@@ -468,8 +468,8 @@
 <section id="id4">
 <h2><span class="section-number">2.2.3. </span>パラメータ<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">params</span></code> には <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> のキーを指定します。各キーは <code class="docutils literal notranslate"><span class="pre">Run.param</span></code> で、
-その計算のソルバーと同じ規則で読まれます。ソルバーのモードでは大文字小文字を
-区別せず、入力にキーがなければソルバーの既定値になります。名前だけを指定すると、
+その計算のソルバーと同じ規則で、大文字小文字を区別せずに読まれます。ソルバーの
+モードでは、入力にキーがなければソルバーの既定値になります。名前だけを指定すると、
 列の型は値から決まります: <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code>（int と float が
 混在する場合）、 <code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>、それ以外は <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>。値が一つもない列も
 <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> になります。 <code class="docutils literal notranslate"><span class="pre">(&quot;T&quot;,</span> <span class="pre">&quot;float&quot;)</span></code> のように <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type)</span></code> の組を
@@ -650,7 +650,7 @@ None を返してください。</p></li>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブルのある任意のモード</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の最大固有値（ <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>）。
 設定したセクターで実部が最大のものです。モードによらず、最上位の
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブル（大文字小文字を区別）があれば定義されます。
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブルがあれば定義されます。
 固有値ソルバーが収束しなかった場合や、計算した状態のどれもチャネルに
 属さない場合は NaN で、 <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告が
 付きます。収束のフラグを記録していない古い形式のファイルでは、値は警告

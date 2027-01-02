@@ -437,8 +437,8 @@ that picks lines by number must skip the first lines);</p></li>
 </ul>
 <p>Each run’s <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> is the input rewritten as follows:
 <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_input</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">initial</span> <span class="pre">=</span> <span class="pre">&quot;initial.npz&quot;</span></code>;
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">SubShape</span></code> set (an existing key is replaced in its own
-spelling); <code class="docutils literal notranslate"><span class="pre">initial_uhf</span></code> and <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> removed; every input file
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">SubShape</span></code> set; sections and keys written in the spelling of
+this manual; <code class="docutils literal notranslate"><span class="pre">initial_uhf</span></code> and <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> removed; every input file
 (the interaction files, <code class="docutils literal notranslate"><span class="pre">geometry_uhf</span></code>, <code class="docutils literal notranslate"><span class="pre">onebodyg_uhf</span></code>) <strong>copied</strong> into
 <code class="docutils literal notranslate"><span class="pre">inputs/</span></code>, with <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span> <span class="pre">path_to_input</span> <span class="pre">=</span> <span class="pre">&quot;inputs&quot;</span></code>;
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;energy.dat&quot;</span></code> added when absent. Comments of the
@@ -447,12 +447,8 @@ original TOML are not kept. Refused: absolute output paths or paths with
 overwrite the run directory’s own files. Because the inputs are copied, not
 linked, WORK can be moved, or its sources deleted, and still be run and
 collected.</p>
-<p>Keys are read with the solver’s case rules: the tables <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>,
-<code class="docutils literal notranslate"><span class="pre">[file]</span></code>, <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code>, <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> and their keys are
-case-sensitive, <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> and <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code> keys are
-not. A case variant of a known key in a case-sensitive table (for example
-<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">Initial</span></code>) is refused with the correct spelling, because the
-solver would ignore it.</p>
+<p>Sections and keys are read in any case, as the solver does. An unknown name,
+a key in the wrong table and a name given twice in different case are refused.</p>
 <p>Running <code class="docutils literal notranslate"><span class="pre">prepare</span></code> again with the same command and inputs on its own WORK
 does nothing; a different command, changed inputs or a non-empty directory
 not written by <code class="docutils literal notranslate"><span class="pre">prepare</span></code> are refused, naming the difference.</p>

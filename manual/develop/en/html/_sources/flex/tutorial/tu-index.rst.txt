@@ -2810,12 +2810,10 @@ messages, ``<head>`` stands for ``[mode] enable_spin_orbital = true with
   is written only with [mode.param] longitudinal_bond_output_full = true;
   no bond archive is written by this run.``
 - ``[file.output] green`` is required: the archive names the green file as
-  its companion. The ``[file.output]`` keys are case-sensitive (a ``Green``
-  key configures no green output). Without it the run is refused before
+  its companion. Without it the run is refused before
   the calculation: ``<head>: longitudinal_bond_output_full = true needs
   [file.output] green (the bond archive names the Green function its
-  susceptibility was built from as its companion green_file; [file.output]
-  keys are case-sensitive); add green to [file.output].``
+  susceptibility was built from as its companion green_file); add green to [file.output].``
 - The green file must be in the archive's directory or below it:
   ``<head>: the bond archive '<archive>' and its companion green file
   '<green>' must be in the same directory or the green file below it

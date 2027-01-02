@@ -1307,7 +1307,7 @@ With the input file, ``inputs`` lists the TOML file (role ``toml``) first,
 then the interaction files of ``[file.input.interaction]`` (role = the key
 in lower case) and the start files of ``[file.input]`` together, sorted by
 role (case ignored), then key. Each record has the
-keys ``role``, ``key`` (as written in the TOML), ``value``, ``source``
+keys ``role``, ``key`` (in the spelling of this manual), ``value``, ``source``
 (path-map key of the lexical path), ``resolved`` (path-map key of the real
 path, ``null`` when equal), ``symlink``, ``exists``, ``size``, ``sha256``,
 ``copied_as`` (``"input/..."`` or ``null``), ``status`` and ``note``.
@@ -1328,20 +1328,11 @@ path, ``null`` when equal), ``symlink``, ``exists``, ``size``, ``sha256``,
   or copied"``; ``source``, ``resolved``, ``symlink``, ``exists``,
   ``size``, ``sha256`` and ``copied_as`` are ``null``.
 
-A start file whose key the solver reads in any case (``trans_mod``,
-``green_init``, ``chi0q_init``) and which is spelled twice (e.g.
-``trans_mod`` and ``Trans_Mod``) gives one ``"invalid"`` record with
-``key`` and ``value`` ``null`` and the solver's message in ``note``. UHFr
-reads the last of two spellings of ``initial`` or ``onebodyg``: that one
-is recorded as ``"not_copied"``, the earlier one as ``"invalid"`` with a
-note naming the one read.
-
-Start files are looked up as the solver reads them: UHFr ``initial`` and
-``onebodyg`` in any case; UHFk, RPA and FLEX the keys of ``[file.input]``
-in their exact case; RPA and FLEX also ``trans_mod``, ``green_init`` and
-``chi0q_init`` in any case; for an ``hwave_sc`` run whose mode is not one
-of these, ``trans_mod`` and ``green_init``, and ``chi0q_init`` with
-``chi0q_mode = "calc"``.
+The start files are ``initial`` and ``onebodyg`` for UHFr; ``initial``,
+``initial_uhf``, ``geometry_uhf`` and ``onebodyg_uhf`` for UHFk, RPA and FLEX;
+for RPA and FLEX also ``trans_mod``, ``green_init`` and ``chi0q_init``; and for
+an ``hwave_sc`` run whose mode is not one of these, ``trans_mod`` and
+``green_init``, and ``chi0q_init`` with ``chi0q_mode = "calc"``.
 
 The copies are named ``input/<role>__<file name>``, ``.copy`` appended for
 the TOML file. Characters outside ``[A-Za-z0-9._-]`` become ``_``; leading

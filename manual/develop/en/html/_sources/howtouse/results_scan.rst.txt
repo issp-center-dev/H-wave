@@ -129,9 +129,8 @@ Parameters
 ==========
 
 ``params`` names ``[mode.param]`` keys. Each key is read with
-``Run.param``, as the solver of the run reads it: case-insensitively for
-the solver modes, and with the solver default when the input does not set
-the key. A bare name gets the type of its values: ``"bool"``, ``"int"``,
+``Run.param``, as the solver of the run reads it: in any case, and for the
+solver modes with the solver default when the input does not set the key. A bare name gets the type of its values: ``"bool"``, ``"int"``,
 ``"float"`` (ints and floats mixed), ``"str"``, or else ``"object"``. A column
 with no value at all also gets ``"object"``. A ``(name, type)`` pair fixes the
 type, for example ``("T", "float")``. A value that does not fit a fixed type
@@ -307,7 +306,7 @@ need ``point_group=`` (see `Point-group columns`_).
      - The leading eigenvalue of ``hwave_sc``
        (``read_pairing_eigenvalues(run).leading``): the largest real part
        in the configured sector. Defined by a top-level ``[eliashberg]``
-       table (exact case) in any mode. NaN, with a ``not_converged``
+       table in any mode. NaN, with a ``not_converged``
        warning, when the eigen-solver did not converge or no computed state
        belongs to the channel. A legacy file that
        records no convergence flag gives its value with no warning (only

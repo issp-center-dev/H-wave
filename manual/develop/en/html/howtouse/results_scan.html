@@ -479,9 +479,8 @@ equal to NaN there).</p>
 <section id="parameters">
 <h2><span class="section-number">2.2.3. </span>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">params</span></code> names <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys. Each key is read with
-<code class="docutils literal notranslate"><span class="pre">Run.param</span></code>, as the solver of the run reads it: case-insensitively for
-the solver modes, and with the solver default when the input does not set
-the key. A bare name gets the type of its values: <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Run.param</span></code>, as the solver of the run reads it: in any case, and for the
+solver modes with the solver default when the input does not set the key. A bare name gets the type of its values: <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> (ints and floats mixed), <code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>, or else <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>. A column
 with no value at all also gets <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>. A <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type)</span></code> pair fixes the
 type, for example <code class="docutils literal notranslate"><span class="pre">(&quot;T&quot;,</span> <span class="pre">&quot;float&quot;)</span></code>. A value that does not fit a fixed type
@@ -669,7 +668,7 @@ magnetic cell.</p></td>
 <td><p>The leading eigenvalue of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
 (<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>): the largest real part
 in the configured sector. Defined by a top-level <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
-table (exact case) in any mode. NaN, with a <code class="docutils literal notranslate"><span class="pre">not_converged</span></code>
+table in any mode. NaN, with a <code class="docutils literal notranslate"><span class="pre">not_converged</span></code>
 warning, when the eigen-solver did not converge or no computed state
 belongs to the channel. A legacy file that
 records no convergence flag gives its value with no warning (only

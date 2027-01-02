@@ -637,9 +637,8 @@ convergence record in its archives, any other run is <code class="docutils liter
 (its convergence is only in the run log).</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The key name <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> is matched exactly, like the other keys of
-<code class="docutils literal notranslate"><span class="pre">file.output</span></code>: <code class="docutils literal notranslate"><span class="pre">SCF_Status</span></code> is not the same key. Its value must be a
-string, and the status file must not be the same file as another result
+<p>The value of <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> must be a string, and the status file
+must not be the same file as another result
 file of the run. Files are compared as they are written: after resolving
 the path and symbolic links, ignoring case on every platform
 (<code class="docutils literal notranslate"><span class="pre">Energy.dat</span></code> is <code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>), with the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> that NumPy appends

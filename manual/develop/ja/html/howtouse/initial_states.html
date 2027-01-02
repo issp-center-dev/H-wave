@@ -437,8 +437,8 @@ tier を選んだ場合は、警告を出して無視します。</p></li>
 </ul>
 <p>各実行の <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> は入力を次のように書き換えたものです。
 <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_input</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> と <code class="docutils literal notranslate"><span class="pre">initial</span> <span class="pre">=</span> <span class="pre">&quot;initial.npz&quot;</span></code>、
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">SubShape</span></code> の設定（既存のキーはその綴りのまま置き換え）、
-<code class="docutils literal notranslate"><span class="pre">initial_uhf</span></code> と <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> の削除、入力ファイル（相互作用の
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">SubShape</span></code> の設定、セクションとキーの名前をこのマニュアルの綴りに
+統一、<code class="docutils literal notranslate"><span class="pre">initial_uhf</span></code> と <code class="docutils literal notranslate"><span class="pre">initial_mode</span></code> の削除、入力ファイル（相互作用の
 ファイル、 <code class="docutils literal notranslate"><span class="pre">geometry_uhf</span></code>, <code class="docutils literal notranslate"><span class="pre">onebodyg_uhf</span></code>）を <code class="docutils literal notranslate"><span class="pre">inputs/</span></code> に
 <strong>コピー</strong>（ <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span> <span class="pre">path_to_input</span> <span class="pre">=</span> <span class="pre">&quot;inputs&quot;</span></code>）、
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">energy</span></code> がなければ <code class="docutils literal notranslate"><span class="pre">&quot;energy.dat&quot;</span></code> を追加。元の TOML の
@@ -446,12 +446,8 @@ tier を選んだ場合は、警告を出して無視します。</p></li>
 <code class="docutils literal notranslate"><span class="pre">green</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> や <code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>、実行ディレクトリ自身のファイルを上書き
 する出力名は拒否されます。入力はリンクではなくコピーなので、WORK を移動
 したり元のファイルを削除したりしても、実行と collect ができます。</p>
-<p>キーはソルバーと同じ大文字・小文字の規則で読みます。 <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>,
-<code class="docutils literal notranslate"><span class="pre">[file]</span></code>, <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code>, <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> の各テーブルとそのキーは
-大文字・小文字を区別し、 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> と <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>
-のキーは区別しません。区別するテーブルで既知のキーの綴りが違う場合（例:
-<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">Initial</span></code>）は、ソルバーがそのキーを無視するため、正しい
-綴りを示して拒否します。</p>
+<p>セクションとキーは、ソルバーと同じく大文字・小文字を区別せずに読みます。未知の
+名前、誤ったテーブルにあるキー、大文字・小文字を変えて二度書いた名前は拒否します。</p>
 <p>同じ WORK に同じコマンド・同じ入力で <code class="docutils literal notranslate"><span class="pre">prepare</span></code> を再実行しても何も
 しません。コマンドや入力が違う場合、または <code class="docutils literal notranslate"><span class="pre">prepare</span></code> が書いたものでない
 空でないディレクトリは、違いを示して拒否します。</p>

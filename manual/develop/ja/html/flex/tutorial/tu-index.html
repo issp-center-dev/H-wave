@@ -2964,11 +2964,10 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 <span class="pre">is</span> <span class="pre">written</span> <span class="pre">only</span> <span class="pre">with</span> <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true;</span> <span class="pre">no</span> <span class="pre">bond</span>
 <span class="pre">archive</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">this</span> <span class="pre">run.</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>が必要です。アーカイブは green ファイルを対となるファイル
-（companion）として記録します。<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>のキーは大文字小文字を区別します
-（<code class="docutils literal notranslate"><span class="pre">Green</span></code>というキーでは green は出力されません）。このキーがないと計算の前に
+（companion）として記録します。このキーがないと計算の前に
 拒否されます: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">(the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">names</span> <span class="pre">the</span> <span class="pre">Green</span> <span class="pre">function</span> <span class="pre">its</span> <span class="pre">susceptibility</span> <span class="pre">was</span> <span class="pre">built</span>
-<span class="pre">from</span> <span class="pre">as</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green_file;</span> <span class="pre">[file.output]</span> <span class="pre">keys</span> <span class="pre">are</span> <span class="pre">case-sensitive);</span> <span class="pre">add</span>
+<span class="pre">from</span> <span class="pre">as</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green_file);</span> <span class="pre">add</span>
 <span class="pre">green</span> <span class="pre">to</span> <span class="pre">[file.output].</span></code></p></li>
 <li><p>green ファイルはアーカイブと同じディレクトリかその下に置く必要があります:
 <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span>

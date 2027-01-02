@@ -342,9 +342,8 @@ convergence record in its archives, any other run is ``unknown``
 
 .. note::
 
-   The key name ``scf_status`` is matched exactly, like the other keys of
-   ``file.output``: ``SCF_Status`` is not the same key. Its value must be a
-   string, and the status file must not be the same file as another result
+   The value of ``scf_status`` must be a string, and the status file
+   must not be the same file as another result
    file of the run. Files are compared as they are written: after resolving
    the path and symbolic links, ignoring case on every platform
    (``Energy.dat`` is ``energy.dat``), with the ``.npz`` that NumPy appends

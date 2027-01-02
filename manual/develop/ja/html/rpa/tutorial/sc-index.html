@@ -517,28 +517,19 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>: 幾何情報、トランスファー積分、
 相互作用パラメータのファイルを指定します。RPAステップと共通です。
 このテーブルにないキー（大文字・小文字は区別しません）、たとえば<code class="docutils literal notranslate"><span class="pre">CoulombIntr</span></code>は、
-使えるキーの一覧を示すエラーで拒否されます。</p></li>
+最も近い名前のキーを示すエラーで拒否されます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>: <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>および
 <span class="math notranslate nohighlight">\(\chi(\mathbf{q})\)</span>の出力先ディレクトリとファイル名。</p></li>
 </ul>
 </section>
 <section id="id10">
 <h4><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクション<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
-<p>Eliashberg方程式ソルバーの設定です。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>、
-<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーのうち見つけられないもの（未知の名前、
-セクションの誤り、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーの大文字・小文字の表記の違い）を、
-<code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>という警告で知らせます。
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは大文字・小文字を区別せずに読みます（スピン軌道モード以外
-では、この版からです。以前は<code class="docutils literal notranslate"><span class="pre">Bond_Channels</span></code>のようなキーは無視されました）。一つの
-キーを表記を変えて二度書いたテーブルは、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>キー</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span>
-<span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span></code>というエラーで拒否します（スピン軌道モードでは最後の
-ものを使います）。FLEX 実行内のペアリング（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>）も
-同じ規則でこのテーブルを読み、このようなテーブルを拒否します。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">T</span></code>、
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、<code class="docutils literal notranslate"><span class="pre">filling</span></code>、<code class="docutils literal notranslate"><span class="pre">mu</span></code>、<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>は、どのモードでも区別します。
-警告された<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーは表記を直してください。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>では、
-<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>の計算が大文字・小文字を区別しないため、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の
-ほかの部分が見つけられない値を使うことがあります。正しいキーで、選んだモードでは
-効果がないだけのものは表示しません。主なパラメータ:</p>
+<p>Eliashberg方程式ソルバーの設定です。入力のほかのセクションやキーと同じく、ここのキーも
+大文字・小文字を区別せずに読みます。未知のキー、セクションの誤ったキー、大文字・小文字を
+変えて二度書いた名前があると、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はエラーで停止します（以前の版では、警告する
+だけか、何も表示せずに無視していました）。FLEX 実行内のペアリング（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">longitudinal_bond_pairing</span></code>）も、同じ規則でこのテーブルを読みます。正しいキーで、選んだ
+モードでは効果がないだけのものは表示しません。主なパラメータ:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi固有値解析。既定 -- この版からの
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の既定であり、FLEX 実行内のボンドペアリング
@@ -2235,10 +2226,9 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 形状・物理設定=<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/相互作用
 ファイル/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency・pairing のフィンガープリントを記録）で保護されます。
 異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに <strong>即時停止</strong> します。
-以前の版で始めた掃引で、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>の既知のキーに大文字を含むものがある場合も、
-再開できないことがあります（以前の版はキーを書かれたとおりに記録し、スピン軌道モード以外の
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はそのようなキーを無視していました）。その場合は、新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
-始め直してください。
+大文字・小文字がこのマニュアルと異なるキーを含む入力で、以前の版を使って始めた掃引も、
+再開できないことがあります（以前の版は、そのようなキーの一部を無視していました）。
+その場合は、新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で始め直してください。
 チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
 <strong>版 5</strong> が必要です。動的 shift-invert 固有値計算では <strong>版 6</strong> を使います（#439）。
 <code class="docutils literal notranslate"><span class="pre">seed_gap</span> <span class="pre">=</span> <span class="pre">true</span></code>でも最初の段にはシードがありません。
@@ -4234,8 +4224,7 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">...</span></code>（<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code> = <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
 <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>）</p></td>
-<td><p>ボンドアーカイブには対となる green ファイルが必要です。<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>の
-キーは大文字小文字を区別します。</p></td>
+<td><p>ボンドアーカイブには対となる green ファイルが必要です。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>

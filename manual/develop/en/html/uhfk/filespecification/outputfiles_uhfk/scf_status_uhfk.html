@@ -483,9 +483,8 @@ so. Earlier versions stopped with an error in this case.</p>
 <code class="docutils literal notranslate"><span class="pre">NCond</span></code>, <code class="docutils literal notranslate"><span class="pre">Sz</span></code> per step) is unchanged and stays available.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The key name <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> is matched exactly, like the other keys of
-<code class="docutils literal notranslate"><span class="pre">file.output</span></code>: <code class="docutils literal notranslate"><span class="pre">SCF_Status</span></code> is not the same key. Its value must be a
-string, and the status file must not be the same file as another result
+<p>The value of <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> must be a string, and the status file
+must not be the same file as another result
 file of the run or the <code class="docutils literal notranslate"><span class="pre">print_check</span></code> file. Files are compared as they
 are written: after resolving the path (<code class="docutils literal notranslate"><span class="pre">./check.dat</span></code> is <code class="docutils literal notranslate"><span class="pre">check.dat</span></code>)
 and ignoring case on every platform (<code class="docutils literal notranslate"><span class="pre">Energy.dat</span></code> is <code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>,

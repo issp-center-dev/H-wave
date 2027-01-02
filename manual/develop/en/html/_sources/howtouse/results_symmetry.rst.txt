@@ -421,7 +421,7 @@ Scan columns
   ``table.meta["lattice_tol"]`` the tolerance used (None without the
   columns).
 - They are defined for runs whose input has a top-level ``[eliashberg]``
-  table (exact case), as ``lambda``; other rows are in ``undefined``. A run
+  table, as ``lambda``; other rows are in ``undefined``. A run
   opened without its input file gives a ``needs_input`` info.
 - A refusal of ``gap_symmetry`` (two orbitals, a spin-orbital run, a
   lattice or mesh without the symmetry) is one ``error`` listing both

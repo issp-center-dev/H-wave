@@ -592,32 +592,15 @@ IR 基底（<code class="docutils literal notranslate"><span class="pre">matsuba
 読みます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>が必要な FLEX のファイルは、それを受け付ける
 そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
 <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>）を示すヒントつきで拒否されます。</p></li>
-<li><p><strong>hwave_sc のキーの大文字・小文字。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>、
-<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を
-大文字・小文字を区別せずに読みます（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、
-どちらかを表記を変えて二度書いたファイルを拒否し、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算を読む
-<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>も、入力ファイルを示す<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で拒否します）。<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>用の読み込み関数は
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じくこの
-表記どおりに参照します（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">filling</span></code>も表記どおりに読み、
-<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の事前検査も同様です）。
-表記の異なるこれらのキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>自身の参照と同じく使われず
-（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は警告を出します）、エラーで示されます。
-ソルバーのないモード（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>など。読むのは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです）
-では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は例外で、
-<code class="docutils literal notranslate"><span class="pre">run.param</span></code>はどのモードでも大文字・小文字を区別しません）。ソルバーのモードでは、ソルバーと同じく
-大文字・小文字を区別しません。
-一つのキーを表記を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
-その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の
-いずれも大文字・小文字を区別せずに読みます。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>と、
-スピン軌道モード以外の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、一つのキーを表記を変えて二度書いたテーブルを
-拒否します。このとき<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>も、その計算の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の出力を読むことを
-<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で拒否します（ソルバー自身の出力は読めます）。スピン軌道モードの
-計算では、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく最後のものを読み、ほかを
-<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録します。
-以前の版の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、スピン軌道モード以外では小文字でない<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>の
-キーの大部分を無視していましたが、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>はこれを適用します（出力ファイル名や
-<code class="docutils literal notranslate"><span class="pre">frequency</span></code>など）。以前の版の計算を開く前に、TOML のそのようなキーを
+<li><p><strong>セクションとキーの名前。</strong> <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>は、H-wave のすべてのプログラムと同じく、
+入力のセクションとキーを大文字・小文字を区別せずに読みます。<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も区別しません。
+一つの名前を大文字・小文字を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
+計算を開くときに、入力ファイルを示す<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で拒否します。
+未知の名前や誤った場所の名前があっても計算は開けます。その名前は
+<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録され、警告としても表示されます。
+以前の版のソルバーは、大文字・小文字の異なるキーの一部を無視していましたが、
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>はこれを適用します（<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>の<code class="docutils literal notranslate"><span class="pre">Energy</span></code>や、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の<code class="docutils literal notranslate"><span class="pre">nmat</span></code>など）。以前の版の計算を開く前に、TOML のそのようなキーを
 削除するかコメントにして、実際に行われた計算と一致させてください。</p></li>
 </ul>
 <p><strong>計算の検出と出力の一覧。</strong> 次の例では、パラメータ掃引のパラメータ点ごとに
@@ -713,8 +696,8 @@ FLEX の実行中のボンドペアリングのファイルと<code class="docut
 <li><p><strong>ディレクトリの検出。</strong> <code class="docutils literal notranslate"><span class="pre">discover_run(directory,</span> <span class="pre">input_file=None,</span>
 <span class="pre">base_dir=None)</span></code>は<code class="docutils literal notranslate"><span class="pre">directory</span></code>を解決し（ディレクトリへのシンボリックリンクは
 たどり、壊れたリンクはエラー）、その直下の<code class="docutils literal notranslate"><span class="pre">*.toml</span></code>ファイルをすべて
-読みます。入力ファイルとは、ソルバーと同じくこの表記どおりの<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>
-テーブルを持つものです（<code class="docutils literal notranslate"><span class="pre">[Mode]</span></code>は無視され、その理由が記録されます）。
+読みます。入力ファイルとは、<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>テーブル（大文字・小文字は
+区別しません）を持つものです。
 入力ファイルが一つならその計算を開き（<code class="docutils literal notranslate"><span class="pre">open_run</span></code>）、二つ以上なら
 <code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>を送出します。<code class="docutils literal notranslate"><span class="pre">input_file=</span></code>で一つを指定でき、
 そのパスは、書かれたとおり（与えられた<code class="docutils literal notranslate"><span class="pre">directory</span></code>または解決後の

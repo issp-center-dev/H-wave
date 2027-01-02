@@ -522,29 +522,20 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>: Specifies files for geometry, transfer integrals,
 and interaction parameters. These files are shared with the RPA step.
 A key that this table does not have (in any case), such as <code class="docutils literal notranslate"><span class="pre">CoulombIntr</span></code>,
-is refused with an error that lists the valid keys.</p></li>
+is refused with an error that names the nearest valid key.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>: Output directory and filenames for <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>
 and <span class="math notranslate nohighlight">\(\chi(\mathbf{q})\)</span>.</p></li>
 </ul>
 </section>
 <section id="eliashberg-section">
 <h4><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section<a class="headerlink" href="#eliashberg-section" title="Link to this heading">¶</a></h4>
-<p>This section controls the Eliashberg solver. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warns, under
-<code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>, about the keys of
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>, <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> and <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> that it does not find: an
-unknown name, a key in the wrong section, or a <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> key written
-in another case. The <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys are read in any case (outside
-spin-orbital mode this is new in this version: a key such as
-<code class="docutils literal notranslate"><span class="pre">Bond_Channels</span></code> used to be ignored). A table that writes one key twice in
-different case is refused with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span>
-<span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span></code>, except in spin-orbital mode, where the last
-one is used. The in-process pairing of FLEX (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
-<span class="pre">longitudinal_bond_pairing</span></code>) reads this table by the same rule and refuses
-such a table too. <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code>, <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> of
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> are case-sensitive in every mode. Correct such a key: with
-<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> the calculation of <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>
-ignores case and may use the value that the rest of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> misses. A
-valid key that has no effect in the chosen mode is not listed. Key
+<p>This section controls the Eliashberg solver. Its keys, like all sections and
+keys of the input, are read in any case. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> stops with an error when
+the input has an unknown key, a key in the wrong section, or one name given
+twice in different case. (Earlier versions only warned about such keys, or
+ignored them without a message.) The in-process pairing of FLEX
+(<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>) reads this table by the same
+rules. A valid key that has no effect in the chosen mode is not reported. Key
 parameters:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi eigenvalue analysis; the
@@ -2413,10 +2404,10 @@ ladder and a fingerprint of the shape/physics configuration
 (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/interaction
 files/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency/pairing). Resuming against a different
 ladder or configuration <strong>fails fast</strong> rather than mixing incompatible
-results. A sweep started by an earlier version whose <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table
-has a known key not in lower case may be refused too: that version recorded
-the keys as written, and its <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> ignored such a key outside
-spin-orbital mode. Start it again in a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>. Sweeps that solve the dynamic Eliashberg equation require manifest
+results. A sweep started by an earlier version from an input
+with a key in another case than this manual uses may be refused too: that
+version ignored some of these keys. Start it again in a fresh
+<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>. Sweeps that solve the dynamic Eliashberg equation require manifest
 version <strong>5</strong> for the channel selection change (#404), or <strong>6</strong> if they
 use a shift-invert eigenvalue method (#439). Even with <code class="docutils literal notranslate"><span class="pre">seed_gap</span> <span class="pre">=</span> <span class="pre">true</span></code>,
 the first rung has no seed. This applies both to <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>
@@ -4532,8 +4523,7 @@ version.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">...</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code> = <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
 <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>)</p></td>
-<td><p>The bond archive needs its companion green file; the <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>
-keys are case-sensitive.</p></td>
+<td><p>The bond archive needs its companion green file.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>

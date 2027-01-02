@@ -719,8 +719,11 @@ and RPA). Add the missing rows.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;squashed&quot;</span></code>. Use <code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_type</span></code>, <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> or
 <code class="docutils literal notranslate"><span class="pre">flag_fock</span></code> in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>. Move them to <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>; v1.0 ignored them
-there. An unknown key in <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>, or one of these keys written with other
-upper and lower case, is refused too.</p></li>
+there.</p></li>
+<li><p>Unknown sections and keys anywhere in the input, and keys in the wrong
+section. v1.0 ignored most of them. Top-level sections whose name starts with
+<code class="docutils literal notranslate"><span class="pre">x-</span></code> are not read and can hold your own notes.</p></li>
+<li><p>One section or key given twice in different case, such as <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>.</p></li>
 <li><p>Extra columns in interaction files, such as a comment at the end of a row.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Extern</span></code> files with orbital indices outside the model, a wrong number of
 orbitals in the header, or a table that is not Hermitian.</p></li>
@@ -738,6 +741,9 @@ v1.0 or now, because they number the orbitals from 0. Write them again with the
 present version.</p>
 <p>The program <code class="docutils literal notranslate"><span class="pre">hwave</span></code> also returns exit status 1 for an unknown <code class="docutils literal notranslate"><span class="pre">mode</span></code>; v1.0
 returned 0.</p>
+<p>Names of sections and keys are now read in any case. Some keys that v1.0 ignored
+because of their case therefore take effect, for example <code class="docutils literal notranslate"><span class="pre">Energy</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> or <code class="docutils literal notranslate"><span class="pre">Initial</span></code> in the <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> section of UHFk.</p>
 </section>
 <section id="limits-of-the-flex-and-superconductivity-solvers">
 <span id="migration-v2-limits"></span><h2><span class="section-number">3.7. </span>Limits of the FLEX and superconductivity solvers<a class="headerlink" href="#limits-of-the-flex-and-superconductivity-solvers" title="Link to this heading">¶</a></h2>

@@ -613,38 +613,18 @@ frequencies are read only when their number equals <code class="docutils literal
 files only: a FLEX file that needs <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> is refused with a hint
 naming the reader of that file that takes it (e.g.
 <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code> for a bond archive of schema 2).</p></li>
-<li><p><strong>Key case of hwave_sc.</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> and
-<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> read the <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and
-<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> case-insensitively (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> refuse
-a file that writes one of them twice in different case, and so do the
-<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> readers of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> runs, with an
-<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming the input). The
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> readers of <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> look up the <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>
-keys <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> with their exact case, as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does
-(which reads <code class="docutils literal notranslate"><span class="pre">filling</span></code> with its exact case too, as does the
-<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> pre-flight). Such a key in another case is not used, as
-in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>’s own lookups (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warns about it), and is named
-in the error.
-<code class="docutils literal notranslate"><span class="pre">run.param</span></code> follows the same rule for a mode no solver has (such as
-<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>), whose only reader is <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and
-<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> excepted: <code class="docutils literal notranslate"><span class="pre">run.param</span></code> ignores their case in every mode); for the solver modes
-it ignores case, as the solvers do. An input
-that writes one key twice in different case (e.g. both <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>)
-cannot be told apart from an input with the last of them only; avoid such
-inputs.
-The <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys are read in any case by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>,
-<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>. A table that writes one of them
-twice in different case is refused by <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> and, outside
-spin-orbital mode, by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>; <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> then
-refuses to read the <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> outputs of the run
-(<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>), while the outputs of the solver itself stay
-readable. For a spin-orbital run it reads the last one, as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
-does, and reports the others in <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>.
-Earlier versions of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> ignored, outside spin-orbital mode, most
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys not in lower case, while <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> now applies
-them (the output names and <code class="docutils literal notranslate"><span class="pre">frequency</span></code>, for example). Before opening a run
-made by an earlier version, remove such a key from the TOML file or comment
-it out, so that the file describes the run that was made.</p></li>
+<li><p><strong>Names of sections and keys.</strong> <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> reads the sections and
+keys of the input in any case, as all programs of H-wave do. <code class="docutils literal notranslate"><span class="pre">run.param</span></code>
+ignores case too. An input that gives one name twice in different case
+(e.g. both <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>) is refused when the run is opened, with an
+<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming the input. An unknown or misplaced name
+does not prevent opening: it is listed in <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>
+and logged as a warning.
+Earlier versions of the solvers ignored some keys written in another
+case, while <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> now applies them (<code class="docutils literal notranslate"><span class="pre">Energy</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code> or <code class="docutils literal notranslate"><span class="pre">nmat</span></code> for <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, for example). Before
+opening a run made by an earlier version, remove such a key from the TOML
+file or comment it out, so that the file describes the run that was made.</p></li>
 </ul>
 <p><strong>Finding runs and listing their outputs.</strong> In this example a sweep has one
 directory per parameter point, here two copies of <code class="docutils literal notranslate"><span class="pre">tests/uhfk/CoulombIntra</span></code>
@@ -740,9 +720,8 @@ run reads its energy file and its status file; every other reader,
 <li><p><strong>Discovery of a directory.</strong> <code class="docutils literal notranslate"><span class="pre">discover_run(directory,</span> <span class="pre">input_file=None,</span>
 <span class="pre">base_dir=None)</span></code> resolves <code class="docutils literal notranslate"><span class="pre">directory</span></code> (a symlink to a directory is
 followed; a broken one is an error) and reads every <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> file
-directly in it. An input file has a <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> table with this exact
-case, as the solver requires (<code class="docutils literal notranslate"><span class="pre">[Mode]</span></code> is ignored, and the reason is
-recorded). One input file gives its run (<code class="docutils literal notranslate"><span class="pre">open_run</span></code>); two or more
+directly in it. An input file has a <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> table, in any
+case. One input file gives its run (<code class="docutils literal notranslate"><span class="pre">open_run</span></code>); two or more
 raise <code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code> unless <code class="docutils literal notranslate"><span class="pre">input_file=</span></code> names one, whose
 path must lie inside <code class="docutils literal notranslate"><span class="pre">directory</span></code>, either as written (through
 <code class="docutils literal notranslate"><span class="pre">directory</span></code> as given or as resolved, so a symlink inside

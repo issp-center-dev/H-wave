@@ -405,15 +405,18 @@ problem itself (<code class="docutils literal notranslate"><span class="pre">lon
 <h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
 <section id="mode-section">
 <h3><code class="docutils literal notranslate"><span class="pre">mode</span></code> section<a class="headerlink" href="#mode-section" title="Link to this heading">¶</a></h3>
-<p>Only the keys <code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_type</span></code>,
+<p>The names of sections and keys are read in any case, and a name given twice in
+different case is an error. Only the keys <code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_type</span></code>,
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and <code class="docutils literal notranslate"><span class="pre">flag_fock</span></code> (those the chosen solver supports,
-see below) are written in the <code class="docutils literal notranslate"><span class="pre">mode</span></code> table itself, with exactly this
-spelling and case; every other solver parameter goes in <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>.
-<code class="docutils literal notranslate"><span class="pre">hwave</span></code> stops with an error when <code class="docutils literal notranslate"><span class="pre">mode</span></code> contains any other key or a
-differently cased one, and when <code class="docutils literal notranslate"><span class="pre">mode.param</span></code> contains one of these keys (in
-any case) or a nested <code class="docutils literal notranslate"><span class="pre">param</span></code> table. At the end of a run it warns about the
-<code class="docutils literal notranslate"><span class="pre">mode.param</span></code> keys the run did not read: a misspelled name, or a parameter
-that has no effect under the current settings.</p>
+see below) are written in the <code class="docutils literal notranslate"><span class="pre">mode</span></code> table itself; every other solver
+parameter goes in <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>.
+<code class="docutils literal notranslate"><span class="pre">hwave</span></code> stops with an error, before it reads or writes other files, when any
+section contains an unknown key or a key of another section; the message names
+the right spelling or place where it can. Top-level sections whose name starts
+with <code class="docutils literal notranslate"><span class="pre">x-</span></code> are not read and can hold your own notes. A key that only other
+solvers read gives a warning at the start. At the end of a run <code class="docutils literal notranslate"><span class="pre">hwave</span></code> warns
+about the <code class="docutils literal notranslate"><span class="pre">mode.param</span></code> keys of the solver that the run did not read, because
+they have no effect under the current settings.</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p>
 <p><strong>Type :</strong>
@@ -545,15 +548,13 @@ This parameter specifies which RPA diagrams to include.</p>
 <p><strong>Type :</strong>
 Integer array</p>
 <p><strong>Description :</strong>
-This parameter specifies the shape of the lattice Lx, Ly, Lz.
-The key is case-insensitive in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> (<code class="docutils literal notranslate"><span class="pre">cellshape</span></code> is read as <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>); giving it more than once with different capitalization is an error.</p>
+This parameter specifies the shape of the lattice Lx, Ly, Lz.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span></code></p>
 <p><strong>Type :</strong>
 Integer array (default value is <code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
 <p><strong>Description :</strong>
 This parameter specifies the shape of the sublattice Bx, By, Bz.
-The key is case-insensitive in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> (<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code> is read as <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>); giving it more than once with different capitalization is an error.
 When the key is omitted, the whole lattice is one supercell: it has Lx Ly Lz
 times the orbitals of the unit cell and a single k point, and the
 susceptibilities are written at that point only. Time and memory grow
@@ -1712,10 +1713,7 @@ earlier versions) can be audited with <code class="docutils literal notranslate"
 <p>This section is read by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (the linearized Eliashberg equation
 solver) and by <code class="docutils literal notranslate"><span class="pre">hwave</span></code> itself when <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>
 (above) requests the pairing calculation at the end of a FLEX run
-(“in-process” below).
-All its keys are read in any case. A table that writes one of the keys known to
-H-wave twice in different case is refused, except by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> in spin-orbital mode, which
-uses the last one.</p>
+(“in-process” below).</p>
 <p>The following table lists the general keys. Each of them is described in detail
 in <a class="reference internal" href="../../tutorial/sc-index.html"><span class="doc">the tutorial of the Eliashberg solver</span></a>, in
 the section linked in the table where there is one.</p>
@@ -2130,7 +2128,7 @@ are documented under <code class="docutils literal notranslate"><span class="pre
 <h3><code class="docutils literal notranslate"><span class="pre">continuation</span></code> section<a class="headerlink" href="#continuation-section" title="Link to this heading">¶</a></h3>
 <p>This section is read by <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>, which repeats FLEX and
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> over a series of temperatures (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>). Its
-keys are case-sensitive and must be written in the case shown here.</p>
+keys are read in any case.</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
@@ -2205,7 +2203,6 @@ used by UHFr and UHFk only. They have no effect in RPA, FLEX, <code class="docut
 They specify the settings of the input and output files, respectively, on the types of files, the directories to be located or stored, and the names of the files.</p>
 <section id="file-input-section">
 <h4><code class="docutils literal notranslate"><span class="pre">file.input</span></code> section<a class="headerlink" href="#file-input-section" title="Link to this heading">¶</a></h4>
-<p>The keys <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>, <code class="docutils literal notranslate"><span class="pre">green_init</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> (FLEX mode) are case-insensitive (<code class="docutils literal notranslate"><span class="pre">Trans_Mod</span></code> is read as <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>); giving one of them twice with different spellings is an error.</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">path_to_input</span></code></p>
 <p><strong>Type :</strong>
@@ -2492,8 +2489,7 @@ and the file must not be the same file as another result file of the run
 (as written, including the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> suffix and the default names, ignoring
 case). An input whose other output is named like the status file (for
 example <code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) is refused before any calculation:
-set <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> to another name or to <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>. The key is matched
-exactly.</p>
+set <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> to another name or to <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>.</p>
 </li>
 </ul>
 </section>

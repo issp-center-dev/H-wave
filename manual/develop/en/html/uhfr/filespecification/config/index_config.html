@@ -393,15 +393,18 @@ green = "green.dat"
 <h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
 <section id="mode-section">
 <h3><code class="docutils literal notranslate"><span class="pre">mode</span></code> section<a class="headerlink" href="#mode-section" title="Link to this heading">¶</a></h3>
-<p>Only the keys <code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_type</span></code>,
+<p>The names of sections and keys are read in any case, and a name given twice in
+different case is an error. Only the keys <code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">calc_type</span></code>,
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and <code class="docutils literal notranslate"><span class="pre">flag_fock</span></code> (those the chosen solver supports,
-see below) are written in the <code class="docutils literal notranslate"><span class="pre">mode</span></code> table itself, with exactly this
-spelling and case; every other solver parameter goes in <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>.
-<code class="docutils literal notranslate"><span class="pre">hwave</span></code> stops with an error when <code class="docutils literal notranslate"><span class="pre">mode</span></code> contains any other key or a
-differently cased one, and when <code class="docutils literal notranslate"><span class="pre">mode.param</span></code> contains one of these keys (in
-any case) or a nested <code class="docutils literal notranslate"><span class="pre">param</span></code> table. At the end of a run it warns about the
-<code class="docutils literal notranslate"><span class="pre">mode.param</span></code> keys the run did not read: a misspelled name, or a parameter
-that has no effect under the current settings.</p>
+see below) are written in the <code class="docutils literal notranslate"><span class="pre">mode</span></code> table itself; every other solver
+parameter goes in <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>.
+<code class="docutils literal notranslate"><span class="pre">hwave</span></code> stops with an error, before it reads or writes other files, when any
+section contains an unknown key or a key of another section; the message names
+the right spelling or place where it can. Top-level sections whose name starts
+with <code class="docutils literal notranslate"><span class="pre">x-</span></code> are not read and can hold your own notes. A key that only other
+solvers read gives a warning at the start. At the end of a run <code class="docutils literal notranslate"><span class="pre">hwave</span></code> warns
+about the <code class="docutils literal notranslate"><span class="pre">mode.param</span></code> keys of the solver that the run did not read, because
+they have no effect under the current settings.</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p>
 <p><strong>Type :</strong>
@@ -737,7 +740,7 @@ the SCF loop (see <a class="reference internal" href="../outputfiles/scf_status.
 this section, it is exported by default; set it to <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> to disable the
 output. The value must be a string, and the file must not be the same file as
 another result file of the run (as written, including the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> suffix
-and generated names, ignoring case) or the <code class="docutils literal notranslate"><span class="pre">print_check</span></code> file. The key is matched exactly.</p>
+and generated names, ignoring case) or the <code class="docutils literal notranslate"><span class="pre">print_check</span></code> file.</p>
 </li>
 </ul>
 </section>

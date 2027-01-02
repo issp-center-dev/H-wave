@@ -403,14 +403,17 @@
 <h2>パラメータ<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
 <section id="mode">
 <h3><code class="docutils literal notranslate"><span class="pre">mode</span></code>セクション<a class="headerlink" href="#mode" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">mode</span></code>テーブル自体に書くキーは<code class="docutils literal notranslate"><span class="pre">mode</span></code>、<code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>、<code class="docutils literal notranslate"><span class="pre">calc_type</span></code>、
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>、<code class="docutils literal notranslate"><span class="pre">flag_fock</span></code>（選んだソルバーが対応しているもの。以下を参照）
-だけで、名前は大文字・小文字も含めてこのとおりに書きます。それ以外のソルバーの
-パラメータは<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>に書きます。<code class="docutils literal notranslate"><span class="pre">mode</span></code>にそれ以外のキーや大文字・小文字の
-異なるキーがある場合、また<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>にこれらのキー（大文字・小文字を問わない）や
-入れ子の<code class="docutils literal notranslate"><span class="pre">param</span></code>テーブルがある場合、<code class="docutils literal notranslate"><span class="pre">hwave</span></code>はエラーで停止します。また、計算の
-最後に、その計算で読まれなかった<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>のキー（綴りの誤りや、現在の設定では
-効かないパラメータ）を警告します。</p>
+<p>セクションとキーの名前は、大文字・小文字を区別せずに読みます。一つの名前を大文字・小文字を
+変えて二度書くとエラーになります。<code class="docutils literal notranslate"><span class="pre">mode</span></code>テーブル自体に書くキーは<code class="docutils literal notranslate"><span class="pre">mode</span></code>、
+<code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>、<code class="docutils literal notranslate"><span class="pre">calc_type</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>、<code class="docutils literal notranslate"><span class="pre">flag_fock</span></code>
+（選んだソルバーが対応しているもの。以下を参照）だけで、それ以外のソルバーの
+パラメータは<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>に書きます。
+どのセクションでも、未知のキーやほかのセクションのキーがあると、<code class="docutils literal notranslate"><span class="pre">hwave</span></code>はほかの
+ファイルを読み書きする前にエラーで停止します。正しい綴りや場所がわかる場合は、メッセージに
+示します。名前が<code class="docutils literal notranslate"><span class="pre">x-</span></code>で始まる最上位のセクションは読まれないので、自分用のメモに使えます。
+ほかのソルバーだけが読むキーについては、計算の最初に警告します。計算の最後には、
+ソルバーの<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>のキーのうち、現在の設定では効果がなく読まれなかったものを
+警告します。</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code></p>
 <p><strong>形式 :</strong> string型</p>
@@ -517,11 +520,11 @@ Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight"
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">CellShape</span></code></p>
 <p><strong>形式 :</strong> int array型</p>
-<p><strong>説明 :</strong> box の形状 Lx, Ly, Lz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">cellshape</span></code>は<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。</p>
+<p><strong>説明 :</strong> box の形状 Lx, Ly, Lz を指定します。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span></code></p>
 <p><strong>形式 :</strong> int array型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
-<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code>は<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。
 このキーを省略すると格子全体が1つの超格子になり、軌道の数は単位胞の Lx Ly Lz 倍、
 k 点は1つで、感受率もその1点だけが出力されます。計算時間とメモリは軌道の数とともに
 急激に増える（1軌道の 16x16 格子は 256 軌道の問題になる）ので、超格子を意図しない限り
@@ -1360,9 +1363,7 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 <p>このセクションは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>（線形化 Eliashberg 方程式ソルバー）が
 読み込みます。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>（前述）で FLEX
 計算の最後に対形成の計算（下記の「インプロセス」）を行う場合は、
-<code class="docutils literal notranslate"><span class="pre">hwave</span></code>自身も読み込みます。すべてのキーは大文字・小文字を
-区別せずに読みます。H-wave の知るキーを表記を変えて二度書いたテーブルは拒否します
-（スピン軌道モードの<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は最後のものを使います）。</p>
+<code class="docutils literal notranslate"><span class="pre">hwave</span></code>自身も読み込みます。</p>
 <p>一般的なキーの一覧を次の表に示します。詳細は
 <a class="reference internal" href="../../tutorial/sc-index.html"><span class="doc">Eliashberg ソルバーのチュートリアル</span></a>（表にリンクがある場合は
 その節）で説明しています。</p>
@@ -1729,7 +1730,7 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 <h3><code class="docutils literal notranslate"><span class="pre">continuation</span></code>セクション<a class="headerlink" href="#continuation" title="Link to this heading">¶</a></h3>
 <p>このセクションは<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>が読み込みます。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、FLEX と
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を一連の温度で繰り返し実行します（<a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。
-キーは大文字・小文字も含めてこのとおりに書いてください。</p>
+キーの大文字・小文字は区別しません。</p>
 <div class="table-wrapper colwidths-given docutils container">
 <table class="docutils align-default">
 <colgroup>
@@ -1796,7 +1797,6 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 以下、順に説明します。</p>
 <section id="file-input">
 <h4><code class="docutils literal notranslate"><span class="pre">file.input</span></code>セクション<a class="headerlink" href="#file-input" title="Link to this heading">¶</a></h4>
-<p>キー<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>(FLEXモード)は大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">Trans_Mod</span></code>は<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>として読まれます）。同じキーを綴りを変えて2回指定するとエラーになります。</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">path_to_input</span></code></p>
 <p><strong>形式 :</strong> str型 (デフォルトは &quot;&quot; (空文字列))</p>
@@ -1983,8 +1983,7 @@ general FLEX の計算で<code class="docutils literal notranslate"><span class=
 SCFループの収束状態 (<a class="reference internal" href="../outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>) を出力するファイル名を指定します。
 デフォルトで出力され、収束しなかった場合にも出力されます。空文字列<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>を指定した場合には出力されません。
 値は文字列でなければならず、その計算の他の結果ファイル (<code class="docutils literal notranslate"><span class="pre">.npz</span></code>の付加やデフォルトの名前を含め、大文字・小文字を区別せずに比較した、実際に書かれるファイル) と同じファイルにはできません。
-他の出力がステータスファイルと同じ名前になっている入力 (例えば<code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) は、計算開始前にエラーとなります。<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>を別の名前にするか<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>にしてください。
-キー名は完全一致で照合されます。</p>
+他の出力がステータスファイルと同じ名前になっている入力 (例えば<code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) は、計算開始前にエラーとなります。<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>を別の名前にするか<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>にしてください。</p>
 </li>
 </ul>
 </section>

@@ -56,15 +56,18 @@ Parameters
 ``mode`` section
 ================================
 
-Only the keys ``mode``, ``calc_scheme``, ``calc_type``,
+The names of sections and keys are read in any case, and a name given twice in
+different case is an error. Only the keys ``mode``, ``calc_scheme``, ``calc_type``,
 ``enable_spin_orbital`` and ``flag_fock`` (those the chosen solver supports,
-see below) are written in the ``mode`` table itself, with exactly this
-spelling and case; every other solver parameter goes in ``mode.param``.
-``hwave`` stops with an error when ``mode`` contains any other key or a
-differently cased one, and when ``mode.param`` contains one of these keys (in
-any case) or a nested ``param`` table. At the end of a run it warns about the
-``mode.param`` keys the run did not read: a misspelled name, or a parameter
-that has no effect under the current settings.
+see below) are written in the ``mode`` table itself; every other solver
+parameter goes in ``mode.param``.
+``hwave`` stops with an error, before it reads or writes other files, when any
+section contains an unknown key or a key of another section; the message names
+the right spelling or place where it can. Top-level sections whose name starts
+with ``x-`` are not read and can hold your own notes. A key that only other
+solvers read gives a warning at the start. At the end of a run ``hwave`` warns
+about the ``mode.param`` keys of the solver that the run did not read, because
+they have no effect under the current settings.
 
 - ``mode``
 
@@ -475,4 +478,4 @@ is refused before the calculation starts.
   this section, it is exported by default; set it to ``""`` to disable the
   output. The value must be a string, and the file must not be the same file as
   another result file of the run (as written, including the ``.npz`` suffix
-  and generated names, ignoring case) or the ``print_check`` file. The key is matched exactly.
+  and generated names, ignoring case) or the ``print_check`` file.

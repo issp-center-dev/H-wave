@@ -2570,11 +2570,10 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
   is written only with [mode.param] longitudinal_bond_output_full = true; no bond
   archive is written by this run.``
 - ``[file.output] green``\ が必要です。アーカイブは green ファイルを対となるファイル
-  （companion）として記録します。\ ``[file.output]``\ のキーは大文字小文字を区別します
-  （\ ``Green``\ というキーでは green は出力されません）。このキーがないと計算の前に
+  （companion）として記録します。このキーがないと計算の前に
   拒否されます: ``<head>: longitudinal_bond_output_full = true needs [file.output]
   green (the bond archive names the Green function its susceptibility was built
-  from as its companion green_file; [file.output] keys are case-sensitive); add
+  from as its companion green_file); add
   green to [file.output].``
 - green ファイルはアーカイブと同じディレクトリかその下に置く必要があります:
   ``<head>: the bond archive '<archive>' and its companion green file '<green>'
