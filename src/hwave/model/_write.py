@@ -13,6 +13,7 @@ from typing import Optional, Tuple
 import numpy as np
 import tomli
 
+from hwave import input_spec
 from hwave.model import _toml
 from hwave.model._model import Model, cells
 from hwave.model._support import (
@@ -138,11 +139,8 @@ def _apply(tables, overrides):
 
 
 def _apply_table(table, name, changes):
-    from hwave.qlms import MODE_TABLE_KEYS   # loads the solvers
-
     preset_keys = {k.lower(): k for k in table}
-    # the solvers read the keys of [mode] in one spelling only
-    known = {k.lower(): k for k in MODE_TABLE_KEYS} if name == "mode" else {}
+    known = {k.lower(): k for k in input_spec.key_names(name)}
     spelling = {**known, **preset_keys}
     seen = set()
     for key, value in changes.items():
@@ -230,6 +228,10 @@ def _tables(model, mode, cell, overrides):
     }
     if not out["log"]:
         del out["log"]
+    _, findings = input_spec.normalise(_toml.nested(out), "hwave")
+    errors = [f.message for f in findings if f.level == "error"]
+    if errors:
+        raise ModelError("overrides: " + " ".join(errors))
     return out
 
 
