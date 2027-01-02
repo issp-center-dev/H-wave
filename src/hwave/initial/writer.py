@@ -142,13 +142,18 @@ def _abs(path):
 
 
 def _read_doc(config_path):
+    """The tables of the TOML file in the spelling of ``hwave.input_spec``,
+    refused (``InputError``, a ``ValueError``) where ``hwave`` refuses their
+    names."""
     import tomli
+    from hwave import input_spec
     with open(config_path, "rb") as f:
-        return tomli.load(f)
+        doc = tomli.load(f)
+    return input_spec.checked(doc, "hwave", None, source=config_path)
 
 
 def _finput(doc):
-    """``[file.input]`` by exact key, as ``hwave`` reads it."""
+    """``[file.input]`` of the document."""
     f = doc.get("file", {})
     f = f.get("input", {}) if isinstance(f, dict) else {}
     return f if isinstance(f, dict) else {}
@@ -897,7 +902,7 @@ def check_initial_state(config_path, npz_path=None, *, require_provenance=False
     except ValueError as exc:
         if isinstance(exc, InitialStateError):
             raise
-        raise InitialStateError(str(exc)) from None
+        raise InitialStateError(str(exc)) from exc
     finput = _finput(doc)
     if "initial" in finput and "initial_uhf" in finput:
         raise InitialStateError("{}: [file.input] sets both initial and initial_uhf, which "

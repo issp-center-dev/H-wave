@@ -636,7 +636,7 @@ def inventory(target, *, base_dir=None, input_file=None) -> Inventory:
     """The :class:`Inventory` of ``target``, read without loading an array.
 
     ``target`` is a :class:`hwave.results.Run` (also one opened without its
-    input file), an input TOML file (an exact-case ``[mode]`` table:
+    input file), an input TOML file (with a ``[mode]`` table:
     :func:`hwave.results.open_run` with ``base_dir``), a directory
     (:func:`hwave.results.discover_run` with ``input_file`` and
     ``base_dir``) or any other file. A single file is listed from its
@@ -644,7 +644,7 @@ def inventory(target, *, base_dir=None, input_file=None) -> Inventory:
     unreadable file or one whose content names no output is listed, not
     refused): in ``entries`` under the output key of its content, else in
     ``unclaimed``; ``run`` and ``status`` are None. A ``*.toml`` file
-    that is not an input file (no exact-case ``[mode]`` table, not valid
+    that is not an input file (no ``[mode]`` table, not valid
     TOML) is listed this way, with an ``info:`` problem saying why.
 
     A run lists its configured outputs (or, without its input file, every

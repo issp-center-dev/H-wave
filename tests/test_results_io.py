@@ -397,14 +397,13 @@ class TestInputFilePath(_TmpDir):
         self.assertEqual(input_file_path(run, "Trans"),
                          self.tmp.resolve() / "defs" / "trans.def")
 
-    def test_uhfr_dir_key_is_exact_case(self):
-        # qlms.py:108 reads [file.input] path_to_input with its exact case
-        self.write("trans.def", "x\n")
+    def test_uhfr_dir_key_in_any_case(self):
+        self.write("defs/trans.def", "x\n")
         run = self.run_of('[mode]\nmode = "UHFr"\n'
                           '[file.input]\nPath_To_Input = "defs"\n'
                           '[file.input.interaction]\nTrans = "trans.def"\n')
         self.assertEqual(input_file_path(run, "trans"),
-                         self.tmp.resolve() / "trans.def")
+                         self.tmp.resolve() / "defs" / "trans.def")
 
     def test_base_dir(self):
         other = self.tmp / "elsewhere"
@@ -445,12 +444,11 @@ class TestInputFilePath(_TmpDir):
             input_file_path(run, "Geometry")
         self.assertIn("[file.input.interaction]", str(cm.exception))
 
-    def test_table_case_follows_solver(self):
-        # qlms.run reads [file] and [file.input] with their exact case
+    def test_table_in_any_case(self):
         run = self.run_of('[mode]\nmode = "UHFk"\n[File.Input.Interaction]\n'
                           'Geometry = "geom.dat"\n')
-        with self.assertRaises(MissingOutputError):
-            input_file_path(run, "Geometry", must_exist=False)
+        self.assertEqual(input_file_path(run, "Geometry", must_exist=False),
+                         self.tmp.resolve() / "geom.dat")
 
     def test_unsupported_mode(self):
         run = self.run_of('[mode]\nmode = "Other"\n[file.input.interaction]\n'

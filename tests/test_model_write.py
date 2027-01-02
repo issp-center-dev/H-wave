@@ -259,18 +259,24 @@ class TestArguments(WriteCase):
                 qlms.run(input_dict=doc)
             self.assertIn("2Sz", " ".join(log.output))
 
-    def test_spelling_of_mode_keys(self):
-        """[mode] keys are written as the solvers read them."""
-        from hwave.qlms import check_mode_tables
+    def test_spelling_of_keys(self):
+        """The file holds the names of ``hwave.input_spec``, and no others."""
         w = write_input(self.model, self.target, "RPA", overrides={
             "mode": {"Calc_Scheme": "reduced"},
             "mode.param": {"Spinful_Vertex_Exchange": np.bool_(True)}})
         mode = tomli.loads(w.toml.read_text())["mode"]
         self.assertEqual(mode["calc_scheme"], "reduced")
-        self.assertIs(mode["param"]["Spinful_Vertex_Exchange"], True)
-        self.assertEqual(check_mode_tables(mode), [])
-        self.refused(ModelError, "not in the preset", self.model, self.tmp / "other", "RPA",
+        self.assertIs(mode["param"]["spinful_vertex_exchange"], True)
+        other = self.tmp / "other"
+        self.refused(ModelError, "not in the preset", self.model, other, "RPA",
                      overrides={"mode": {"Calc_Type": None}})
+        for table, key, words in (("mode.param", "Nmatt", "Did you mean 'Nmat'"),
+                                  ("mode", "T", "mode.param"),
+                                  ("file.output", "chiqq", "Did you mean 'chiq'")):
+            with self.subTest(key=key):
+                self.refused(ModelError, words, self.model, other, "RPA",
+                             overrides={table: {key: 1}})
+                self.assertFalse(other.exists())
 
     def test_reduced_scheme(self):
         def model(interaction, mixing):

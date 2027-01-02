@@ -20,6 +20,7 @@ import os
 import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
+from hwave import input_spec
 from .base import (ParamDict, check_distinct_outputs, check_output_names,
                    check_scf_status_path, npz_path, scf_status_file_name,
                    write_scf_status)
@@ -1052,9 +1053,9 @@ class FLEX(RPA):
                 logger.info("[eliashberg] table present but longitudinal_bond_pairing is "
                             "'none': ignored (it configures hwave_sc, not this run)")
             return
-        from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_table
-        # read in any case, as in hwave_sc
-        table = dict(canonicalize_eliashberg_table(eliashberg_param or {}))
+        # qlms.run has done this; FLEX can also be constructed directly
+        table = input_spec.checked({"eliashberg": eliashberg_param or {}}, "hwave_sc",
+                                   logger.name)["eliashberg"]
         if "pairing_type" in table:
             raise ValueError(
                 "in-process pairing selects its channels with [mode.param] "

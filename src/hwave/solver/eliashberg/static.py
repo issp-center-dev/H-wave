@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 import hwave
+from hwave import input_spec
 from hwave.solver import backend
 from hwave.solver import bond_channels
 from hwave.solver.pair_space import restrict
@@ -44,7 +45,6 @@ from hwave.solver.eliashberg.config import (
     _unconverged_advice,
     _coerce_g2_tail,
     _resolve_spin_orbital_flag,
-    canonicalize_shape_keys,
     _warn_if_g2_tail_outside_asymptotic_regime,
     _warn_if_g2_indefinite,
     _resolve_init_gap)
@@ -86,12 +86,9 @@ from hwave.solver.eliashberg.io import (
     _load_flex_so,
     _DEFAULT_NMAT)
 from hwave.solver.eliashberg.input_keys import (
-    canonicalize_eliashberg_keys,
     read_max_iter,
     read_num_eigenvalues,
     read_solver_mode,
-    check_interaction_keys,
-    unused_key_messages,
 )
 from hwave.solver.eliashberg.output import (
     _save_results,
@@ -1741,24 +1738,6 @@ def _solve_so_bond_static(input_dict, *, so_run, cfg, epsilon_k, eli_param, norb
 
 
 
-def _canonicalize_interaction_table(input_dict):
-    """``input_dict`` with its ``[file.input.interaction]`` keys in their
-    canonical spelling (they are case-insensitive), so that every reader of
-    the table below sees one spelling. The ``input_dict -> file -> input``
-    spine is shallow-copied: the caller's dictionaries are not rewritten.
-    Two keys that differ only in case raise ValueError."""
-    from hwave.qlmsio.keys import canonicalize_interaction_keys
-    fin = (input_dict.get("file") or {}).get("input")
-    if not (isinstance(fin, dict) and "interaction" in fin):
-        return input_dict
-    fin = dict(fin)
-    fin["interaction"] = canonicalize_interaction_keys(fin["interaction"])
-    out = dict(input_dict)
-    out["file"] = dict(input_dict["file"])
-    out["file"]["input"] = fin
-    return out
-
-
 def calc_eliashberg(input_dict):
     """Main calculation orchestration for linearized Eliashberg equation.
 
@@ -1789,27 +1768,15 @@ def calc_eliashberg(input_dict):
     # spin-orbital gap equation; every combination it does not support is
     # refused here, before any file is read (check_so_config), and after the
     # interaction files are read (check_so_supported, _read_model).
-    input_dict = canonicalize_shape_keys(
-        _canonicalize_interaction_table(input_dict))
-    check_interaction_keys(
-        ((input_dict.get("file") or {}).get("input") or {}).get("interaction"))
+    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
-    if not spin_orbital_mode:
-        # the spin-orbital readers ignore case themselves, and name a refused
-        # key as it is spelled
-        input_dict = canonicalize_eliashberg_keys(input_dict)
     read_max_iter(input_dict.get("eliashberg"))
     read_num_eigenvalues(input_dict.get("eliashberg"))
-    unused = unused_key_messages(input_dict)
-    if unused:
-        logger.warning("Configuration keys to correct for hwave_sc:\n  %s",
-                       "\n  ".join(unused))
     if spin_orbital_mode:
         from hwave.solver import so_pairing
         so_pairing.check_so_config(input_dict)
         if so_pairing.so_frequency(input_dict) == "dynamic":
-            # the spin-orbital dynamic solver (issue #284); [eliashberg] is
-            # read case-insensitively there, as the checks above read it
+            # the spin-orbital dynamic solver (issue #284)
             from hwave.solver.eliashberg import dynamic_so as eliashberg_dynamic_so
             return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
     run = _read_mode_params(input_dict, spin_orbital_mode)
@@ -1884,7 +1851,9 @@ def main():
     with open(file_toml, "rb") as f:
         input_dict = tomli.load(f)
 
-    lam = calc_eliashberg(input_dict)
+    with input_spec.exit_on_input_error(logger.name):
+        input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+        lam = calc_eliashberg(input_dict)
     if lam is None:
         logger.error("The calculation returned no eigenvalue: nothing was solved.")
         sys.exit(1)

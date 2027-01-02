@@ -396,13 +396,13 @@ class TestEdgeCases(_Base):
                 self.assertEqual(t["residual"], "nan")
                 self.assertEqual(t["note"], "IterationMax -3 treated as 0")
 
-    def test_key_matched_exactly(self):
+    def test_key_in_any_case(self):
         out = self._out("k")
         inp = _input("UHFk", out)
         inp["file"]["output"]["SCF_Status"] = "other.dat"
         self._run(inp)
-        self.assertFalse(os.path.exists(os.path.join(out, "other.dat")))
-        self.assertEqual(self._status(out)[0]["converged"], "true")
+        self.assertEqual(self._status(out, "other.dat")[0]["converged"], "true")
+        self.assertFalse(os.path.exists(os.path.join(out, "scf_status.dat")))
 
     def test_non_string_value_refused_before_solve(self):
         from hwave.solver.base import scf_status_file_name

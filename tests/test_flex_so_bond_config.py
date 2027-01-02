@@ -101,8 +101,7 @@ T_REMEDY_SET_1 = "longitudinal_bond_freq_batch = 1 is set (the smallest batch)."
 # the bond archive (longitudinal_bond_output_full = true)
 T_NEED_GREEN = (H + ": longitudinal_bond_output_full = true needs [file.output] green (the bond "
                 "archive names the Green function its susceptibility was built from as its "
-                "companion green_file; [file.output] keys are case-sensitive); add green to "
-                "[file.output].")
+                "companion green_file); add green to [file.output].")
 T_GREEN_DIR = (H + ": the bond archive '{archive}' and its companion green file '{green}' must "
                "be in the same directory or the green file below it (green_file is stored as a "
                "relative path without '..').")

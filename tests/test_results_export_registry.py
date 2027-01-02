@@ -4,7 +4,6 @@ applicability rules and the extractors."""
 import dataclasses
 import shutil
 import subprocess
-import sys
 import unittest
 from fractions import Fraction
 from pathlib import Path
@@ -15,11 +14,11 @@ import numpy as np
 from hwave.results import (
     AmbiguousRunError, MissingConfigError, Provenance,
     UnsupportedLayoutError, discover_run, gap_symmetry, open_run, read_bond_archive_summary,
-    read_chi0q, read_energy, read_flex_green, read_flex_sigma,
+    read_chi0q, read_energy, read_flex_sigma,
     read_pairing_eigenvalues, read_pairing_gap, read_scf_status, read_spin_charge, uhf)
 from hwave.results import chi as chi_module
 from hwave.results import _export_registry as reg
-from hwave.results.run import _LOG_KEYS, _OUTPUT_KEYS, SUPPORTED_MODES
+from hwave.results.run import _OUTPUT_KEYS, SUPPORTED_MODES
 from tests.results_fixtures import copy_fixture, fixture
 
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -30,6 +29,7 @@ EXPECTED_ENTRIES = (
     "flex_sigma", "bond_archive", "pairing_eigenvalues", "pairing_gap",
     "gap_symmetry")
 
+LOG_KEYS = {"UHFr": ["print_check"], "UHFk": ["print_check"]}
 UHFR_BLOCK_KEYS = ("eigen:sz-free", "eigen:spin-up", "eigen:spin-down")
 ELIASHBERG_OUTPUT_KEYS = ("eliashberg:eigenvalue", "eliashberg:gap",
                           "eliashberg:gap_npz", "eliashberg:gap_dynamic")
@@ -251,7 +251,7 @@ class TestRegistry(unittest.TestCase):
     def test_output_key_coverage(self):
         for mode in SUPPORTED_MODES:
             keys = [k for k in _OUTPUT_KEYS[mode] if k != "path_to_output"]
-            keys += list(_LOG_KEYS[mode]) + list(ELIASHBERG_OUTPUT_KEYS)
+            keys += LOG_KEYS.get(mode, []) + list(ELIASHBERG_OUTPUT_KEYS)
             if mode == "UHFr":
                 # UHFr outputs hold one key per eigenvector block, never "eigen"
                 # (run.py; checked on a run below)

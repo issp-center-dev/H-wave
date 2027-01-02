@@ -396,10 +396,10 @@ class TestConfigFreeRefusals(_Case):
                 open_output(path)
         self.assertIn("text_unknown", str(cm.exception))
 
-    def test_small_toml_other_case_not_an_input(self):
+    def test_small_toml_without_mode_not_an_input(self):
         tmp = self.tmpdir()
         path = tmp / "x.toml"
-        path.write_text('[Mode]\nmode = "UHFk"\n')
+        path.write_text('[model]\nmode = "UHFk"\n')
         with self.assertRaises(UnsupportedLayoutError) as cm:
             open_output(path)
         self.assertIn("text_unknown", str(cm.exception))
@@ -541,16 +541,19 @@ class TestDiscovery(_TreeCase):
         run = discover_run(toml.parent)
         self.assertEqual(run.input_path, toml)
 
-    def test_other_case_mode_table_not_an_input(self):
+    def test_mode_table(self):
+        """``[mode]`` in any case makes a TOML file an input."""
         d = self.real_tmpdir()
         path = d / "a.toml"
-        path.write_text("[Mode]\nmode = \"UHFk\"\n")
+        path.write_text("[model]\nmode = \"UHFk\"\n")
         with self.assertRaises(MissingConfigError) as cm:
             discover_run(d)
         text = str(cm.exception)
         self.assertIn("no H-wave input and no recognised output in {}".format(d), text)
         self.assertIn(str(path), text)
-        self.assertIn("not an input: the solver matches [mode] with its exact case", text)
+        self.assertIn("not an input: no [mode] table", text)
+        path.write_text("[Mode]\nmode = \"UHFk\"\n")
+        self.assertEqual(discover_run(d).input_path, path)
 
     def test_unreadable_toml_refused(self):
         toml = self.copy_run("uhfk_u8")

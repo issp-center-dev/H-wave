@@ -206,14 +206,16 @@ def _after_path_to_input(tc, rd, info):
 
 
 STAGING_CASES = [
-    # test_exact_case_variant_refused: a case variant of an exact-case key
-    ("exact_case_Initial", _edited_source(
-        lambda d: d["file"]["input"].update(Initial="x.npz")), {"refused": ("'initial'",)}),
-    ("exact_case_SCF_Status", _edited_source(
-        lambda d: d["file"]["output"].update(SCF_Status="s.dat")),
-     {"refused": ("'scf_status'",)}),
-    ("exact_case_Mode", _edited_source(lambda d: d.update(Mode=d.pop("mode"))),
-     {"refused": ("[mode]",)}),
+    # test_wrong_names_refused: names that hwave refuses too
+    ("wrong_name_unknown", _edited_source(
+        lambda d: d["file"]["output"].update(scf_state="s.dat")),
+     {"refused": ("'scf_state'", "'scf_status'")}),
+    ("wrong_name_misplaced", _edited_source(
+        lambda d: d["file"]["output"].update(initial_mode="random")),
+     {"refused": ("'initial_mode'", "[file.input]")}),
+    ("wrong_name_twice", _edited_source(
+        lambda d: d["file"]["output"].update(ENERGY="e.dat", energy="f.dat")),
+     {"refused": ("'ENERGY'", "'energy'")}),
     # test_prepare_output_paths
     ("output_paths", _edited_source(
         lambda d: d["file"]["output"].update(path_to_output="out/dir")),
@@ -431,27 +433,28 @@ class TestPrepare(_Base):
         for i in self.run_ids(work):
             doc = _read_toml(os.path.join(work, i, "input.toml"))
             p = doc["mode"]["param"]
-            self.assertNotIn("SubShape", p)
-            self.assertEqual(p["subshape"], [2, 2, 1])
+            # the names are written as the manual spells them
+            self.assertNotIn("subshape", p)
+            self.assertEqual(p["SubShape"], [2, 2, 1])
             # replaced in place: the key keeps its position
-            self.assertEqual(list(p).index("subshape"),
+            self.assertEqual(list(p).index("SubShape"),
                              list(_read_toml(os.path.join(src, "input.toml"))["mode"]
                                   ["param"]).index("subshape"))
-            self.assertEqual((p["FILLING"], p["iterationmax"]), (0.5, 3))
+            self.assertEqual((p["filling"], p["IterationMax"]), (0.5, 3))
             inter = doc["file"]["input"]["interaction"]
-            self.assertEqual(inter["PATH_TO_INPUT"], "inputs")
-            self.assertNotIn("path_to_input", inter)
+            self.assertEqual(inter["path_to_input"], "inputs")
+            self.assertNotIn("PATH_TO_INPUT", inter)
             self.assertEqual(inter["Geometry"], "geom.dat")
-        # two spellings of one case-insensitive key are refused
+        # two spellings of one key are refused
         _edit(os.path.join(src, "input.toml"),
               lambda d: d["mode"]["param"].update(SubShape=[2, 2, 1]))
         rc, _, err = self.main("prepare", src, "--out", self.path("W2"))
         self.assertEqual(rc, 1)
-        self.assertIn("'subshape' and 'SubShape'", err)
+        self.assertIn("'subshape', 'SubShape'", err)
         self.assertFalse(os.path.exists(self.path("W2")))
 
-    def test_exact_case_variant_refused(self):
-        for case in staging_cases("exact_case_"):
+    def test_wrong_names_refused(self):
+        for case in staging_cases("wrong_name_"):
             check_refused_case(self, case)
 
     def test_prepare_output_paths(self):

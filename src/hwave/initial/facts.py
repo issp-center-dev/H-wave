@@ -23,6 +23,7 @@ from typing import Mapping, Optional, Tuple, Union
 
 import numpy as np
 
+from hwave import input_spec
 from hwave.solver import initial_facade
 
 __all__ = ["ModelFacts", "SiteGroups", "model_facts", "cluster_sites",
@@ -110,12 +111,20 @@ class ModelFacts:
 
 
 def _read_toml(path):
+    """The tables of ``path`` in the spelling of ``hwave.input_spec``. Wrong
+    names are left to ``initial_facade.load_problem``, which refuses them."""
+    return _normalised(path)[0]
+
+
+def _normalised(path):
+    """The result of ``hwave.input_spec.normalise`` for the file ``path``."""
     import tomli
     with open(path, "rb") as f:
         try:
-            return tomli.load(f)
+            doc = tomli.load(f)
         except tomli.TOMLDecodeError as exc:
             raise ValueError("{}: not a valid TOML file: {}".format(path, exc)) from None
+    return input_spec.normalise(doc, "hwave")
 
 
 def _mode_of(path):
@@ -137,13 +146,13 @@ def _resolve_toml(input_path):
             raise ValueError("{}: expected exactly one *.toml input, found {}{}".format(
                 p, len(found), ": " + listing if found else " (no *.toml file)"))
         toml = found[0]
-        doc = _read_toml(toml)
-        variants = [k for k in doc if k != "mode" and k.lower() == "mode"]
-        if variants and "mode" not in doc:
-            raise ValueError("{}: [{}] is not read: table names are case-sensitive, write it "
-                             "as [mode].".format(toml, variants[0]))
+        doc, findings = _normalised(toml)
         mode = doc.get("mode", {})
         if not isinstance(mode, Mapping) or mode.get("mode") != "UHFk":
+            # a wrong name may be the reason, e.g. a misspelt "mode"
+            if any(f.level == "error" and f.code not in ("missing-mode", "wrong-mode")
+                   for f in findings):
+                raise input_spec.InputError(findings, toml)
             hint = ""
             if isinstance(mode, Mapping) and mode.get("mode") == "UHFr":
                 hint = ("; a UHFr input has no lattice geometry: give the UHFk input of "

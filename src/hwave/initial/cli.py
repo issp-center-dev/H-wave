@@ -40,7 +40,6 @@ argument error; 3 a preliminary paramagnetic run is pending (``prepare
 without provenance.
 """
 import argparse
-import copy
 import dataclasses
 import hashlib
 import json
@@ -56,6 +55,8 @@ from dataclasses import dataclass
 from typing import Mapping, Optional, Tuple
 
 import numpy as np
+
+from hwave import input_spec
 
 __all__ = ["main", "prepare", "check", "collect", "stage_run_dir", "StagedRun",
            "StagedFile", "dumps_toml", "EXIT_CODES", "EXIT_OK", "EXIT_ERROR",
@@ -248,17 +249,6 @@ def _table(doc, key, where):
     return v
 
 
-def _ci_duplicates(tab, where):
-    seen = {}
-    for k in tab:
-        low = k.lower()
-        if low in seen:
-            raise ValueError("{}: {!r} and {!r} are the same key (the solver reads the keys "
-                             "of this table in any case); keep one".format(
-                                 where, seen[low], k))
-        seen[low] = k
-
-
 def _ci_key(tab, key):
     for k in tab:
         if k.lower() == key.lower():
@@ -333,10 +323,11 @@ def _unique(name, taken):
 def _plan_run_doc(doc, *, source_dir, overrides):
     """The rewritten document and the copies to make:
     ``(new_doc, [(table, key, source, name)])``; nothing is written."""
-    new = copy.deepcopy(dict(doc))
+    new, findings = input_spec.normalise(doc, "hwave")
+    if any(finding.level == "error" for finding in findings):
+        raise input_spec.InputError(findings)
     mode = _table(new, "mode", "[mode]")
     param = _table(mode, "param", "[mode.param]")
-    _ci_duplicates(param, "[mode.param]")
     ovr = dict(overrides or {})
     green = ovr.pop("green", None)
     for key, value in ovr.items():
@@ -361,7 +352,6 @@ def _plan_run_doc(doc, *, source_dir, overrides):
     inter = finput.get("interaction", {})
     if not isinstance(inter, dict):
         raise ValueError("[file.input.interaction] must be a table")
-    _ci_duplicates(inter, "[file.input.interaction]")
     ipti_key = _ci_key(inter, "path_to_input")
     ipti = inter.get(ipti_key, "") if ipti_key is not None else ""
     if not isinstance(ipti, str):
@@ -421,8 +411,7 @@ def stage_run_dir(run_dir, doc, *, source_dir, overrides, source_name=None) -> S
     empty) for the parsed input TOML ``doc`` of the directory ``source_dir``.
 
     ``overrides``: the per-directory values, ``[mode.param]`` keys (e.g.
-    ``SubShape``, or ``T``; an existing key is replaced in its
-    own spelling) and ``"green"`` for ``[file.output] green``.
+    ``SubShape``, or ``T``) and ``"green"`` for ``[file.output] green``.
 
     The rules: ``[file.input] path_to_input = ""`` and ``initial =
     "initial.npz"`` (the file in ``run_dir``); ``initial_uhf`` and
@@ -1211,12 +1200,11 @@ def prepare(input_path, out, *, subshapes=None, tier=None, extra_candidates=None
     naming the difference. Raises ``ValueError`` (exit code 1 in
     :func:`main`) on a refusal."""
     from hwave.initial.enumerate import candidate_states
-    from hwave.initial.facts import _resolve_toml, model_facts
+    from hwave.initial.facts import _read_toml, _resolve_toml, model_facts
     from hwave.initial.report import coverage_document
     from hwave.initial.writer import InitialStateError, check_initial_state, seed_and_write
     from hwave.initial.candidates import _thaw_json
     import hwave
-    import tomli
 
     stdout = stdout or sys.stdout
     if tier == "medium":
@@ -1244,13 +1232,9 @@ def prepare(input_path, out, *, subshapes=None, tier=None, extra_candidates=None
         "orbital_site": site_path, "para_check": bool(para_check),
         "stage0": bool(stage0), "limits": {k: lim[k] for k in sorted(lim)},
     }
-    with open(toml, "rb") as f:
-        try:
-            doc = tomli.load(f)
-        except tomli.TOMLDecodeError as exc:
-            raise ValueError("{}: not a valid TOML file: {}".format(toml, exc)) from None
+    doc = _read_toml(toml)
     site = _orbital_site_file(site_path) if site_path else None
-    # the input is read by the solver's rules first (case variants refused)
+    # the input is read by the solver's rules first (unknown and doubled keys refused)
     base = model_facts(toml, subshape=(1, 1, 1), orbital_site=site)
     files = [p for p in (extra_path, site_path) if p is not None]
     record = {"command": command, "input": _input_record(toml, base.input_sha256, files)}

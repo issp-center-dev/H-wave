@@ -84,20 +84,6 @@ __all__ = ["UHFkProblem", "SolverBlocks", "HFTables", "FillInfo", "ShellRecord",
 TWO_BODY_TYPES = ("CoulombIntra", "CoulombInter", "Coulomb", "Hund", "Ising",
                   "PairLift", "Exchange", "PairHop")
 
-#: the top-level tables ``hwave`` reads, by exact name (qlms.py:98-104)
-_TOP_TABLES = ("mode", "file", "log")
-#: the keys of ``[file]`` ``hwave`` reads (qlms.py:104-111)
-_FILE_KEYS = ("input", "output")
-#: the ``[file.input]`` keys of UHFk, matched exactly
-#: (qlms.py:108, read_input_k.py:93, :163-201)
-_INPUT_KEYS = ("path_to_input", "interaction", "initial", "initial_uhf",
-               "initial_mode", "geometry_uhf", "onebodyg_uhf")
-#: the ``[file.output]`` keys of UHFk, matched exactly (qlms.py:112,
-#: base.scf_status_file_name, UHFk.save_results)
-_OUTPUT_KEYS = ("path_to_output", "energy", "eigen", "green", "onebodyg",
-                "initial", "rpa", "export_hamiltonian", "scf_status")
-
-
 #: the two-body tables whose coefficients must be real. For them UHFk's
 #: Hartree-Fock potential uses one coefficient ``J_ab(r)`` for both members
 #: of a Hermitian pair of terms, so a complex coefficient gives a potential
@@ -191,58 +177,24 @@ class UHFkProblem:
     input_files: Tuple[pathlib.Path, ...]
 
 
-def _case_variants(table, keys, where, is_table=False):
-    """Messages for the entries of ``table`` that equal one of ``keys``
-    only when case is ignored (``hwave`` would not read them)."""
-    lower = {k.lower(): k for k in keys}
-    out = []
-    for key in table:
-        if key not in keys and key.lower() in lower:
-            if is_table:
-                out.append("[{}] is not read: table names are case-sensitive, "
-                           "write it as [{}].".format(key, lower[key.lower()]))
-            else:
-                out.append("{} {!r} is not read: keys of {} are case-sensitive, "
-                           "write it as {!r}.".format(where, key, where,
-                                                     lower[key.lower()]))
-    return out
-
-
-def _read_config(toml_path):
-    """The parsed TOML, refused (``ValueError``) where ``hwave`` would
-    ignore a key for its case or exit on the placement of a key."""
+def _read_config(toml_path, logger=__name__):
+    """The parsed TOML with its keys in the spelling of ``hwave.input_spec``,
+    refused (``InputError``, a ``ValueError``) where ``hwave`` refuses it. The
+    warnings go to ``logger``, unless it is ``None``."""
     import tomli
-    from ..qlms import check_mode_tables
+    from hwave import input_spec
     with open(toml_path, "rb") as f:
         doc = tomli.load(f)
-    errors = _case_variants(doc, _TOP_TABLES, "", is_table=True)
-    info_mode = doc.get("mode", {})
-    if not isinstance(info_mode, Mapping):
-        errors.append("[mode] must be a table")
-        info_mode = {}
-    errors += check_mode_tables(info_mode)
-    if errors:
-        raise ValueError("{}: {}".format(toml_path, " ".join(errors)))
-    if "mode" not in info_mode:
-        raise ValueError("{}: mode is not defined in [mode].".format(toml_path))
-    if info_mode["mode"] != "UHFk":
+    doc = input_spec.checked(doc, "hwave", logger, source=toml_path)
+    mode = doc["mode"]["mode"]
+    if mode != "UHFk":
         hint = ""
-        if info_mode["mode"] == "UHFr":
+        if mode == "UHFr":
             hint = ("; a UHFr input has no lattice geometry: give the UHFk input of the "
                     "same lattice, and write the UHFr initial file with "
                     "hwave.initial.writer.initial_state(..., site_map=, uhfr_toml=)")
         raise ValueError("{}: [mode] mode = {!r}: only UHFk inputs are supported{}"
-                         .format(toml_path, info_mode["mode"], hint))
-    # the [file] layers by the UHFk rules (UHFr reads some keys in any case)
-    info_file = doc.get("file", {})
-    if isinstance(info_file, Mapping):
-        errors += _case_variants(info_file, _FILE_KEYS, "[file]")
-        for name, keys in (("input", _INPUT_KEYS), ("output", _OUTPUT_KEYS)):
-            tab = info_file.get(name, {})
-            if isinstance(tab, Mapping):
-                errors += _case_variants(tab, keys, "[file.{}]".format(name))
-    if errors:
-        raise ValueError("{}: {}".format(toml_path, " ".join(errors)))
+                         .format(toml_path, mode, hint))
     return doc
 
 
@@ -403,13 +355,10 @@ def _deep_frozen(obj):
 def load_problem(toml_path, *, subshape=None):
     """The UHFk model of the input ``toml_path``, without solving.
 
-    The TOML is read layer by layer as ``hwave`` reads it: ``[mode]``,
-    ``[file]``, ``[file.input]`` and ``[file.output]`` by exact key (a case
-    variant of a known key is refused, naming the solver spelling;
-    misplaced ``[mode]`` keys are refused with the messages of
-    ``qlms.check_mode_tables``), ``[mode.param]`` and
-    ``[file.input.interaction]`` case-insensitively. Each call reads the
-    input files anew, so two problems never share a table.
+    The TOML is read as ``hwave`` reads it: the case of sections and keys
+    does not matter, and an unknown, misplaced or doubled one is refused
+    (``hwave.input_spec.normalise``). Each call reads the input files anew,
+    so two problems never share a table.
 
     **Paths.** Relative ``path_to_input`` values and file names are taken
     relative to the directory of ``toml_path``, whatever the current
@@ -1010,7 +959,8 @@ def _input_eps(toml_path):
     import math
     import numbers
     from .base import PARAM_DEFAULTS, ParamDict
-    param = ParamDict(_read_config(toml_path)["mode"].get("param", {}) or {})
+    # the run that follows reads the input again and logs the warnings
+    param = ParamDict(_read_config(toml_path, logger=None)["mode"].get("param", {}) or {})
     eps = param.get("EPS", PARAM_DEFAULTS["EPS"])
     if isinstance(eps, bool) or not isinstance(eps, numbers.Real) \
             or not math.isfinite(float(eps)):
@@ -1093,20 +1043,18 @@ def run_para(toml_path, *, T, start_G, work_dir):
                    iteration_max=int(solver.param_mod["IterationMax"]))
 
 
-#: the ``[file.input]`` keys that name an initial state, not a model input
-_INITIAL_KEYS = ("initial", "initial_uhf")
-
-
 def referenced_input_files(toml_path):
     """The files the input ``toml_path`` names, as ``{TOML key: absolute
     path}``: every ``[file.input.interaction]`` file (Geometry, Transfer and
-    each interaction, keyed as written) and the ``[file.input]`` files
+    each interaction, keyed in the
+    spelling of ``hwave.input_spec``) and the ``[file.input]`` files
     ``geometry_uhf`` and ``onebodyg_uhf``; not ``initial`` or
     ``initial_uhf`` (an initial state). Paths are resolved as
     :func:`load_problem` resolves them (from the TOML's directory). The
     TOML is read by the rules of :func:`load_problem`."""
     toml_path = pathlib.Path(os.path.abspath(os.fspath(toml_path)))
-    doc = _read_config(toml_path)
+    # whoever solves or loads the problem logs the warnings
+    doc = _read_config(toml_path, logger=None)
     from requests.structures import CaseInsensitiveDict
     base_dir = str(toml_path.parent)
     finput = dict(doc.get("file", {}).get("input", {}))
@@ -1117,9 +1065,7 @@ def referenced_input_files(toml_path):
     for key, name in interaction.items():
         if key.lower() != "path_to_input":
             out[key] = pathlib.Path(os.path.abspath(os.path.join(inter_dir, name)))
-    for key in _INPUT_KEYS:
-        if key in ("path_to_input", "interaction", "initial_mode") or key in _INITIAL_KEYS:
-            continue
+    for key in ("geometry_uhf", "onebodyg_uhf"):
         if key in finput:
             out[key] = pathlib.Path(os.path.abspath(os.path.join(input_dir, finput[key])))
     return out

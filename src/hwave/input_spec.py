@@ -32,16 +32,17 @@ What the list says and does not say:
   ``Ncond`` and ``filling``") are not expressed here; they are code.
 * ``hwave_tsweep`` is named for ``[continuation]`` only. It hands every other
   table on to FLEX and hwave_sc. Before that it asks for CellShape, Nmat and
-  exactly one of filling and Ncond in ``[mode.param]``, the last three in
-  exactly this spelling; Nelec and mu do not count.
+  exactly one of filling and Ncond in ``[mode.param]``; Nelec and mu do not count.
 * The defaults are documentation: each solver keeps its own.
-* ``[mode.param]``, ``[eliashberg]`` and ``[file.input.interaction]`` keys are
-  matched in any case and the keys of the other tables exactly, with the
-  exceptions noted next to the entries. hwave_sc looks up some
-  ``[mode.param]`` keys exactly, see ``hwave.solver.eliashberg.input_keys``.
+* The programs find sections and keys in any case: each passes its input through
+  :func:`normalise`, which writes them in the spelling of this list.
 
 Only the standard library is imported: the solvers import this module.
 """
+import contextlib
+import difflib
+import logging
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
@@ -171,7 +172,6 @@ _MODE = (
          "Whether ladder diagrams are added to the ring diagrams.",
          choices=_by((_RPA, ("ring", "ring+ladder")), (_FLEX, ("ring",))),
          default="ring"),
-    # hwave_sc finds this key in any case
     _key("enable_spin_orbital", _KSPACE, "bool",
          "Whether the orbital indices of the input files include the spin.",
          default=False),
@@ -581,9 +581,6 @@ _ELIASHBERG = (
 )
 
 # --------------------------------------------------------- [file.input]
-# UHFr finds initial and onebodyg in any case (the reference writes Initial
-# and OneBodyG), RPA, FLEX and hwave_sc the keys chi0q_init, trans_mod,
-# green_init and sigma_init.
 _key = _table("file.input")
 _FILE_INPUT = (
     _key("path_to_input", SOLVER_MODES + _SC, "path",
@@ -675,7 +672,6 @@ _FILE_OUTPUT = (
     _key("chiq", _PH, "path", "The susceptibility."),
     _key("chiq_s", _FLEX, "path", "The spin susceptibility.", default="chiq_s"),
     _key("chiq_c", _FLEX, "path", "The charge susceptibility.", default="chiq_c"),
-    # found in any case
     _key("chi_full", _FLEX, "bool",
          "Whether the susceptibilities are written for all orbital pairs.",
          default=False),
@@ -792,3 +788,272 @@ def canonical_name(table, name):
     no such key in any case."""
     spec = find(table, name)
     return None if spec is None else spec.name
+
+
+# ----------------------------------------------------- the names of an input
+
+#: The commands, as :func:`normalise` takes them.
+COMMANDS = ("hwave", "hwave_sc", "hwave_dos", "hwave_tsweep")
+
+#: The sections that hold tables only, with the names of these tables.
+_SECTIONS = {"": ("mode", "file", "eliashberg", "log", "continuation"),
+             "file": ("input", "output")}
+
+_INTERACTION_TABLE = "file.input.interaction"
+
+#: The one-body key of the other reader.
+_OTHER_READER = {"Trans": "Transfer", "Transfer": "Trans"}
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One remark on an input."""
+    #: ``"error"`` or ``"warning"``
+    level: str
+    #: the kind of problem, e.g. ``"unknown-key"``; does not change
+    code: str
+    #: one or two English sentences; may change
+    message: str
+    #: the table, e.g. ``"mode.param"``; ``""`` is the top level
+    table: str
+    #: the key in the canonical spelling, as given when it is not known
+    key: Optional[str] = None
+    #: the name that was probably meant
+    suggestion: Optional[str] = None
+
+
+class InputError(ValueError):
+    """An input that cannot be used. ``findings`` holds every error, and
+    ``source`` the name of the file, which the text then begins with."""
+
+    def __init__(self, findings, source=None):
+        self.findings = tuple(f for f in findings if f.level == "error")
+        self.source = source
+        super().__init__(self.findings, source)
+
+    def __str__(self):
+        text = "\n".join(f.message for f in self.findings)
+        return text if self.source is None else "{}: {}".format(self.source, text)
+
+
+def _path(table, name):
+    return "{}.{}".format(table, name) if table else name
+
+
+def _label(table):
+    return "[{}]".format(table) if table else "top level:"
+
+
+def _names(table):
+    """Lower-case name -> canonical name of what ``table`` can hold."""
+    names = _SECTIONS[table] if table in _SECTIONS else key_names(table)
+    return {name.lower(): name for name in names}
+
+
+def _homes(name):
+    """Where a key or table ``name`` belongs: ``(table, canonical name)``."""
+    return [(table, _names(table)[name.lower()])
+            for table in tuple(_SECTIONS) + TABLES if name.lower() in _names(table)]
+
+
+def _is_table(table, name):
+    return table in _SECTIONS or find(table, name).kind == "table"
+
+
+def _copy(value):
+    if isinstance(value, Mapping):
+        return {key: _copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_copy(item) for item in value]
+    return value
+
+
+class _Normaliser:
+    """One call of :func:`normalise`."""
+
+    def __init__(self, program):
+        self.program = program
+        self.solver = None
+        self.findings = []
+
+    def add(self, level, code, table, key, message, suggestion=None):
+        self.findings.append(Finding(
+            level, code, "{} {}".format(_label(table), message), table, key, suggestion))
+
+    def unknown(self, table, key, value):
+        homes = _homes(key)
+        # "mode" names a section and a key: prefer the kind that was given
+        homes = [home for home in homes
+                 if _is_table(*home) == isinstance(value, Mapping)] or homes
+        if table == "mode.param" and key.lower() == "param":
+            self.add("error", "misplaced-key", table, key,
+                     "{!r}: [mode.param] has no nested param table.".format(key), "mode.param")
+            return
+        if homes:
+            where = " or ".join(
+                "the section [{}]".format(_path(home, name))
+                if _is_table(home, name)
+                else "{!r} in [{}]".format(name, home) for home, name in homes)
+            self.add("error", "misplaced-key", table, key,
+                     "{!r} is not read here; write it as {}.".format(key, where),
+                     _path(*homes[0]))
+            return
+        names = _names(table)
+        near = difflib.get_close_matches(key.lower(), names, n=1)
+        suggestion = names[near[0]] if near else None
+        kind = "section" if table in _SECTIONS else "key"
+        self.add("error", "unknown-" + kind, table, key, "unknown {} {!r}.{}".format(
+            kind, key, " Did you mean {!r}?".format(suggestion) if suggestion else ""),
+            suggestion)
+
+    def table(self, given, table):
+        """``given``, the contents of ``table``, with canonical names."""
+        names = _names(table)
+        spellings = {}
+        for key in given:
+            lower = str(key).lower()
+            notes = not table and lower.startswith("x-")
+            spellings.setdefault(key if notes else lower, []).append(key)
+        result = {}
+        for lower, group in spellings.items():
+            known = lower in names
+            name = names[lower] if known else group[-1]
+            if len(group) > 1:
+                self.add("error", "duplicate-key", table, name,
+                         "{} is given more than once with different spellings ({}); the "
+                         "case of a name does not matter.".format(
+                             name, ", ".join(repr(key) for key in group)))
+            value = given[name if name in group else group[-1]]
+            inner = _path(table, str(name))
+            if not known:
+                result[name] = _copy(value)
+                if table or not str(name).lower().startswith("x-"):
+                    self.unknown(table, str(name), value)
+            elif inner not in _SECTIONS and inner not in TABLES:
+                result[name] = _copy(value)
+            elif isinstance(value, Mapping):
+                result[name] = self.table(value, inner)
+            else:
+                result[name] = value
+                if value is not None:
+                    self.add("error", "not-a-table", table, name,
+                             "{} must be a table, got {!r}.".format(name, value))
+        return result
+
+    def mode(self, tables):
+        """Set :attr:`solver` from ``[mode] mode``."""
+        mode = tables.get("mode")
+        if not isinstance(mode, Mapping) or "mode" not in mode:
+            self.findings.insert(0, Finding(
+                "error", "missing-mode", "mode is not defined in [mode]. The values are "
+                "{}.".format(", ".join(SOLVER_MODES)), "mode", "mode"))
+            return
+        value = mode["mode"]
+        if value in SOLVER_MODES:
+            self.solver = value
+            return
+        suggestion = {name.lower(): name for name in SOLVER_MODES}.get(str(value).lower())
+        self.findings.insert(0, Finding(
+            "error", "wrong-mode", "mode is incorrect: mode={}. {}".format(
+                value, "Write it as {!r}.".format(suggestion) if suggestion else
+                "The values are {}.".format(", ".join(SOLVER_MODES))),
+            "mode", "mode", suggestion))
+
+    def interaction(self, table):
+        """Refuse the keys that only the other reader knows."""
+        if self.program == "hwave" and self.solver is None:
+            return
+        real_space = self.solver == "UHFr"
+        for name in table:
+            spec = find(_INTERACTION_TABLE, name)
+            if spec is None or ("UHFr" in spec.used_by if real_space
+                                else spec.used_by - {"UHFr"}):
+                continue
+            other = _OTHER_READER.get(name)
+            self.add("error", "wrong-reader", _INTERACTION_TABLE, name,
+                     "{!r} is not a key of {}.{}".format(
+                         name, self.solver or self.program,
+                         " Write {!r}.".format(other) if other else ""), other)
+
+    def unused(self, contents, table, with_sc):
+        """Warn of the keys that other solvers of hwave read."""
+        for name in contents:
+            spec = find(table, name)
+            if (spec is None or self.solver in spec.used_by
+                    or not spec.used_by & set(SOLVER_MODES)
+                    or (with_sc and "hwave_sc" in spec.used_by)
+                    or any(f.level == "error" and (f.table, f.key) == (table, name)
+                           for f in self.findings)):
+                continue
+            self.add("warning", "unused-key", table, name,
+                     "{!r} has no effect in {}.".format(name, self.solver))
+
+
+def normalise(tables, program):
+    """The input ``tables`` with sections and keys in the spelling of
+    :data:`KEYS`, and the :class:`Finding` list of the names.
+
+    ``program`` is one of :data:`COMMANDS`. ``tables`` is not changed; the
+    result consists of plain dicts in the same order. Errors are: a name given
+    in two spellings, a key in the wrong table, an unknown key or section, a
+    value where a table belongs, an interaction key that the reader of the
+    program does not know and, for ``hwave``, a missing or wrong ``mode``. A
+    key that only other solvers of ``hwave`` read is a warning, and a key of
+    another program passes silently, because one file can serve several
+    programs. Sections whose name starts with ``x-`` are for notes of the
+    user. Values are not checked.
+
+    With errors the result is still complete: unknown names stay, and of two
+    spellings the canonical one, or else the last, is kept.
+    """
+    if program not in COMMANDS:
+        raise ValueError("unknown program {!r}; the programs are {}".format(
+            program, ", ".join(COMMANDS)))
+    run = _Normaliser(program)
+    if not isinstance(tables, Mapping):
+        run.add("error", "not-a-table", "", None,
+                "the input must be a table, got {!r}.".format(tables))
+        return {}, run.findings
+    result = run.table(tables, "")
+    if program == "hwave":
+        run.mode(result)
+
+    def contents(table):
+        inner = result
+        for part in table.split("."):
+            inner = inner.get(part) if isinstance(inner, Mapping) else None
+        return inner if isinstance(inner, Mapping) else {}
+
+    run.interaction(contents(_INTERACTION_TABLE))
+    if run.solver is not None:
+        for table in TABLES:
+            # print_level and print_step are in most files and harmless
+            given = [name for name in contents(table)
+                     if name not in ("print_level", "print_step")]
+            run.unused(given, table, "eliashberg" in result)
+    return result, run.findings
+
+
+def checked(tables, program, logger, source=None):
+    """The tables of :func:`normalise`. Raises :class:`InputError` with every
+    error, and logs the warnings on the logger named ``logger`` (not at all
+    with ``None``)."""
+    result, findings = normalise(tables, program)
+    if any(finding.level == "error" for finding in findings):
+        raise InputError(findings, source)
+    if logger is not None:
+        for finding in findings:
+            logging.getLogger(logger).warning(finding.message)
+    return result
+
+
+@contextlib.contextmanager
+def exit_on_input_error(logger):
+    """For the commands: log every error of an :class:`InputError` and exit
+    with status 1."""
+    try:
+        yield
+    except InputError as error:
+        for finding in error.findings:
+            logging.getLogger(logger).error(finding.message)
+        sys.exit(1)

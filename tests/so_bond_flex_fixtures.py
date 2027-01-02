@@ -283,16 +283,14 @@ def write_flex_case(tmpdir, fixture, *, gate=True, so=True, param=None, mode=Non
 def build_solver(input_dict):
     """``(solver, green_info)``: the FLEX solver of ``input_dict`` and the
     reader's Green-function entries, constructed as ``hwave.qlms.run`` does
-    (the ``[mode]`` table checked by ``check_mode_tables``, ``[mode.param]``
-    wrapped in a ``ParamDict``)."""
+    (the tables checked by ``input_spec.checked``, ``[mode.param]`` wrapped
+    in a ``ParamDict``)."""
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as flex_mod
-    from hwave.qlms import check_mode_tables
+    from hwave import input_spec
     from hwave.solver.base import ParamDict
-    info_mode = dict(input_dict["mode"])
-    errors = check_mode_tables(info_mode)
-    if errors:
-        raise ValueError("build_solver: " + "; ".join(errors))
+    input_dict = input_spec.checked(input_dict, "hwave", "qlms")
+    info_mode = input_dict["mode"]
     info_mode["param"] = ParamDict(info_mode.get("param", {}) or {})
     reader = read_input_k.QLMSkInput(input_dict["file"]["input"])
     solver = flex_mod.FLEX(reader.get_param("ham"), {}, info_mode)

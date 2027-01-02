@@ -20,6 +20,12 @@ def test_generated_linear_ladder():
     assert all(out[i] > out[i + 1] for i in range(len(out) - 1))
 
 
+def test_ladder_keys_in_any_case():
+    assert ts.build_ladder({"t_START": 2.0, "t_stop": 1.0, "Num": 2}) == [2.0, 1.0]
+    with pytest.raises(ValueError, match="Temperature'"):
+        ts.build_ladder({"Temperature": [1.0]})
+
+
 def test_generated_log_ladder():
     out = ts.build_ladder({"T_start": 0.01, "T_stop": 0.001, "num": 4, "spacing": "log"})
     assert out[0] == pytest.approx(0.01)
@@ -1222,7 +1228,10 @@ class TestFingerprintCaseInsensitivity(unittest.TestCase):
     def test_every_interaction_key_participates_lowercase(self):
         import hwave.tsweep as ts
 
-        for key in ts._INTERACTION_KEYS:
+        from hwave import input_spec
+        for key in input_spec.key_names("file.input.interaction", ("RPA", "FLEX")):
+            if key == "path_to_input":
+                continue
             with self.subTest(key=key):
                 d = tempfile.mkdtemp()
                 fn = os.path.join(d, "x.dat")
@@ -1364,7 +1373,7 @@ class TestRunTimePathResolutionCase(unittest.TestCase):
                 pass
         self.assertTrue(captured, "the per-rung solver must be reached")
         inter = captured[0]["file"]["input"]["interaction"]
-        self.assertEqual(inter["Path_To_Input"],
+        self.assertEqual(inter["path_to_input"],
                          os.path.join(os.path.abspath(d),
                                       "relative_inputs"))
         # run() must not mutate the caller's dict
@@ -2149,8 +2158,8 @@ def test_read_summary_rows_flag_named_in_another_column(tmp_path):
 
 
 def test_preflight_shape_keys_case_insensitive():
-    # CellShape is read case-insensitively by hwave_sc, so the sweep's
-    # pre-flight accepts any spelling (#306) and refuses two of one key
+    # the sweep's pre-flight accepts a key in any case and refuses two
+    # spellings of one key
     base = _valid_base()
     base["mode"]["param"]["cellshape"] = base["mode"]["param"].pop("CellShape")
     ts.preflight(base, {"run_eliashberg": True})
@@ -2158,10 +2167,11 @@ def test_preflight_shape_keys_case_insensitive():
     base["mode"]["param"]["CELLSHAPE"] = [2, 2, 1]
     with pytest.raises(ValueError, match="more than once"):
         ts.preflight(base, {"run_eliashberg": True})
-    # the other required fields keep their exact case
     base = _valid_base()
     base["mode"]["param"]["nmat"] = base["mode"]["param"].pop("Nmat")
-    with pytest.raises(ValueError, match="Nmat"):
+    ts.preflight(base, {"run_eliashberg": True})
+    base["mode"]["param"]["Nmat"] = base["mode"]["param"]["nmat"]
+    with pytest.raises(ValueError, match="more than once"):
         ts.preflight(base, {"run_eliashberg": True})
 
 

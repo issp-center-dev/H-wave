@@ -1,9 +1,8 @@
 """hwave_sc reads ``CellShape`` / ``SubShape`` case-insensitively (#306).
 
-Config keys are case-insensitive; the shared lookups of the static and
-dynamic hwave_sc paths (spin-orbital and not) used the exact spelling, so a
-file writing ``cellshape`` / ``SUBSHAPE`` was read by one layer and missed by
-another. Every run below is made through the public entry with the mixed-case
+The shared lookups of the static and dynamic hwave_sc paths (spin-orbital
+and not) used the exact spelling, so a file writing ``cellshape`` /
+``SUBSHAPE`` was read by one layer and missed by another. Every run below is made through the public entry with the mixed-case
 spelling and must reproduce the canonical spelling's eigenvalue exactly.
 """
 
@@ -15,11 +14,11 @@ import unittest
 from unittest import mock
 
 import hwave.sc as sc
+from hwave.input_spec import InputError
 from hwave.solver.eliashberg import bond_io
 from hwave.solver.eliashberg import dynamic as eliashberg_dynamic
 from hwave.solver.eliashberg import dynamic_so
 from hwave.solver.eliashberg import io as sc_io
-from hwave.solver.eliashberg.config import canonicalize_shape_keys
 from tests.test_sc_non_so_refuses_so_archive import _write_two_orbital_non_so
 from tests.test_sc_spin_orbital import (_input, _quiet, _run_flex,
                                         _write_one_orbital)
@@ -116,40 +115,16 @@ class TestShapeKeysCaseInsensitive(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "past the shape keys"):
                 bond_io.solve_dynamic_bond(inp)
 
-
-class TestCanonicalizeShapeKeys(unittest.TestCase):
-    @staticmethod
-    def _inp(**param):
-        return {"mode": {"mode": "RPA", "param": dict(T=0.1, **param)},
-                "eliashberg": {}}
-
-    def test_respells_and_keeps_other_keys(self):
-        inp = self._inp(cellshape=[2, 2, 1], SUBSHAPE=[1, 1, 1], Nmat=8)
-        out = canonicalize_shape_keys(inp)
-        self.assertEqual(out["mode"]["param"], {
-            "T": 0.1, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
-            "Nmat": 8})
-        self.assertIs(out["eliashberg"], inp["eliashberg"])
-
-    def test_duplicate_spellings_are_refused(self):
-        for param in ({"CellShape": [2, 2, 1], "cellshape": [2, 2, 1]},
-                      {"SubShape": [1, 1, 1], "SUBSHAPE": [1, 1, 1]}):
-            with self.subTest(param=sorted(param)):
-                with self.assertRaisesRegex(
-                        ValueError, "more than once.*case-insensitive"):
-                    canonicalize_shape_keys(self._inp(**param))
-
-    def test_canonical_input_is_returned_as_is(self):
-        inp = self._inp(CellShape=[2, 2, 1], SubShape=[1, 1, 1])
-        self.assertIs(canonicalize_shape_keys(inp), inp)
-        bare = {"x": 1}                  # no [mode.param] at all
-        self.assertIs(canonicalize_shape_keys(bare), bare)
-
-    def test_callers_dict_is_not_mutated(self):
-        inp = self._inp(cellshape=[2, 2, 1])
-        out = canonicalize_shape_keys(inp)
-        self.assertIsNot(out, inp)
-        self.assertEqual(sorted(inp["mode"]["param"]), ["T", "cellshape"])
+    def test_two_spellings_are_refused(self):
+        for so, call in ((False, sc.calc_eliashberg), (True, sc.calc_eliashberg),
+                         (False, eliashberg_dynamic.solve_dynamic),
+                         (True, dynamic_so.solve_dynamic_so),
+                         (False, bond_io.solve_dynamic_bond)):
+            inp = self._inp(so, True, "twice")
+            inp["mode"]["param"]["cellshape"] = [2, 2, 1]
+            with self.subTest(so=so, call=call.__name__), _quiet(), \
+                    self.assertRaisesRegex(InputError, "'CellShape', 'cellshape'"):
+                call(inp)
 
 
 if __name__ == "__main__":

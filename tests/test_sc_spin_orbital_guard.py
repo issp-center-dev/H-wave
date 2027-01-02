@@ -259,6 +259,8 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                     ts.preflight(base, cont)
                 cont["run_eliashberg"] = False
                 ts.preflight(base, cont)
+                del cont["run_eliashberg"]
+                ts.preflight(base, dict(cont, Run_Eliashberg=False))
 
     def test_preflight_checks_the_handover_of_each_rung(self):
         """The Eliashberg step must use the FLEX solution of its own rung and
@@ -287,12 +289,11 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                     ts.preflight(base, cont)
                 cont["run_eliashberg"] = False
                 ts.preflight(base, cont)
-        # the FLEX step writes an output only under its lower-case key
+        # the FLEX step writes an output whatever the case of its key
         base, cont = self._base(so)
         cont["warm_start"] = False
         base["file"]["output"]["Chiq"] = base["file"]["output"].pop("chiq")
-        with self.assertRaisesRegex(ValueError, r"set \[file.output\] chiq \(in lower case\)"):
-            ts.preflight(base, cont)
+        ts.preflight(base, cont)
         # matching names are accepted, with or without the extension
         base, cont = self._base(so)
         cont["warm_start"] = False

@@ -11,8 +11,8 @@
   outputs.
 * :func:`input_file_path`: where the solver read an input file of
   ``[file.input.interaction]`` from.
-* :func:`file_input_value`: an RPA/FLEX ``[file.input]`` key that the
-  solvers match in any case (``trans_mod``, ``green_init``, ``chi0q_init``).
+* :func:`file_input_value`: an RPA/FLEX ``[file.input]`` key (``trans_mod``,
+  ``green_init``, ``chi0q_init``).
 * :func:`solver_check`: run a validator of the solver and turn its refusal
   into an UnsupportedLayoutError.
 
@@ -518,33 +518,17 @@ def check_markers(path, kind, *, legacy):
 # ------------------------------------------------------------- input files
 
 
-def _exact(mapping, key, default=None):
-    """``mapping[key]`` with the exact case of ``key``, as qlms.run reads the
-    tables and ``[file.input] path_to_input`` (qlms.py:104-108); the
-    mappings of :attr:`Run.config` keep the case of the TOML keys."""
-    for k, v in mapping.items():
-        if k == key:
-            return v
-    return default
-
-
 def input_file_path(run, key, *, must_exist=True, reader=None):
     """The path of the input file ``[file.input.interaction] key`` of ``run``
     (a :class:`hwave.results.Run`), resolved as the solver resolves it, from
     ``run.root``:
 
-    * ``key`` is matched case-insensitively, as every solver does
-      (qlms.py:146-149 for UHFr; read_input_k.py:93-118 for UHFk, RPA and
-      FLEX);
-    * UHFr joins the name to ``[file.input] path_to_input``, a key the solver
-      reads with its exact case (qlms.py:108, 149);
+    * ``key`` is matched in any case;
+    * UHFr joins the name to ``[file.input] path_to_input``;
     * UHFk, RPA and FLEX, which read the interaction files with the same
       reader (qlms.py:195-221), join it to ``[file.input.interaction]
-      path_to_input``, matched case-insensitively (read_input_k.py:94);
+      path_to_input``;
     * both default to ``""``; an absolute name is used as is.
-
-    The ``[file]``, ``[file.input]`` and ``[file.input.interaction]`` tables
-    are found with their exact case, as qlms.run does.
 
     ``reader="hwave_sc"`` resolves the file as hwave_sc does, for any
     ``[mode] mode`` (hwave_sc never reads it): with the rules of UHFk, RPA
@@ -563,7 +547,7 @@ def input_file_path(run, key, *, must_exist=True, reader=None):
     table = run.config
     for where, name in (("[file]", "file"), ("[file.input]", "input"),
                         ("[file.input.interaction]", "interaction")):
-        table = _exact(table, name, {})
+        table = table.get(name, {})
         if not isinstance(table, Mapping):
             raise UnsupportedLayoutError("{} is not a table in {}".format(
                 where, run.input_path), path=run.input_path)
@@ -578,7 +562,7 @@ def input_file_path(run, key, *, must_exist=True, reader=None):
             hint="configure it in [file.input.interaction] of the input file")
     name = names[lookup]
     if run.mode == "UHFr" and reader is None:
-        directory = _exact(info_input, "path_to_input", "")
+        directory = info_input.get("path_to_input", "")
     else:
         directory = names.get("path_to_input", "")
     for what, value in (("[file.input.interaction] {}".format(key), name),
@@ -599,32 +583,14 @@ def input_file_path(run, key, *, must_exist=True, reader=None):
     return path
 
 
-#: the ``[file.input]`` keys that RPA and FLEX match in any case
-#: (rpa.py ``_case_insensitive_file_input``, used by ``RPA.read_init`` and
-#: ``FLEX.read_init``)
-CASE_INSENSITIVE_FILE_INPUT = ("trans_mod", "green_init", "chi0q_init")
-
-
 def file_input_value(run, key):
-    """``[file.input] key`` of ``run`` for one of
-    :data:`CASE_INSENSITIVE_FILE_INPUT`, matched in any case as RPA and FLEX
-    match it; ``None`` when absent. Two spellings of the key raise
-    UnsupportedLayoutError, as the solvers refuse them."""
-    if key not in CASE_INSENSITIVE_FILE_INPUT:
-        raise ValueError("{!r} is not a case-insensitive [file.input] key; expected "
-                         "one of {}".format(key, ", ".join(CASE_INSENSITIVE_FILE_INPUT)))
-    info_input = _exact(_exact(run.config, "file", {}), "input", {})
+    """``[file.input] key`` of ``run``; ``None`` when absent."""
+    info_file = run.config.get("file", {})
+    info_input = info_file.get("input", {}) if isinstance(info_file, Mapping) else None
     if not isinstance(info_input, Mapping):
         raise UnsupportedLayoutError("[file.input] is not a table in {}".format(
             run.input_path), path=run.input_path)
-    spellings = [k for k in info_input if str(k).lower() == key]
-    if len(spellings) > 1:
-        raise UnsupportedLayoutError(
-            "[file.input] {} is given more than once with different spellings ({}) in "
-            "{}; H-wave matches this key in any case and refuses such an input"
-            .format(key, ", ".join(repr(k) for k in spellings), run.input_path),
-            path=run.input_path, hint="keep one spelling")
-    return info_input[spellings[0]] if spellings else None
+    return info_input.get(key)
 
 
 def solver_check(fn, *args, path, check=None, hint=None, **kwargs):

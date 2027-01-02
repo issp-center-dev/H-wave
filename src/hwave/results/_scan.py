@@ -1399,7 +1399,7 @@ _register("charge_order_q", "q", "order", ("order",), _UHF_DEFINED,
 
 
 def _lambda_defined(run):
-    """The exact-case top-level ``[eliashberg]`` table, in any mode."""
+    """The ``[eliashberg]`` table, in any mode."""
     return isinstance(run.config.get("eliashberg"), Mapping)
 
 

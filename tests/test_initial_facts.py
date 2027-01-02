@@ -228,6 +228,33 @@ class TestInputPath(_Tmp):
         with self.assertRaises(ValueError):
             facts.model_facts(self.path("missing"))
 
+    def test_misspelt_mode_in_a_directory(self):
+        """The findings are the same for the directory and for its file."""
+        from hwave.initial import facts
+        from hwave.initial.writer import InitialStateError, check_initial_state
+        from hwave.input_spec import InputError
+        initial_fixtures.square(self.path("typo"), 4, U=1.0)
+        toml = self.path("typo", "input.toml")
+        self.edit(toml, lambda d: d["mode"].update(mod=d["mode"].pop("mode")))
+        for given in (self.path("typo"), toml):
+            with self.subTest(given=given), self.assertRaises(InputError) as cm:
+                facts.model_facts(given)
+            self.assertEqual({f.code for f in cm.exception.findings},
+                             {"missing-mode", "unknown-key"})
+            self.assertEqual(str(cm.exception.source), toml)
+        with self.assertRaises(InitialStateError) as cm:
+            check_initial_state(toml, self.path("none.npz"))
+        self.assertIsInstance(cm.exception.__cause__, InputError)
+
+    def test_unused_key_is_reported_once(self):
+        from hwave.initial import facts
+        initial_fixtures.square(self.path("once"), 4, U=1.0)
+        toml = self.path("once", "input.toml")
+        self.edit(toml, lambda d: d["mode"]["param"].update(Nsite=4))
+        with self.assertLogs("hwave.solver.initial_facade", "WARNING") as log:
+            facts.model_facts(toml)
+        self.assertEqual(sum("'Nsite'" in line for line in log.output), 1, log.output)
+
 
 class TestSiteGroups(_Tmp):
     RVEC = np.eye(3)

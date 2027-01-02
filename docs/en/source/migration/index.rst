@@ -348,8 +348,11 @@ These inputs ran in v1.0 and now stop with an error.
 - ``calc_scheme = "squashed"``. Use ``"reduced"`` or ``"general"``.
 - ``mode``, ``calc_scheme``, ``calc_type``, ``enable_spin_orbital`` or
   ``flag_fock`` in ``[mode.param]``. Move them to ``[mode]``; v1.0 ignored them
-  there. An unknown key in ``[mode]``, or one of these keys written with other
-  upper and lower case, is refused too.
+  there.
+- Unknown sections and keys anywhere in the input, and keys in the wrong
+  section. v1.0 ignored most of them. Top-level sections whose name starts with
+  ``x-`` are not read and can hold your own notes.
+- One section or key given twice in different case, such as ``T`` and ``t``.
 - Extra columns in interaction files, such as a comment at the end of a row.
 - ``Extern`` files with orbital indices outside the model, a wrong number of
   orbitals in the header, or a table that is not Hermitian.
@@ -368,6 +371,10 @@ present version.
 
 The program ``hwave`` also returns exit status 1 for an unknown ``mode``; v1.0
 returned 0.
+
+Names of sections and keys are now read in any case. Some keys that v1.0 ignored
+because of their case therefore take effect, for example ``Energy`` in
+``[file.output]`` or ``Initial`` in the ``[file.input]`` section of UHFk.
 
 .. _migration_v2_limits:
 

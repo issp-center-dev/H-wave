@@ -17,52 +17,14 @@ _ABSENT = object()
 
 
 def _sc_param(run, name, default=_ABSENT, path=None):
-    """``[mode.param] name`` as hwave_sc reads it: with its exact case
-    (a plain dict from ``tomli``: eliashberg/static.py ``_read_mode_params``,
-    dynamic.py, dynamic_so.py), except ``CellShape`` and ``SubShape``, which
-    hwave_sc reads case-insensitively (``canonicalize_shape_keys``). A
-    required key (no ``default``) that is absent is refused naming ``path``; a spelling in another case is named
-    in the message."""
-    from hwave.solver.eliashberg.config import _SHAPE_KEYS, find_shape_key
-    params = run.config.get("mode", {}).get("param", {})
-    if name in _SHAPE_KEYS:
-        # a file with two spellings is refused, as hwave_sc refuses it (the
-        # solver view of the modes that have a solver holds one spelling)
-        run._refuse_duplicate_shape(name)
-        try:
-            key = find_shape_key(params, name)
-        except ValueError as exc:
-            raise UnsupportedLayoutError(
-                "{} (in {})".format(exc, run.input_path),
-                path=path or run.input_path,
-                hint="keep one spelling of {}".format(name)) from None
-        if key is not None:
-            return params[key]
-    else:
-        for key, value in params.items():
-            if key == name:
-                return value
-    if default is not _ABSENT:
-        return default
-    others = [key for key in params if key.lower() == name.lower()]
-    raise UnsupportedLayoutError(
-        "[mode.param] {} is not set in {}{}{}".format(
-            name, run.input_path,
-            " (found {})".format(", ".join(repr(k) for k in others))
-            if others else "",
-            "" if name in _SHAPE_KEYS else
-            "; hwave_sc reads this key with its exact case"),
-        path=path or run.input_path, hint="write the key as {}".format(name))
-
-
-def refuse_duplicate_shape_keys(run):
-    """Refuse a run whose input wrote ``CellShape`` or ``SubShape`` in two
-    spellings, or an ``[eliashberg]`` key outside spin-orbital mode, as
-    hwave_sc does (UnsupportedLayoutError naming the input).
-    Every hwave_sc reader calls it before it reads any output."""
-    run._refuse_duplicate_shape("CellShape")
-    run._refuse_duplicate_shape("SubShape")
-    run._refuse_duplicate_eliashberg()
+    """``[mode.param] name``. A required key (no ``default``) that is absent
+    is refused naming ``path``."""
+    value = run.param(name, default)
+    if value is _ABSENT:
+        raise UnsupportedLayoutError(
+            "[mode.param] {} is not set in {}".format(name, run.input_path),
+            path=path or run.input_path, hint="add the key {}".format(name))
+    return value
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1086,6 +1086,16 @@ class TestFileContract(_Tmp):
         self.assertIn("Ncond", str(cm.exception))
         with self.assertRaises(ValueError):
             initial_state(uhfk, _neel(), out=out, site_map=site_map)
+        # a UHFr input the solver refuses: two spellings of one key
+        doubled = self.uhfr_input(L)
+        _edit(doubled, lambda doc: doc["mode"]["param"].update(NSITE=8))
+        refused = os.path.join(os.path.dirname(doubled), "initial.def")
+        with self.assertRaises(ValueError) as cm:
+            initial_state(uhfk, _neel(), out=refused, site_map=site_map, uhfr_toml=doubled)
+        self.assertIn("NSITE", str(cm.exception))
+        self.assertIn(str(doubled), str(cm.exception))
+        self.assertEqual([f.code for f in cm.exception.findings], ["duplicate-key"])
+        self.assertFalse(os.path.exists(refused))
         self.assertTrue(issubclass(InitialStateError, ValueError))
 
     def test_uhfr_first_iteration_matches_uhfk(self):
@@ -1216,6 +1226,12 @@ class TestSolverPath(_Tmp):
         msg = str(cm.exception)
         self.assertIn("inputs/initial.npz", msg)
         self.assertIn("path_to_input", msg)
+        # two spellings of the key are refused, as by the solver
+        _edit(toml, lambda doc: doc["file"]["input"].update(INITIAL="other.npz"))
+        with self.assertRaises(ValueError) as cm:
+            solver_initial_path(toml)
+        self.assertIn("INITIAL", str(cm.exception))
+        _edit(toml, lambda doc: doc["file"]["input"].pop("INITIAL"))
         # without an initial key
         _edit(toml, lambda doc: doc["file"]["input"].pop("initial"))
         self.assertIsNone(solver_initial_path(toml))

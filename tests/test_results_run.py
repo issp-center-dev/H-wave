@@ -1,6 +1,5 @@
 """Tests of ``hwave.results.run``: opening a run, output names, run records."""
 import json
-import logging
 import os
 import shutil
 import tempfile
@@ -243,23 +242,17 @@ class TestOutputNames(_TmpDir):
                                '[file.output]\npath_to_output = "o"\n')
             run = open_run(toml)
             self.assertEqual(run.outputs["print_check"], self.tmp.resolve() / "o" / "check.dat")
-            # the [log] key is exact-case, as the solvers read it
-            toml = _write_toml(self.tmp, '[log]\nPrint_Check = "check.dat"\n' + head)
+            toml = _write_toml(self.tmp, '[Log]\nPrint_Check = "check.dat"\n' + head)
             run = open_run(toml)
-            self.assertNotIn("print_check", run.outputs)
-            self.assertIn("[log] Print_Check", run.meta["ignored_output_keys"])
+            self.assertEqual(run.outputs["print_check"].name, "check.dat")
 
-    def test_output_keys_exact_case(self):
-        # the solvers read [file.output] keys exactly (uhfk.py:1796, uhfr.py:1271):
-        # a key in other case is not written, so it is not configured here;
-        # it is reported instead of being dropped without a word
+    def test_output_keys_any_case(self):
         toml = _write_toml(self.tmp, UHFK_HEAD + (
             '[file.output]\nEnergy = "energy.dat"\nSCF_Status = "s.dat"\n'))
         run = open_run(toml)
-        self.assertNotIn("energy", run.outputs)
-        self.assertEqual(run.outputs["scf_status"].name, "scf_status.dat")
-        self.assertEqual(sorted(run.meta["ignored_output_keys"]),
-                         ["[file.output] Energy", "[file.output] SCF_Status"])
+        self.assertEqual(run.outputs["energy"].name, "energy.dat")
+        self.assertEqual(run.outputs["scf_status"].name, "s.dat")
+        self.assertNotIn("ignored_keys", run.meta)
 
     def test_invalid_output_values(self):
         # a non-string or empty name is not configured: the reader does not
@@ -438,11 +431,8 @@ class TestSpinOrbitalFlag(_TmpDir):
 
 
 class TestCaseInsensitiveConfig(_TmpDir):
-    """Run.config reads each layer as the solver does: the top-level tables,
-    [mode] and [file.*] are exact-case (qlms.py:98-113, 26-53; uhfk.py and
-    uhfr.py save_results; read_input_k.py:152-190), [mode.param] and
-    [file.input.interaction] are case-insensitive (base.py ParamDict,
-    qlms.py:137; qlms.py:146-149, read_input_k.py:93)."""
+    """Run.config has the tables and keys in the spelling of
+    hwave.input_spec, whatever their case in the file."""
     MIXED = (
         '[mode]\nmode = "UHFr"\n'
         '[mode.param]\nNSITE = 2\nncond = 2\n2sz = 0\neps = 9\nMIX = 0.25\n'
@@ -450,11 +440,21 @@ class TestCaseInsensitiveConfig(_TmpDir):
         '[file.input.interaction]\nTRANS = "trans.def"\n'
         '[file.output]\nenergy = "energy.dat"\neigen = "eigen"\n')
 
+    def test_unknown_names(self):
+        # an unknown name does not prevent opening; two spellings of it do
+        toml = _write_toml(self.tmp, UHFK_HEAD + '["file.output"]\nenergy = "e.dat"\n')
+        with self.assertLogs("hwave", "WARNING"):
+            run = open_run(toml)
+        self.assertIn("file.output", str(run.meta["ignored_keys"]))
+        self.assertNotIn("energy", run.outputs)
+        toml = _write_toml(self.tmp, UHFK_HEAD + '[file.output]\nfoo = "a"\nFOO = "b"\n')
+        with self.assertRaises(UnsupportedLayoutError):
+            open_run(toml)
+
     def test_mixed_case_toml(self):
-        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
-            run = open_run(_write_toml(self.tmp, self.MIXED))
+        run = open_run(_write_toml(self.tmp, self.MIXED))
         cfg = run.config
-        # case-insensitive layers: [mode.param] and the interaction table
+        # [mode.param] and the interaction table are looked up in any case
         self.assertEqual(cfg["mode"]["param"]["EPS"], 9)
         self.assertEqual(cfg["mode"]["param"]["Nsite"], 2)
         self.assertEqual(cfg["file"]["input"]["interaction"]["Trans"], "trans.def")
@@ -463,79 +463,69 @@ class TestCaseInsensitiveConfig(_TmpDir):
         self.assertEqual(run.param("MIX", default=1.0), 0.25)
         self.assertEqual(run.param("2Sz"), 0)
         self.assertEqual(run.param("NSite"), 2)
-        # exact-case layers: the tables, [file.input] and [file.output]
+        # the other tables have the names of the manual
         for lookup in (lambda: cfg["MODE"], lambda: cfg["File"],
                        lambda: cfg["mode"]["Param"],
                        lambda: cfg["file"]["INPUT"],
-                       lambda: cfg["file"]["input"]["path_to_input"],
+                       lambda: cfg["file"]["input"]["Path_To_Input"],
                        lambda: cfg["file"]["output"]["ENERGY"]):
             with self.assertRaises(KeyError):
                 lookup()
-        self.assertEqual(cfg["file"]["input"]["Path_To_Input"], "in")
+        self.assertEqual(cfg["file"]["input"]["path_to_input"], "in")
         self.assertEqual(cfg["file"]["output"]["energy"], "energy.dat")
-        # UHFr reads [file.input] path_to_input with its exact case
-        # (qlms.py:108), so the variant is reported and logged
-        self.assertEqual(run.meta["ignored_keys"], ("[file.input] Path_To_Input",))
-        self.assertTrue(any("Path_To_Input" in line for line in logs.output))
+        self.assertNotIn("ignored_keys", run.meta)
         # the lower-case 2sz selects the two spin blocks, as in the solver
         self.assertIn("eigen:spin-up", run.outputs)
         self.assertIn("eigen:spin-down", run.outputs)
 
-    def test_uhfk_input_key_in_other_case_not_honoured(self):
-        """UHFk reads [file.input] keys exactly (read_input_k.py:155):
-        ``Initial`` is not a start, so it is reported and logged."""
-        toml = _write_toml(self.tmp, UHFK_HEAD + (
-            '[file.input]\nInitial = "start.npz"\ninitial_mode = "random"\n'))
-        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
+    def test_input_keys_in_any_case(self):
+        for head in (UHFK_HEAD, UHFR_HEAD):
+            toml = _write_toml(self.tmp, head + (
+                '[file.input]\nInitial = "start.npz"\nOneBodyG = "g.def"\n'))
             run = open_run(toml)
-        self.assertNotIn("initial", run.config["file"]["input"])
-        self.assertEqual(run.config["file"]["input"]["initial_mode"], "random")
-        self.assertEqual(run.meta["ignored_keys"], ("[file.input] Initial",))
-        self.assertEqual(len(logs.output), 1)
-        self.assertIn("[file.input] Initial", logs.output[0])
-        self.assertIn("exact case", logs.output[0])
-
-    def test_uhfr_initial_and_onebodyg_any_case(self):
-        """UHFr matches [file.input] initial and onebodyg in any case
-        (qlms.py:155-159): no report for those."""
-        toml = _write_toml(self.tmp, UHFR_HEAD + (
-            '[file.input]\nInitial = "init.dat"\nOneBodyG = "g.def"\n'))
-        logger = logging.getLogger("hwave.results.run")
-        with self.assertRaises(AssertionError):
-            with self.assertLogs(logger, level="WARNING"):
-                run = open_run(toml)
-        run = open_run(toml)
-        self.assertNotIn("ignored_keys", run.meta)
-        self.assertEqual(run.config["file"]["input"]["OneBodyG"], "g.def")
+            self.assertEqual(run.config["file"]["input"]["initial"], "start.npz")
+            self.assertEqual(run.config["file"]["input"]["onebodyg"], "g.def")
+            self.assertNotIn("ignored_keys", run.meta)
 
     def test_tables_and_mode_keys_in_other_case(self):
-        # a [Mode] table is not read by the solver (qlms.py:103, 122-124)
-        toml = _write_toml(self.tmp, '[Mode]\nmode = "UHFk"\n')
-        with self.assertRaisesRegex(UnsupportedLayoutError, r"\[Mode\].*exact case"):
-            open_run(toml)
-        # [File] and [Log] are ignored by the solver, a [mode] key in other
-        # case is refused by it (qlms.py:26-53); the reader reports them
         toml = _write_toml(self.tmp, (
-            '[mode]\nmode = "UHFk"\nEnable_Spin_Orbital = true\n'
-            '[mode.param]\nNcond = 2\n'
+            '[Mode]\nMode = "UHFk"\nEnable_Spin_Orbital = true\n'
+            '[Mode.Param]\nNcond = 2\n'
             '[File.output]\nenergy = "e.dat"\n[Log]\nprint_check = "c.dat"\n'
-            '[file.Input]\ninitial = "s.npz"\n'
-            '[file.input]\nInteraction = {Geometry = "geom.dat"}\n'))
+            '[File.Input]\ninitial = "s.npz"\n'
+            'Interaction = {Geometry = "geom.dat"}\n'))
+        run = open_run(toml)
+        self.assertNotIn("ignored_keys", run.meta)
+        self.assertEqual(run.mode, "UHFk")
+        self.assertTrue(run.spin_orbital)
+        self.assertEqual(run.param("Ncond"), 2)
+        self.assertEqual(run.outputs["energy"].name, "e.dat")
+        self.assertEqual(run.outputs["print_check"].name, "c.dat")
+        self.assertEqual(run.config["file"]["input"]["interaction"]["geometry"], "geom.dat")
+
+    def test_ignored_keys(self):
+        """Unknown and misplaced names, which the programs refuse, are
+        listed and logged; the run still opens."""
+        toml = _write_toml(self.tmp, UHFK_HEAD + (
+            '[file.output]\nenrgy = "e.dat"\nMix = 0.5\n'
+            '[eliashberg]\nalpa = 0.5\n[foo]\na = 1\n[x-notes]\na = 1\n'))
         with self.assertLogs("hwave.results.run", level="WARNING") as logs:
             run = open_run(toml)
         self.assertEqual(sorted(run.meta["ignored_keys"]), [
-            "[File]", "[Log]", "[file.input] Interaction", "[file] Input",
-            "[mode] Enable_Spin_Orbital"])
-        self.assertEqual(len(logs.output), 5)
-        self.assertFalse(run.spin_orbital)
+            "[eliashberg] alpa", "[file.output] Mix", "[file.output] enrgy", "foo"])
+        self.assertEqual(len(logs.output), 4)
         self.assertNotIn("energy", run.outputs)
-        self.assertNotIn("print_check", run.outputs)
 
-    def test_output_keys_also_in_ignored_keys(self):
-        toml = _write_toml(self.tmp, UHFK_HEAD + '[file.output]\nEnergy = "e.dat"\n')
-        run = open_run(toml)
-        self.assertEqual(run.meta["ignored_output_keys"], ("[file.output] Energy",))
-        self.assertEqual(run.meta["ignored_keys"], ("[file.output] Energy",))
+    def test_two_spellings_refused(self):
+        for body in ('[file.output]\nenergy = "e.dat"\nEnergy = "f.dat"\n',
+                     '[file.input]\ninitial = "a"\nINITIAL = "b"\n',
+                     '[log]\nprint_step = 1\n[Log]\nprint_step = 2\n'):
+            with self.subTest(body=body):
+                toml = _write_toml(self.tmp, UHFK_HEAD + body)
+                with self.assertRaisesRegex(UnsupportedLayoutError, "more than once") as cm:
+                    open_run(toml)
+                self.assertIn(toml.name, str(cm.exception))
+                self.assertEqual(cm.exception.hint, "keep one spelling")
 
     def test_defaults(self):
         run = open_run(_write_toml(self.tmp, UHFR_HEAD))
@@ -794,14 +784,9 @@ class TestRpaFlexOutputs(unittest.TestCase):
         self.assertEqual(run.outputs["scf_status"], out / "st.txt")
         run = open_run(_write_toml(tmp, FLEX_HEAD + '[file.output]\nscf_status = ""\n'))
         self.assertNotIn("scf_status", run.outputs)
-        self.assertNotIn("ignored_output_keys", run.meta)
-        # a key-case variant is not read by FLEX: listed as ignored, and the
-        # solver writes the default file
-        with self.assertLogs("hwave.results.run", level="WARNING"):
-            run = open_run(_write_toml(tmp, FLEX_HEAD + (
-                '[file.output]\nSCF_status = "x.dat"\n')))
-        self.assertEqual(run.meta["ignored_output_keys"], ("[file.output] SCF_status",))
-        self.assertEqual(run.outputs["scf_status"], out / "scf_status.dat")
+        run = open_run(_write_toml(tmp, FLEX_HEAD + (
+            '[file.output]\nSCF_status = "x.dat"\n')))
+        self.assertEqual(run.outputs["scf_status"], out / "x.dat")
         # a name that is not a string (the solver refuses it before solving)
         run = open_run(_write_toml(tmp, FLEX_HEAD + '[file.output]\nscf_status = 5\n'))
         self.assertNotIn("scf_status", run.outputs)
@@ -908,16 +893,13 @@ class TestRpaFlexOutputs(unittest.TestCase):
         self.assertEqual(run.outputs["green"], out / "g.npz")
         self.assertEqual(run.outputs["energy"], out / "e.dat")      # text
 
-    def test_output_keys_exact_case(self):
+    def test_output_keys_any_case(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        with self.assertLogs("hwave.results.run", level="WARNING"):
-            run = open_run(_write_toml(tmp, FLEX_HEAD + (
-                '[file.output]\nChi0q = "chi0q"\nChiq_S = "s"\n')))
-        self.assertNotIn("chi0q", run.outputs)
-        self.assertEqual(run.outputs["chiq_s"].name, "chiq_s.npz")
-        self.assertEqual(sorted(run.meta["ignored_output_keys"]),
-                         ["[file.output] Chi0q", "[file.output] Chiq_S"])
+        run = open_run(_write_toml(tmp, FLEX_HEAD + (
+            '[file.output]\nChi0q = "chi0q"\nChiq_S = "s"\n')))
+        self.assertEqual(run.outputs["chi0q"].name, "chi0q.npz")
+        self.assertEqual(run.outputs["chiq_s"].name, "s.npz")
         # [log] print_check is not read by RPA or FLEX
         run = open_run(_write_toml(tmp, '[log]\nprint_check = "c.dat"\n' + RPA_HEAD))
         self.assertEqual(run.outputs, {})
@@ -988,24 +970,20 @@ class TestModeParamDefaults(unittest.TestCase):
         self.assertIsNone(run.param("Nmat"))
         run = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n'))
         self.assertIsNone(run.param("Nmat"))         # hwave_sc defaults are the readers'
-        # hwave_sc, the only reader of mode = "SC", reads [mode.param] with
-        # its exact case; the solver modes read it in any case
         body = '[mode.param]\nt = 0.25\nCellShape = [4, 4, 1]\n'
         run = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n' + body))
-        self.assertIsNone(run.param("T"))
+        self.assertEqual(run.param("T"), 0.25)
         self.assertEqual(run.param("t"), 0.25)
         self.assertEqual(run.param("CellShape"), (4, 4, 1))
-        # CellShape / SubShape are the exception: hwave_sc reads them in
-        # any case (#306)
         self.assertEqual(run.param("cellshape"), (4, 4, 1))
         self.assertEqual(run.param("CELLSHAPE"), (4, 4, 1))
         self.assertIsNone(run.param("subshape"))
-        self.assertEqual(run.param("T", 1.0), 1.0)
+        self.assertEqual(run.param("T", 1.0), 0.25)   # the file's value, not the default
         other = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n[mode.param]\n'
                                    'T = 0.25\ncellshape = [4, 4, 1]\nSUBSHAPE = [1, 1, 1]\n'))
         self.assertEqual(other.param("CellShape"), (4, 4, 1))
         self.assertEqual(other.param("subshape"), (1, 1, 1))
-        self.assertIsNone(other.param("t"))                # T stays exact-case
+        self.assertEqual(other.param("t"), 0.25)
         for mode in ("RPA", "FLEX"):
             run = open_run(_write_toml(tmp, '[mode]\nmode = "{}"\n'.format(mode) + body))
             self.assertEqual(run.param("T"), 0.25)
@@ -1078,44 +1056,20 @@ class TestEliashbergOutputs(_TmpDir):
                 self.assertNotIn("eliashberg:gap_npz", run.outputs)
 
     def test_eliashberg_key_written_twice(self):
-        """As in hwave_sc: refused, except in spin-orbital mode, where the
-        last spelling is read. An unknown key is neither refused nor
-        listed."""
-        toml = ('[mode]\nmode = "RPA"\n{}[eliashberg]\nFoo = 1\nfoo = 2\n'
-                'Output_Eigenvalue = "x.dat"\n')
-        twice = toml + 'output_eigenvalue = "y.dat"\n'
-        so = "enable_spin_orbital = true\n"
-        for head in ("", so):
-            run = open_run(_write_toml(self.tmp, toml.format(head)))
-            self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
-            self.assertNotIn("ignored_keys", run.meta)
-        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
-            run = open_run(_write_toml(self.tmp, twice.format(so)))
-        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "y.dat")
-        self.assertEqual(run.eliashberg("output_eigenvalue"), "y.dat")
-        self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Output_Eigenvalue",))
-        self.assertTrue(any("Output_Eigenvalue" in line for line in logs.output))
+        """As in hwave_sc: refused in every mode."""
+        for so in ("", "enable_spin_orbital = true\n"):
+            with self.subTest(so=so):
+                path = _write_toml(self.tmp, (
+                    '[mode]\nmode = "RPA"\n{}[eliashberg]\nOutput_Eigenvalue = "x.dat"\n'
+                    'output_eigenvalue = "y.dat"\n').format(so))
+                with self.assertRaisesRegex(
+                        UnsupportedLayoutError, "more than once.*'Output_Eigenvalue'"):
+                    open_run(path)
 
-        # the run opens (the solver itself does not read the table)
-        path = _write_toml(self.tmp, twice.format(""))
-        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
-            run = open_run(path)
-        self.assertTrue(any("more than once" in line for line in logs.output))
-        for call in (lambda: run.eliashberg("output_eigenvalue"),
-                     lambda: run.eliashberg("frequency", "static"),
-                     lambda: run.path("eliashberg:eigenvalue"),
-                     lambda: run.path("eliashberg:gap")):
-            with self.assertRaisesRegex(
-                    UnsupportedLayoutError, "output_eigenvalue is given more than once"
-                    ) as cm:
-                call()
-            self.assertIn(str(path.name), str(cm.exception))
-
-    def test_eliashberg_table_name_exact(self):
-        with self.assertLogs("hwave.results.run", level="WARNING"):
-            run = open_run(_write_toml(self.tmp, RPA_HEAD + '[Eliashberg]\nalpha = 0.5\n'))
-        self.assertEqual(run.outputs, {})
-        self.assertIn("[Eliashberg]", run.meta["ignored_keys"])
+    def test_eliashberg_table_name_any_case(self):
+        run = open_run(_write_toml(self.tmp, RPA_HEAD + '[Eliashberg]\nalpha = 0.5\n'))
+        self.assertIn("eliashberg:eigenvalue", run.outputs)
+        self.assertNotIn("ignored_keys", run.meta)
 
     def test_pairing_output_without_eliashberg(self):
         run = open_run(_write_toml(self.tmp, RPA_HEAD))

@@ -260,38 +260,18 @@ Basic usage
     files only: a FLEX file that needs ``legacy=True`` is refused with a hint
     naming the reader of that file that takes it (e.g.
     ``read_bond_archive_summary`` for a bond archive of schema 2).
-  - **Key case of hwave_sc.** ``hwave_sc``, ``hwave.results`` and
-    ``hwave_tsweep`` read the ``[mode.param]`` keys ``CellShape`` and
-    ``SubShape`` case-insensitively (``hwave_sc`` and ``hwave_tsweep`` refuse
-    a file that writes one of them twice in different case, and so do the
-    ``hwave.results`` readers of ``hwave_sc`` runs, with an
-    ``UnsupportedLayoutError`` naming the input). The
-    ``hwave_sc`` readers of ``hwave.results`` look up the ``[mode.param]``
-    keys ``T`` and ``Nmat`` with their exact case, as ``hwave_sc`` does
-    (which reads ``filling`` with its exact case too, as does the
-    ``hwave_tsweep`` pre-flight). Such a key in another case is not used, as
-    in ``hwave_sc``'s own lookups (``hwave_sc`` warns about it), and is named
-    in the error.
-    ``run.param`` follows the same rule for a mode no solver has (such as
-    ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
-    ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes
-    it ignores case, as the solvers do. An input
-    that writes one key twice in different case (e.g. both ``T`` and ``t``)
-    cannot be told apart from an input with the last of them only; avoid such
-    inputs.
-    The ``[eliashberg]`` keys are read in any case by ``hwave_sc``,
-    ``hwave.results`` and ``hwave_tsweep``. A table that writes one of them
-    twice in different case is refused by ``hwave_tsweep`` and, outside
-    spin-orbital mode, by ``hwave_sc``; ``hwave.results`` then
-    refuses to read the ``hwave_sc`` outputs of the run
-    (``UnsupportedLayoutError``), while the outputs of the solver itself stay
-    readable. For a spin-orbital run it reads the last one, as ``hwave_sc``
-    does, and reports the others in ``run.meta["ignored_keys"]``.
-    Earlier versions of ``hwave_sc`` ignored, outside spin-orbital mode, most
-    ``[eliashberg]`` keys not in lower case, while ``hwave.results`` now applies
-    them (the output names and ``frequency``, for example). Before opening a run
-    made by an earlier version, remove such a key from the TOML file or comment
-    it out, so that the file describes the run that was made.
+  - **Names of sections and keys.** ``hwave.results`` reads the sections and
+    keys of the input in any case, as all programs of H-wave do. ``run.param``
+    ignores case too. An input that gives one name twice in different case
+    (e.g. both ``T`` and ``t``) is refused when the run is opened, with an
+    ``UnsupportedLayoutError`` naming the input. An unknown or misplaced name
+    does not prevent opening: it is listed in ``run.meta["ignored_keys"]``
+    and logged as a warning.
+    Earlier versions of the solvers ignored some keys written in another
+    case, while ``hwave.results`` now applies them (``Energy`` in
+    ``[file.output]`` or ``nmat`` for ``hwave_sc``, for example). Before
+    opening a run made by an earlier version, remove such a key from the TOML
+    file or comment it out, so that the file describes the run that was made.
 
   **Finding runs and listing their outputs.** In this example a sweep has one
   directory per parameter point, here two copies of ``tests/uhfk/CoulombIntra``
@@ -388,9 +368,8 @@ Basic usage
   - **Discovery of a directory.** ``discover_run(directory, input_file=None,
     base_dir=None)`` resolves ``directory`` (a symlink to a directory is
     followed; a broken one is an error) and reads every ``*.toml`` file
-    directly in it. An input file has a ``[mode]`` table with this exact
-    case, as the solver requires (``[Mode]`` is ignored, and the reason is
-    recorded). One input file gives its run (``open_run``); two or more
+    directly in it. An input file has a ``[mode]`` table, in any
+    case. One input file gives its run (``open_run``); two or more
     raise ``AmbiguousRunError`` unless ``input_file=`` names one, whose
     path must lie inside ``directory``, either as written (through
     ``directory`` as given or as resolved, so a symlink inside

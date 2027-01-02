@@ -2109,7 +2109,7 @@ def nearly_symmetric_flex(tmp_path_factory):
 
         def config(d=str(d), **eli):
             return {
-                "log": {"log_level": "ERROR"},
+                "log": {},
                 "mode": {"mode": "FLEX", "param": {
                     "T": 0.2, "CellShape": [8, 8, 1], "SubShape": [1, 1, 1],
                     "Nmat": 64, "filling": 0.5, "IterationMax": 200,

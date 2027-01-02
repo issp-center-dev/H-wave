@@ -1768,16 +1768,15 @@ class TestScanLambda(unittest.TestCase):
         with mock.patch.object(scan_module, "read_pairing_eigenvalues", never):
             t = scan([fixture("uhfk_u8")], observables=["lambda"])
         self.assertEqual(dict(t.undefined), {"lambda": (0,)})
-        # [Eliashberg] in another case is not the table
+        never.assert_not_called()
+        # [Eliashberg] in another case is the table
         toml = copy_fixture("sc_static")
         config = _load_toml(toml)
         config["Eliashberg"] = config.pop("eliashberg")
         _write_toml(toml, config)
-        with mock.patch.object(scan_module, "read_pairing_eigenvalues", never):
-            t = scan([toml], observables=["lambda"])
-        never.assert_not_called()
-        self.assertEqual(dict(t.undefined), {"lambda": (0,)})
-        self.assertEqual(t.problems, ())
+        t = scan([toml], observables=["lambda"])
+        self.assertEqual(dict(t.undefined), {})
+        self.assertTrue(math.isfinite(t.columns["lambda"][0]))
 
     def test_rpa_mode_lambda_not_scf_derived(self):
         """An hwave_sc run on an RPA input: no SCF row warning (the status

@@ -43,15 +43,17 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
   ``scf_status.dat`` （\ ``converged = true`` または ``false``\ ）を確かめること。
   :ref:`troubleshooting_convergence` を参照。
 
-- **どのプログラムも読まないキーは、実行の最後に報告される。** 結果を書いた後の警告である。
-  正常に終わった実行でも、ログの最後の数行を読むこと。
+- **その計算で使われなかったキーは、実行の最後に報告される。** ソルバーのキーではあるが、
+  選んだ設定では使われないものについての警告で、結果を書いた後に出る。正常に終わった実行でも、
+  ログの最後の数行を読むこと。知られていないキーがあれば、プログラムは最初に止まる。
 
 .. _troubleshooting_toml:
 
 パラメータファイル
 ------------------
 
-これらは、\ ``hwave`` が相互作用のファイルを読む前に出すメッセージである。
+これらは、相互作用のファイルを読む前に出るメッセージである。どのプログラムが出すかは、
+**プログラム** の行に示す。
 
 - ``tomli._parser.TOMLDecodeError:`` *description* ``(at line`` *L*\ ``, column`` *C*\ ``)``
 
@@ -59,61 +61,97 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   **対処 :** その行を直す。文字列には引用符が要る（\ ``mode = "UHFk"``\ ）。真偽値は小文字の ``true`` と ``false`` である。
 
-  **プログラム :** hwave, hwave_sc, hwave_tsweep [エラー]
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos [エラー]
 
-- ``mode is not defined in [mode].``
+- ``mode is not defined in [mode]. The values are UHFr, UHFk, RPA, FLEX.``
 
-  **原因 :** ``[mode]`` セクションに ``mode`` キーがない。
+  **原因 :** ``[mode]`` セクションか、その ``mode`` キーがない。
 
   **対処 :** ``mode`` に ``"UHFr"``\ 、\ ``"UHFk"``\ 、\ ``"RPA"``\ 、\ ``"FLEX"`` のいずれかを指定する。
 
   **プログラム :** hwave [エラー]
 
-- ``mode is incorrect: mode=``\ *mode*\ ``.``
+- ``mode is incorrect: mode=``\ *mode*\ ``. Write it as '``\ *name*\ ``'.``
 
-  **原因 :** ``mode`` が ``UHFr``\ 、\ ``UHFk``\ 、\ ``RPA``\ 、\ ``FLEX`` のどれでもない。大文字と小文字は区別される。
+  ``mode is incorrect: mode=``\ *mode*\ ``. The values are UHFr, UHFk, RPA, FLEX.``
+
+  **原因 :** ``mode`` が ``UHFr``\ 、\ ``UHFk``\ 、\ ``RPA``\ 、\ ``FLEX`` のどれでもない。セクションやキーの名前と違い、この値は大文字と小文字が区別される。
 
   **対処 :** 綴りを直す。
 
   **プログラム :** hwave [エラー]
 
-- ``[mode]`` *key* ``is not a [mode] key and would be ignored; solver parameters belong in [mode.param].``
+- ``[``\ *table*\ ``] unknown key '``\ *key*\ ``'. Did you mean '``\ *name*\ ``'?``
 
-  ``[mode]`` *key* ``is not read: keys of [mode] are case-sensitive, write it as`` *name*\ ``.``
+  ``top level: unknown section '``\ *name*\ ``'.``
 
-  ``[mode.param]`` *key* ``is read from [mode], not from [mode.param]; move it to [mode] as`` *name*\ ``.``
+  **原因 :** この名前のセクションやキーは H-wave にない。大文字と小文字の違いは問題にならない。似た名前があれば、それが示される。名前がセクションの中にないときは、このメッセージと以下のメッセージは、テーブル名の代わりに ``top level:`` で始まる。
 
-  **原因 :** キーが誤ったテーブルにあるか、\ ``[mode]`` のキーの大文字と小文字が違っている。\ ``[mode]`` に置くのは ``mode``\ 、\ ``calc_scheme``\ 、\ ``calc_type``\ 、\ ``enable_spin_orbital``\ 、\ ``flag_fock`` （とテーブル ``param``\ ）だけで、ソルバーのほかのパラメータはすべて ``[mode.param]`` に置く。
+  **対処 :** 綴りを直すか、キーを削除する。自分用のメモには、\ ``[x-notes]`` のように名前が ``x-`` で始まる最上位のセクションを使う。H-wave はこれを読まない。
 
-  **対処 :** メッセージのとおりに、キーを移すか綴りを直す。
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
 
-  **プログラム :** hwave [エラー]
+- ``[``\ *table*\ ``] '``\ *key*\ ``' is not read here; write it as '``\ *name*\ ``' in [``\ *other table*\ ``].``
 
-- ``[mode.param] key(s) not read by this`` *mode* ``run:`` *keys*\ ``. A misspelled or misplaced key has no effect; keys that only apply to other settings of the solver are listed as well.``
+  ``[``\ *table*\ ``] '``\ *key*\ ``' is not read here; write it as the section [``\ *section*\ ``].``
 
-  **原因 :** 示された ``[mode.param]`` のキーは、実行の間に一度も参照されなかった。つまり効果がなかった。この警告は結果を書いた後に出る。綴りが正しくても、選んだ設定では使われないキー（たとえば別の ``calc_scheme`` のキー）も並ぶ。
+  ``[mode.param] 'param': [mode.param] has no nested param table.``
 
-  **対処 :** それぞれのキーを、ソルバーのパラメータの一覧と見比べる。綴りが誤っていた場合、その実行は既定値で計算している。キーを直して実行し直す。
+  **原因 :** キーやセクションが誤ったテーブルにある。たとえば、\ ``calc_scheme`` は ``[mode]`` に、\ ``Nmat`` は ``[mode.param]`` に書く。
 
-  **プログラム :** hwave [警告]
+  **対処 :** メッセージのとおりに移す。
 
-- *section* *key* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
 
-  **原因 :** ``[file.input.interaction]`` のキー（\ ``hwave_sc`` では ``[eliashberg]`` のキーも）は大文字と小文字を区別せずに読まれる。そのテーブルに、同じキーが ``CoulombIntra`` と ``coulombintra`` のように 2 回書かれている。
+- ``[``\ *table*\ ``]`` *name* ``is given more than once with different spellings (``\ *spellings*\ ``); the case of a name does not matter.``
+
+  ``[``\ *table*\ ``]`` *name* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+
+  **原因 :** セクションとキーは大文字と小文字を区別せずに読まれる。一つのテーブルに、同じ名前が ``CoulombIntra`` と ``coulombintra`` のように 2 回書かれている。2 番目の形は、ソルバーのクラスを Python から直接使ったときに出る。
 
   **対処 :** どちらか一方だけを残す。
 
-  **プログラム :** hwave, hwave_sc [エラー]
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
 
-- ``Keyword`` *key* ``is incorrect.``
+- ``[``\ *table*\ ``]`` *name* ``must be a table, got`` *value*\ ``.``
 
-  ``Unknown keyword`` *key*
+  **原因 :** ``file = "a.toml"`` のように、セクションの名前に値が与えられている。
 
-  **原因 :** ``[file.input.interaction]`` に、そのモードが知らないキーがある。1 つ目は UHFr、2 つ目（続いて ``Invalid input.`` が出る）は UHFk、RPA、FLEX のメッセージである。キーの名前はモードで異なる。UHFr は ``Trans`` を、波数空間のモードは ``Transfer`` と ``Geometry`` を読む。
+  **対処 :** ``[file]`` のようにセクションとして書き、その下にキーを書く。
+
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
+
+- ``[file.input.interaction] '``\ *key*\ ``' is not a key of`` *mode or program*\ ``. Write '``\ *name*\ ``'.``
+
+  **原因 :** もう一方の入力形式のキーが書かれている。UHFr は実空間のファイル（\ ``Trans``\ 、\ ``InterAll`` など）を、ほかのソルバーは Wannier90 形式のファイル（\ ``Geometry``\ 、\ ``Transfer`` など）を読む。2 番目の文は、このソルバーの形式に対応するキーがあるときに出る。
+
+  **対処 :** このソルバーのキーを、その形式のファイルとともに使う。
+
+  **プログラム :** hwave, hwave_sc, hwave_tsweep, hwave_dos, python -m hwave.initial [エラー]
+
+- ``[``\ *table*\ ``] '``\ *key*\ ``' has no effect in`` *mode*\ ``.``
+
+  **原因 :** 正しいキーだが、ほかのソルバーだけが読む。この警告は計算の最初に出る。
+
+  **対処 :** 一つのファイルを複数のソルバーで使っているなら、そのままでよい。そうでなければ、キーを削除するか、そのキーを読むソルバーを選ぶ。
+
+  **プログラム :** hwave [警告]
+
+- ``[mode.param] key(s) not read by this`` *mode* ``run:`` *keys*\ ``. They only apply to other settings of the solver.``
+
+  **原因 :** 示されたキーはこのソルバーのものだが、この計算では使われなかった（たとえば別の ``calc_scheme`` のキー）。この警告は結果を書いた後に出る。
+
+  **対処 :** ソルバーのパラメータの一覧で、それぞれのキーの説明を確かめる。この計算に使うつもりのないキーなら、そのままでよい。
+
+  **プログラム :** hwave [警告]
+
+- ``Unknown keyword`` *key*
+
+  **原因 :** Python のクラス ``hwave.qlmsio.read_input_k.QLMSkInput`` を、知らない相互作用のキーで直接呼び出した（続いて ``Invalid input.`` が出る）。コマンドラインのプログラムは、そのようなキーを上のメッセージのいずれかで先に拒否する。
 
   **対処 :** キーを直す。各モードが読むキーは、そのモードのパラメータファイルの節を参照。
 
-  **プログラム :** UHFr; UHFk, RPA, FLEX [エラー]
+  **プログラム :** Python から呼び出した QLMSkInput [エラー]
 
 - ``[file.output] values must be file names (strings); got`` *key = value*
 
@@ -1396,30 +1434,10 @@ FLEX
 hwave_sc（エリアシュベルグ方程式）
 ----------------------------------
 
-``hwave_sc`` が入力を拒否するときは、通常は Python のトレースバックになる。パラメータファイルが見つからないときと、ファイルの読み込みや ``chi0q_mode = "calc"`` の RPA の計算の検査で止まるときは、ログ行になる（\ ``hwave_sc: ...`` や ``qlms...: ...`` の形で、\ ``ERROR`` の語は付かない）。どちらも終了ステータスは 1 である。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
+``hwave_sc`` が入力を拒否するときは、通常は Python のトレースバックになる。パラメータファイルが見つからないとき、セクションやキーの名前が正しくないとき（\ :ref:`troubleshooting_toml`\ ）、ファイルの読み込みや ``chi0q_mode = "calc"`` の RPA の計算の検査で止まるときは、ログ行になる（\ ``hwave_sc: ...`` や ``qlms...: ...`` の形で、\ ``ERROR`` の語は付かない）。どちらも終了ステータスは 1 である。終了ステータス 3 には特別な意味がある。実行は最後まで進んでファイルを書いたが、固有値が得られなかった（下を参照）。相互作用のファイルについての :ref:`troubleshooting_files` のメッセージは、ここにも当てはまる。
 
 設定
 ^^^^
-
-- ``Configuration keys to correct for hwave_sc:`` *messages*
-
-  ``[eliashberg] unknown key(s):`` *keys*\ ``.``
-
-  ``[mode.param]`` *key*\ ``: hwave_sc looks up`` *name* ``with this exact case and misses the key, but the chi0q calculation of chi0q_mode = "calc" ignores case and may use it. Write`` *name* ``only.``
-
-  **原因 :** 最初の行に続いて、\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]`` のキーのうち、名前が知られていないもの、誤ったテーブルにあるもの、\ ``hwave_sc`` が参照しない大文字・小文字で書かれたもの（\ ``T``\ 、\ ``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ ）が並ぶ。実行は、これらのキーが **ない** ものとして、つまり既定値で続く。ただし ``T`` と ``filling`` には既定値がなく、これらがなければ実行は止まる。
-
-  **対処 :** 並んだキーをすべて直して実行し直す。この警告の後に得られた結果は、ファイルに書いたつもりの設定とは違う設定で計算されている。
-
-  **プログラム :** hwave_sc [警告]
-
-- ``[file.input.interaction] unknown key(s):`` *keys*\ ``. The keys are`` *valid* ``(case-insensitive).``
-
-  **原因 :** ``[file.input.interaction]`` に、\ ``hwave_sc`` が読まないキーがある。
-
-  **対処 :** 綴りを直す。使えるキーはメッセージに並んでいる。
-
-  **プログラム :** hwave_sc [エラー]
 
 - ``[eliashberg]`` *key* ``must be an integer, got`` *value*
 
@@ -1632,7 +1650,7 @@ hwave_sc（エリアシュベルグ方程式）
 hwave_tsweep（温度の掃引）
 --------------------------
 
-``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
+``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。セクションやキーの名前の誤りはログ行になり（\ :ref:`troubleshooting_toml`\ ）、終了ステータスは 1 である。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
 
 - ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 
@@ -1654,7 +1672,7 @@ hwave_tsweep（温度の掃引）
 
   **プログラム :** hwave_tsweep [エラー]
 
-- ``A static sweep with chi0q_mode = "load" (the default) reads chi0q from the output of each rung. Set [file.output] chi0q = "chi0q" (in lower case) so FLEX writes it.``
+- ``A static sweep with chi0q_mode = "load" (the default) reads chi0q from the output of each rung. Set [file.output] chi0q = "chi0q" so FLEX writes it.``
 
   ``The pairing step reads [eliashberg]`` *key* ``=`` *name* ``in '``\ *dir*\ ``', but the FLEX step does not write it.``
 

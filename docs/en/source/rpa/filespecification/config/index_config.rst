@@ -35,15 +35,18 @@ Parameters
 ``mode`` section
 ================================
 
-Only the keys ``mode``, ``calc_scheme``, ``calc_type``,
+The names of sections and keys are read in any case, and a name given twice in
+different case is an error. Only the keys ``mode``, ``calc_scheme``, ``calc_type``,
 ``enable_spin_orbital`` and ``flag_fock`` (those the chosen solver supports,
-see below) are written in the ``mode`` table itself, with exactly this
-spelling and case; every other solver parameter goes in ``mode.param``.
-``hwave`` stops with an error when ``mode`` contains any other key or a
-differently cased one, and when ``mode.param`` contains one of these keys (in
-any case) or a nested ``param`` table. At the end of a run it warns about the
-``mode.param`` keys the run did not read: a misspelled name, or a parameter
-that has no effect under the current settings.
+see below) are written in the ``mode`` table itself; every other solver
+parameter goes in ``mode.param``.
+``hwave`` stops with an error, before it reads or writes other files, when any
+section contains an unknown key or a key of another section; the message names
+the right spelling or place where it can. Top-level sections whose name starts
+with ``x-`` are not read and can hold your own notes. A key that only other
+solvers read gives a warning at the start. At the end of a run ``hwave`` warns
+about the ``mode.param`` keys of the solver that the run did not read, because
+they have no effect under the current settings.
 
 - ``mode``
 
@@ -190,7 +193,6 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the lattice Lx, Ly, Lz.
-  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``cellshape`` is read as ``CellShape``); giving it more than once with different capitalization is an error.
 
 - ``SubShape``
 
@@ -199,7 +201,6 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
-  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``SUBSHAPE`` is read as ``SubShape``); giving it more than once with different capitalization is an error.
   When the key is omitted, the whole lattice is one supercell: it has Lx Ly Lz
   times the orbitals of the unit cell and a single k point, and the
   susceptibilities are written at that point only. Time and memory grow
@@ -1476,9 +1477,6 @@ This section is read by ``hwave_sc`` (the linearized Eliashberg equation
 solver) and by ``hwave`` itself when ``[mode.param] longitudinal_bond_pairing``
 (above) requests the pairing calculation at the end of a FLEX run
 ("in-process" below).
-All its keys are read in any case. A table that writes one of the keys known to
-H-wave twice in different case is refused, except by ``hwave_sc`` in spin-orbital mode, which
-uses the last one.
 
 The following table lists the general keys. Each of them is described in detail
 in :doc:`the tutorial of the Eliashberg solver <../../tutorial/sc-index>`, in
@@ -1872,7 +1870,7 @@ are documented under ``file.output`` below.
 
 This section is read by ``hwave_tsweep``, which repeats FLEX and
 ``hwave_sc`` over a series of temperatures (see :ref:`sc_tsweep`). Its
-keys are case-sensitive and must be written in the case shown here.
+keys are read in any case.
 
 .. list-table::
    :header-rows: 1
@@ -1935,8 +1933,6 @@ They specify the settings of the input and output files, respectively, on the ty
 
 ``file.input`` section
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX mode) are case-insensitive (``Trans_Mod`` is read as ``trans_mod``); giving one of them twice with different spellings is an error.
 
 - ``path_to_input``
 
@@ -2269,5 +2265,4 @@ is refused before the calculation starts.
   (as written, including the ``.npz`` suffix and the default names, ignoring
   case). An input whose other output is named like the status file (for
   example ``energy = "scf_status.dat"``) is refused before any calculation:
-  set ``scf_status`` to another name or to ``""``. The key is matched
-  exactly.
+  set ``scf_status`` to another name or to ``""``.

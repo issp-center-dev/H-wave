@@ -17,55 +17,22 @@ import hwave.solver.flex as sol_flex
 from hwave import input_spec
 from requests.structures import CaseInsensitiveDict
 
-#: the keys read from the [mode] table itself (every other solver setting
-#: belongs in [mode.param]). [mode] is a plain TOML table, so these names
-#: are matched exactly.
-MODE_TABLE_KEYS = input_spec.key_names("mode")
-
-
-def check_mode_tables(info_mode):
-    """Messages for keys of ``[mode]`` / ``[mode.param]`` that the solvers
-    would silently ignore: a ``[mode]`` key placed in ``[mode.param]``, an
-    unknown key in ``[mode]`` (a solver parameter belongs in
-    ``[mode.param]``), or a ``[mode]`` key spelled with different case.
-    An empty list means the tables are well placed."""
-    from collections.abc import Mapping
-    errors = []
-    by_lower = {k.lower(): k for k in MODE_TABLE_KEYS}
-    for key in info_mode:
-        if key in MODE_TABLE_KEYS:
-            continue
-        if key.lower() in by_lower:
-            errors.append("[mode] {!r} is not read: keys of [mode] are case-sensitive, "
-                          "write it as {!r}.".format(key, by_lower[key.lower()]))
-        else:
-            errors.append("[mode] {!r} is not a [mode] key and would be ignored; solver "
-                          "parameters belong in [mode.param].".format(key))
-    param = info_mode.get("param", {})
-    if isinstance(param, Mapping):
-        for key in param:
-            if key.lower() == "param":
-                errors.append("[mode.param] {!r}: [mode.param] has no nested param "
-                              "table.".format(key))
-            elif key.lower() in by_lower:
-                errors.append("[mode.param] {!r} is read from [mode], not from [mode.param]; "
-                              "move it to [mode] as {!r}.".format(key, by_lower[key.lower()]))
-    return errors
-
-
 def report_unused_params(info_mode, solver, logger):
     """Warn once about the ``[mode.param]`` keys this run never read
-    (a misspelled or misplaced parameter has no effect otherwise)."""
+    although its solver knows them. Keys of other solvers are not repeated
+    here: :func:`hwave.input_spec.normalise` has reported them."""
     from hwave.solver.base import ParamDict
     param = info_mode.get("param")
     if not isinstance(param, ParamDict):
         return
-    unused = [k for k, _ in param.items() if k.lower() not in param.accessed]
+    mode = info_mode.get("mode")
+    known = {name.lower() for name in input_spec.key_names("mode.param", (mode,))}
+    unused = [k for k, _ in param.items()
+              if k.lower() in known and k.lower() not in param.accessed]
     if unused:
-        logger.warning("[mode.param] key(s) not read by this {} run: {}. A misspelled or "
-                       "misplaced key has no effect; keys that only apply to other "
-                       "settings of the solver are listed as well.".format(
-                           info_mode.get("mode"), ", ".join(sorted(unused))))
+        logger.warning("[mode.param] key(s) not read by this {} run: {}. They only apply "
+                       "to other settings of the solver.".format(
+                           mode, ", ".join(sorted(unused))))
 
 
 def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
@@ -82,6 +49,9 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     ------
     RuntimeError
         If neither or both input_dict and input_file are provided
+    hwave.input_spec.InputError
+        If a section or key is unknown or in the wrong table, or the mode is
+        missing or wrong; raised before anything is read or written
     """
     # Validate input arguments
     if input_dict is None:
@@ -94,13 +64,23 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         if input_file is not None:
             raise RuntimeError("Both input_dict and input_file are passed")
 
+    # Configure logging
+    logger = logging.getLogger("qlms")
+    fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    logging.basicConfig(level=logging.INFO, format=fmt)
+
+    # From here on, sections and keys have the spelling of hwave.input_spec.
+    # The result is a copy: the caller's input_dict is not changed.
+    input_dict = input_spec.checked(input_dict, "hwave", "qlms")
+
     # Initialize logging configuration
     info_log = input_dict.get("log", {})
     info_log["print_level"] = info_log.get("print_level", 1)  # Default print level
     info_log["print_step"] = info_log.get("print_step", 1)    # Default print step
 
     # Get calculation mode and file paths
-    info_mode = input_dict.get("mode", {})
+    info_mode = input_dict["mode"]
+    mode = info_mode["mode"]
     info_file = input_dict.get("file", {"input": {}, "output": {}})
     
     # Setup input file paths
@@ -113,37 +93,8 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     path_to_output = info_outputfile["path_to_output"]
     os.makedirs(path_to_output, exist_ok=True)
 
-    # Configure logging
-    logger = logging.getLogger("qlms")
-    fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
-    logging.basicConfig(level=logging.INFO, format=fmt)
-
-    # [file.input.interaction] keys are case-insensitive: rewrite them to the
-    # canonical spelling once, here, so that no reader or solver sees the
-    # user's spelling (a lower-case 'geometry' crashed UHFk); two keys that
-    # differ only in case raise ValueError. A shallow copy: the caller's
-    # input_dict keeps its own interaction mapping.
-    if "interaction" in info_inputfile:
-        info_inputfile = dict(info_inputfile)
-        info_inputfile["interaction"] = qlmsio.keys.canonicalize_interaction_keys(
-            info_inputfile["interaction"])
-
-    # Validate calculation mode
-    if "mode" not in info_mode:
-        logger.error("mode is not defined in [mode].")
-        exit(1)
-    mode = info_mode["mode"]
-
-    # A key in the wrong table, or a [mode] key spelled with other case, used
-    # to be ignored without a word (GitHub issue #236).
-    placement_errors = check_mode_tables(info_mode)
-    if placement_errors:
-        for msg in placement_errors:
-            logger.error(msg)
-        exit(1)
     # record which [mode.param] keys the solver reads (reported at the end)
     from hwave.solver.base import ParamDict
-    info_mode = dict(info_mode)
     info_mode["param"] = ParamDict(info_mode.get("param", {}) or {})
 
     # Initialize solver based on calculation mode
@@ -154,18 +105,11 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         
         # Process interaction file paths
         for key, file_name in info_inputfile["interaction"].items():
-            if key.lower() in ["trans", "coulombinter", "coulombintra", "pairhop", 
-                             "hund", "exchange", "ising", "pairlift", "interall"]:
-                file_list[key] = os.path.join(info_inputfile["path_to_input"], file_name)
-            else:
-                logging.error("Keyword {} is incorrect.".format(key))
-                exit(1)
-                
+            file_list[key] = os.path.join(info_inputfile["path_to_input"], file_name)
+
         # Process initial state and Green's function files
         for key, file_name in info_inputfile.items():
-            if key.lower() == "initial":
-                file_list[key] = os.path.join(info_inputfile["path_to_input"], file_name)
-            elif key.lower() == "onebodyg":
+            if key in ("initial", "onebodyg"):
                 file_list[key] = os.path.join(info_inputfile["path_to_input"], file_name)
         read_io = qlmsio.read_input.QLMSInput(file_list)
 
@@ -221,10 +165,6 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
 
         green_info = read_io.get_param("green")
         green_info.update(solver.read_init(info_inputfile))
-
-    else:
-        logger.error("mode is incorrect: mode={}.".format(mode))
-        sys.exit(1)
 
     # Execute calculation
     if mode == "FLEX":
@@ -285,4 +225,5 @@ def main():
         sys.exit(1)
 
     # Run calculation
-    run(input_file = args.input_toml)
+    with input_spec.exit_on_input_error("qlms"):
+        run(input_file = args.input_toml)

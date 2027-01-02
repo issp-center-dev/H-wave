@@ -17,6 +17,8 @@ import zlib
 
 import numpy as np
 
+from hwave import input_spec
+
 logger = logging.getLogger("qlms").getChild("tsweep")
 
 MANIFEST_NAME = "tsweep_manifest.json"
@@ -58,8 +60,15 @@ _MANIFEST_VERSION_CHANGES = {
 }
 
 
+def _checked(base):
+    """``base`` with sections and keys in the spelling of ``hwave.input_spec``
+    (:func:`hwave.input_spec.checked`)."""
+    return input_spec.checked(base, "hwave_tsweep", logger.name)
+
+
 def build_ladder(cont):
     """Resolve the temperature ladder from a [continuation] dict."""
+    cont = _checked({"continuation": cont})["continuation"]
     temps = cont.get("temperatures")
     if temps is not None:
         ladder = [float(t) for t in temps]
@@ -90,8 +99,7 @@ def build_ladder(cont):
 
 
 def eliashberg_frequency(base):
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    base = canonicalize_eliashberg_keys(base)
+    base = _checked(base)
     return str(base.get("eliashberg", {}).get("frequency", "static"))
 
 
@@ -159,14 +167,13 @@ def _check_so_flex_handover(base):
                        "not use the FLEX solution; set chi0q_mode = \"flex\" to "
                        "use it.", mode)
         return
-    # the FLEX step looks these keys up exactly as they are written here
     out = base.get("file", {}).get("output", {})
     owner = {}
     for key in ("chiq", "chi0q", "green", "sigma"):
         name = out.get(key)
         if not name:
             raise ValueError(head + "and chi0q_mode = \"flex\" reads the %s archive of "
-                             "each rung; set [file.output] %s (in lower case)." % (key, key))
+                             "each rung; set [file.output] %s." % (key, key))
         written = name if str(name).endswith(".npz") else "%s.npz" % name
         read = eli.get("flex_" + key, key + ".npz")
         if os.path.normpath(str(read)) != os.path.normpath(written):
@@ -228,7 +235,7 @@ def _check_flex_handover(base, rung_outs):
             raise ValueError(
                 'A static sweep with chi0q_mode = "load" (the default) reads '
                 'chi0q from the output of each rung. Set [file.output] chi0q '
-                '= "chi0q" (in lower case) so FLEX writes it.')
+                '= "chi0q" so FLEX writes it.')
         return
 
     # make_rung_dicts sets path_to_flex_output to the directory of this
@@ -250,7 +257,7 @@ def _check_flex_handover(base, rung_outs):
             raise ValueError(
                 "The pairing step reads [eliashberg] %s = %r in '%s', but "
                 "the FLEX step does not write it. Set [file.output] %s "
-                "(in lower case) and match the two names, or explicitly "
+                "and match the two names, or explicitly "
                 "select a staged file for each rung." % (key, read, rout, output_key))
 
     if bond:
@@ -268,12 +275,10 @@ def _check_flex_handover(base, rung_outs):
 
 
 def preflight(base, cont):
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import (
-        SOLVER_MODES, canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
-    # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
-    # in hwave_sc
-    base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
+        SOLVER_MODES, read_max_iter, read_num_eigenvalues)
+    base = _checked(base)
+    cont = _checked({"continuation": cont})["continuation"]
     param = base.get("mode", {}).get("param", {})
     for field in ("CellShape", "Nmat"):
         if field not in param:
@@ -444,8 +449,7 @@ def _check_sweep_output_names(base, rung_outs, run_eliashberg, warm_start, share
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
                     sigma_init=None, seed_gap=None):
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    canon = copy.deepcopy(canonicalize_eliashberg_keys(base))
+    canon = copy.deepcopy(_checked(base))
     canon.pop("continuation", None)
     canon.setdefault("file", {}).setdefault("input", {})
     canon["file"].setdefault("output", {})
@@ -778,6 +782,8 @@ def read_summary_rows(path):
 # Every interaction input the k-space reader accepts (QLMSkInput.valid_namelist:
 # the combined ``Coulomb`` and the external field ``Extern`` are easy to miss).
 # Changing any of their filenames OR contents must invalidate a resume.
+# "Interall" and "Initial" are no k-space keys and are never set; they stay so
+# that the fingerprint of an existing sweep does not change.
 _INTERACTION_KEYS = ("Geometry", "Transfer", "Coulomb", "CoulombIntra",
                      "CoulombInter", "Hund", "Exchange", "Ising", "PairLift",
                      "PairHop", "Extern", "Interall", "Initial")
@@ -814,19 +820,16 @@ def config_fingerprint(base, run_eli, base_dir="."):
     -- a content digest of each interaction file, so an in-place edit of a
     Geometry/Transfer/Coulomb/... file also invalidates the resume.
 
-    The known ``[eliashberg]`` keys enter in their lower-case spelling. A
-    sweep recorded by a version that hashed them as written has another
-    fingerprint if one of them was in another case, and is refused on resume
-    (``hwave_sc`` ignored such a key outside spin-orbital mode, so its rungs
-    need not match a run that reads it).
+    The keys enter in the spelling of :mod:`hwave.input_spec`. A sweep
+    recorded by a version that hashed them as written has another fingerprint
+    if one of them was in another case, and is refused on resume (some
+    programs ignored such a key, so its rungs need not match a run that reads
+    it).
 
     ``[mode] enable_spin_orbital`` enters only when it is true, so the
     fingerprint of every other sweep is unchanged."""
-    from hwave.solver.eliashberg.config import (
-        _resolve_spin_orbital_flag, canonicalize_shape_keys)
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    # case-independent, refuses duplicates
-    base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
+    from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
+    base = _checked(base)
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
     # flex_pair_space (#394): the default "auto" written out fingerprints
@@ -966,8 +969,8 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "Nmat/filling/Ncond/enable_spin_orbital/interaction/eliashberg). "
             "Resume only a sweep "
             "with an identical configuration, or start fresh in a new "
-            "output_dir. (A sweep started by an earlier version with a known "
-            "[eliashberg] key not in lower case may also differ.)")
+            "output_dir. (A sweep started by an earlier version from an "
+            "input with a key in another case may also differ.)")
 
 
 def _eig_parseable(rout, eig_name, row=None):
@@ -1135,14 +1138,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # Work on our own copy: run() resolves input paths to absolute below, and
     # the importable API must not mutate the caller's dict (mirrors the
     # non-mutation guarantee of make_rung_dicts).
-    input_dict = copy.deepcopy(input_dict)
-    # CellShape / SubShape and the [eliashberg] keys are case-insensitive: one
-    # spelling before the fingerprint, so inputs differing only in key case
-    # resume each other; a duplicate spelling is refused here, before any
-    # sweep output exists
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
-    input_dict = canonicalize_eliashberg_keys(canonicalize_shape_keys(input_dict))
+    # Keys get one spelling before the fingerprint, so inputs differing only in
+    # key case resume each other; a wrong key is refused here, before any sweep
+    # output exists
+    input_dict = _checked(copy.deepcopy(input_dict))
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
     preflight(input_dict, cont)
@@ -1207,15 +1206,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     sigma_name = resolve_sigma_name(input_dict)
     gap_name = resolve_gap_name(input_dict)
 
-    # resolve base input paths to absolute so CWD does not matter. The
-    # key match is case-insensitive (sixth surfacing of this defect
-    # class): the reader and the fingerprint accept 'Path_To_Input', so
-    # an exact-case check here hashed the right file while the solver
-    # executed against the UNRESOLVED relative path.
+    # resolve base input paths to absolute so CWD does not matter
     def _absolutize_path_key(mapping):
-        for k in list(mapping.keys()):
-            if k.lower() == "path_to_input":
-                mapping[k] = _abspath(base_dir, mapping[k])
+        if "path_to_input" in mapping:
+            mapping["path_to_input"] = _abspath(base_dir, mapping["path_to_input"])
 
     fin = input_dict.setdefault("file", {}).setdefault("input", {})
     _absolutize_path_key(fin)
@@ -1391,8 +1385,9 @@ def main():
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with open(args.input, "rb") as f:
         input_dict = tomli.load(f)
-    rows = run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
-               keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
+    with input_spec.exit_on_input_error(logger.name):
+        rows = run(input_dict, base_dir=os.path.dirname(os.path.abspath(args.input)),
+                   keep_going=args.keep_going, dry_run=args.dry_run, resume=args.resume)
     failed = [row["T"] for row in rows if row["status"] == "error"]
     if failed:
         logger.error("%d temperature(s) of the sweep failed: %s", len(failed),
