@@ -792,7 +792,7 @@ def checked_pairing(table):
 def checked_sweep(table):
     """The ``[continuation]`` ``table`` of hwave_tsweep, checked as
     :func:`checked` does for the other tables."""
-    tables, findings = input_spec.normalise({_SWEEP: table or {}}, "hwave_tsweep")
+    tables, findings = input_spec.normalise({_SWEEP: {} if table is None else table}, "hwave_tsweep")
     settings = _Settings(tables, "hwave_tsweep", findings)
     settings.values((_SWEEP,))
     settings.sweep()

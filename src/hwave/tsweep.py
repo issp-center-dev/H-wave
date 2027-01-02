@@ -927,6 +927,22 @@ def _manifest_path(out_dir):
     return os.path.join(out_dir, MANIFEST_NAME)
 
 
+def _eigenvalue_method(input_dict):
+    return str(input_dict.get("eliashberg", {}).get("eigenvalue_method", "arnoldi")).lower()
+
+
+def _manifest_version(input_dict, run_eli):
+    """The manifest version of a sweep with these settings."""
+    dynamic = run_eli and eliashberg_frequency(input_dict) == "dynamic"
+    if not (dynamic or in_process_pairing(input_dict)):
+        return _NON_DYNAMIC_MANIFEST_VERSION
+    solver_mode = str(input_dict.get("eliashberg", {}).get("solver_mode", "eigenvalue")).lower()
+    if (_eigenvalue_method(input_dict).startswith("shift-invert-")
+            and solver_mode != "iteration"):
+        return _SHIFT_INVERT_MANIFEST_VERSION
+    return _MANIFEST_VERSION
+
+
 def write_manifest(out_dir, ladder, fingerprint, *, version=_MANIFEST_VERSION):
     _atomic_write_text(_manifest_path(out_dir), json.dumps(
         {"version": version, "ladder": list(ladder),
@@ -1181,14 +1197,8 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # rung is ever reusable) and normal continuation would cold-start every rung.
     dynamic = run_eli and eliashberg_frequency(input_dict) == "dynamic"
     seed_gap_on = dynamic and cont.get("seed_gap", True)
-    eli = input_dict.get("eliashberg", {})
-    method = str(eli.get("eigenvalue_method", "arnoldi")).lower()
-    version = _NON_DYNAMIC_MANIFEST_VERSION
-    if dynamic or in_process_pairing(input_dict):
-        version = _MANIFEST_VERSION
-        if (method.startswith("shift-invert-")
-                and str(eli.get("solver_mode", "eigenvalue")).lower() != "iteration"):
-            version = _SHIFT_INVERT_MANIFEST_VERSION
+    method = _eigenvalue_method(input_dict)
+    version = _manifest_version(input_dict, run_eli)
     if seed_gap_on and method.startswith("shift-invert"):
         # issue #392 review: with a shift-invert method the seed selects the
         # reported eigenpair, so lambda_vs_T.dat follows one branch

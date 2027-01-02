@@ -3,9 +3,11 @@ import copy
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 import numpy as np
 import pytest
@@ -178,12 +180,14 @@ def test_line_of_a_key_in_another_case(tutorial):
     assert _only(case.check(), "out-of-range").line == 8
 
 
-def test_no_line_when_the_key_is_not_unique(tutorial):
+def test_line_after_an_unusual_separator(tutorial):
     case = tutorial("RPA")
-    case.edit("T = 0.5", "T = -1")
-    case.append('x-note = """\n[mode.param]\nT = 3\n"""\n')
-    report = case.check()
-    assert next(f for f in report.findings if f.key == "T").line is None
+    with open(case.path(), encoding="utf-8") as stream:
+        text = stream.read()
+    case.write("input.toml", "# a\u2028b\n" + text.replace("Nmat = 1024", "Nmat = -1"))
+    lines = text.split("\n")
+    number = next(i for i, line in enumerate(lines, 1) if "Nmat = 1024" in line)
+    assert {f.line for f in case.check().findings if f.key == "Nmat"} == {number + 1}
 
 
 @pytest.mark.parametrize("text, programs", [
@@ -312,6 +316,41 @@ def test_uhfr_spin_flip_with_fixed_sz(tutorial):
     case.edit("    4     0     0     0 ", "    4     0     0     1 ", "trans.def")
     case.edit("    0     0     4     0 ", "    0     1     4     0 ", "trans.def")
     assert "2Sz" in _only(case.check(), "conflict").message
+
+
+def test_uhfr_spin_flip_of_rounding_size(tutorial):
+    from hwave import qlms
+    case = tutorial("UHFr")
+    with open(case.path("trans.def")) as stream:
+        text = stream.read()
+    count = text.splitlines()[1].split()
+    rows = "    0     0     0     1    1.0e-12  0.0\n    0     1     0     0    1.0e-12  0.0\n"
+    case.write("trans.def", text.replace(
+        text.splitlines()[1], "{} {}".format(count[0], int(count[1]) + 2), 1).rstrip("\n")
+        + "\n" + rows)
+    assert "noise threshold" in _only(case.check(), "warned", "warning").message
+    qlms.run(input_file=case.path())
+
+
+@pytest.mark.parametrize("name, status", [("UHFr", "spin-up_eigen.npz"), ("UHFk", "eigen.npz")])
+def test_status_file_with_the_name_of_another_result(tutorial, name, status):
+    from hwave import qlms
+    case = tutorial(name)
+    case.edit("[file.output]", '[file.output]\nscf_status = "{}"'.format(status))
+    report = case.check()
+    assert not report.ok
+    with pytest.raises(ValueError):
+        qlms.run(input_file=case.path())
+    assert any(status in f.message for f in report.findings), report.findings
+
+
+def test_uhfk_pairs_without_geometry(tutorial):
+    case = tutorial("UHFk")
+    case.write("pairs.def", "=\nN 1\n=\n=\n=\n0 0 0 0\n")
+    case.edit("[file.input]", '[file.input]\nonebodyg_uhf = "pairs.def"')
+    assert case.check().findings == ()      # nothing uses it
+    case.edit("[file.output]", '[file.output]\nonebodyg = "pairs.dat"')
+    assert _only(case.check(), "missing-key", "warning").key == "onebodyg"
 
 
 @pytest.mark.parametrize("name, old, ok", [("UHFk", "Ncond = 16", True),
@@ -443,6 +482,34 @@ def test_archive_without_the_array(tutorial):
     assert "'chi0q'" in _only(case.check(), "unreadable-file").message
 
 
+def test_archive_with_the_supercell_array_only(tutorial):
+    case = tutorial("RPA")
+    _chi0q_init(case, chi0q_sublattice=np.zeros(2))
+    assert "'chi0q'" in _only(case.check(), "unreadable-file").message
+
+
+def test_archive_whose_record_is_not_a_number(tutorial):
+    case = tutorial("RPA")
+    _chi0q_init(case, chi0q=np.zeros(2), nmat=1024, state_beta="bad")
+    assert "state_beta" in _only(case.check(), "archive-mismatch", "warning").message
+
+
+def test_archive_with_a_text_file(tutorial):
+    case = tutorial("RPA")
+    _chi0q_init(case, chi0q=np.zeros(2), nmat=1024, state_beta=2.0)
+    with zipfile.ZipFile(case.path("chi0q.npz"), "a") as archive:
+        archive.writestr("README.txt", "text")
+    assert case.check().findings == ()
+
+
+def test_archive_with_a_broken_header(tutorial):
+    case = tutorial("RPA")
+    _chi0q_init(case)
+    with zipfile.ZipFile(case.path("chi0q.npz"), "w") as archive:
+        archive.writestr("chi0q.npy", b"\x93NUMPY\x09\x00")
+    assert _only(case.check(), "unreadable-file").key == "chi0q_init"
+
+
 def test_file_that_is_no_archive(tutorial):
     case = tutorial("RPA")
     _chi0q_init(case)
@@ -492,6 +559,147 @@ def test_spin_orbital_input(tutorial):
     assert any(f.code == "index-out-of-range" for f in report.findings)
 
 
+@pytest.mark.parametrize("value, used", [('"none"', False), ('"singlet"', True)])
+def test_seed_of_the_pairing_in_flex(tutorial, value, used):
+    case = tutorial("FLEX/1orb")
+    case.edit("Nmat = 64", "Nmat = 64\nlongitudinal_bond_channels = true\n"
+              "longitudinal_bond_pairing = " + value)
+    case.append('\n[eliashberg]\nseed_eigenvector = "missing.npz"\n')
+    missing = [f.key for f in case.check("hwave").findings if f.code == "missing-file"]
+    assert missing == (["seed_eigenvector"] if used else [])
+
+
+# settings that need fewer files, and steps before the iteration -----------------
+
+def test_rpa_without_transfer(tutorial):
+    case = tutorial("RPA")
+    np.savez(case.path("bubble.npz"), chi0q=np.zeros(1))
+    with open(case.path()) as stream:
+        lines = [line for line in stream if not line.strip().startswith("Transfer")]
+    case.write("input.toml", "".join(lines))
+    _only(case.check(), "missing-key")
+    case.edit("[file.input]", '[file.input]\nchi0q_init = "bubble.npz"')
+    report = case.check()
+    assert report.ok, report.findings
+
+
+def test_uhfr_needs_trans(tutorial):
+    case = tutorial("UHFr")
+    with open(case.path()) as stream:
+        lines = [line for line in stream if not line.strip().startswith("Trans")]
+    case.write("input.toml", "".join(lines))
+    assert _only(case.check(), "missing-key").key == "Trans"
+
+
+@pytest.mark.parametrize("value", ['"abc"', "0", "99999"])
+def test_hwave_sc_does_not_read_the_electron_number(tutorial, value):
+    case = tutorial("SC")
+    case.edit("[mode.param]", "[mode.param]\nNcond = " + value)
+    report = case.check("hwave_sc")
+    assert report.ok, report.findings
+
+
+@pytest.mark.parametrize("mode, good", [("flex", True), ("calc", False)])
+def test_one_body_files_that_hwave_sc_ignores(tutorial, mode, good):
+    case = tutorial("SC")
+    table = tomli.load(open(case.path(), "rb"))["eliashberg"]
+    if "chi0q_mode" in table:
+        case.edit('chi0q_mode = "{}"'.format(table["chi0q_mode"]),
+                  'chi0q_mode = "{}"'.format(mode))
+    else:
+        case.edit("[eliashberg]", '[eliashberg]\nchi0q_mode = "{}"'.format(mode))
+    case.edit("[file.input]", '[file.input]\ngreen_init = "absent.npz"')
+    report = case.check("hwave_sc")
+    assert report.ok == good, report.findings
+    if good:
+        assert any("green_init is ignored" in f.message for f in report.findings)
+    else:
+        _only(report, "missing-file")
+
+
+def test_uhfk_with_two_kinds_of_coulomb(tutorial):
+    case = tutorial("UHFk")
+    case.edit("[file.input.interaction]",
+              '[file.input.interaction]\nCoulomb = "coulombinter.dat"')
+    assert "Coulomb" in _only(case.check(), "conflict").message
+
+
+@pytest.mark.parametrize("flip", [True, False])
+def test_uhfk_spin_flip_with_fixed_2sz(tutorial, flip):
+    case = tutorial("UHFk")
+    rows = "".join("{} {} 0 1 1 {} {} -1.0 0.0\n".format(x, y, s, s)
+                   for x, y in ((-1, 0), (0, -1), (0, 1), (1, 0)) for s in (0, 1))
+    if flip:
+        rows += "0 0 0 1 1 0 1 0.1 0.0\n0 0 0 1 1 1 0 0.1 0.0\n"
+    case.write("transfer.dat", "Transfer, w90spin/1\n1\n5\n1 1 1 1 1\n" + rows)
+    assert case.check().ok
+    case.edit("# 2Sz = 0", "2Sz = 0")
+    report = case.check()
+    assert report.ok != flip, report.findings
+    if flip:
+        assert "2Sz" in _only(report, "conflict").message
+
+
+def test_green_function_of_the_bond_pairing(tutorial):
+    case = tutorial("SC")
+    case.edit('chi0q_mode = "load"', 'chi0q_mode = "flex"\n  frequency = "dynamic"\n'
+              '  bond_channels = true')
+    report = case.check("hwave_sc")
+    assert {f.key for f in report.findings if f.code == "missing-archive"} == {
+        "flex_bond_archive", "flex_green"}, report.findings
+
+
+def test_initial_archive_is_closed(tutorial, monkeypatch):
+    case = tutorial("UHFk")
+    np.savez(case.path("initial.npz"), green=np.zeros(1))
+    case.edit("[file.input]", '[file.input]\ninitial = "initial.npz"')
+    with open(case.path()) as stream:
+        text = stream.read()
+    case.write("input.toml", re.sub(r"IterationMax\s*=.*", "IterationMax = -1", text))
+    opened = []
+    load = np.load
+
+    def keep(*args, **kwargs):
+        opened.append(load(*args, **kwargs))
+        return opened[-1]
+    monkeypatch.setattr(np, "load", keep)
+    assert not case.check().ok
+    assert opened and all(archive.zip is None for archive in opened)
+
+
+def test_logger_of_a_module_imported_during_the_call():
+    code = """
+import importlib, logging
+from hwave.check._collect import Collector
+logging.basicConfig()
+found = Collector("hwave")
+def call():
+    importlib.import_module("hwave.solver.flex")
+    logging.getLogger("hwave.solver.flex").warning("a remark")
+found.call(call)
+assert [f.message for f in found.findings] == ["a remark"], found.findings
+logging.getLogger("hwave.solver.flex").warning("after the call")
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert "a remark" not in done.stderr and "after the call" in done.stderr
+
+
+@pytest.mark.parametrize("quotes", ['"""', "'''"])
+def test_line_numbers_skip_the_text_of_strings(tutorial, quotes):
+    case = tutorial("RPA")
+    with open(case.path()) as stream:
+        text = stream.read()
+    note = "# a \"\"\" comment\nx-note = {0}\n[mode.param]\nT = 999\n{0}\n".format(quotes)
+    case.write("input.toml", note + text)
+    case.edit("T = 0.5", "T = -0.5")
+    line = _only(case.check(), "out-of-range").line
+    with open(case.path()) as stream:
+        assert stream.read().split("\n")[line - 1].strip() == "T = -0.5"
+    case.edit("T = -0.5", "")
+    assert _only(case.check(), "missing-key").line is None
+
+
 # hwave_tsweep ----------------------------------------------------------------------
 
 def _sweep(case, text="temperatures = [0.5, 0.4]\n"):
@@ -517,6 +725,17 @@ def test_sweep_with_pairing(tutorial):
     assert not any(f.code == "missing-archive" for f in report.findings)
 
 
+@pytest.mark.parametrize("value", ["1", "[]", "false"])
+def test_sweep_section_that_is_not_a_table(tutorial, value):
+    case = tutorial("FLEX/1orb")
+    with open(case.path()) as stream:
+        text = stream.read()
+    case.write("input.toml", "continuation = {}\n".format(value) + text)
+    report = case.check("hwave_tsweep")
+    assert [(f.code, f.key) for f in report.findings if f.level == "error"] == [
+        ("not-a-table", "continuation")]
+
+
 def test_sweep_with_errors(tutorial):
     case = tutorial("FLEX/1orb")
     _sweep(case, "temperatures = [0.5, -1]\n")
@@ -536,6 +755,34 @@ def test_sweep_names_and_values_together(tutorial):
     for files in (True, False):
         keys = [f.key for f in case.check(files=files).findings if f.level == "error"]
         assert sorted(keys) == ["Mixx", "Nmat"]
+
+
+def test_sweep_that_is_resumed(tutorial):
+    from hwave import tsweep
+    case = tutorial("FLEX/1orb")
+    _sweep(case, "temperatures = [0.5, 0.4]\nresume = true\n")
+    with open(case.path(), "rb") as stream:
+        tables = tomli.load(stream)
+    assert "no tsweep_manifest.json" in _only(case.check(), "conflict").message
+    with pytest.raises(ValueError, match="no tsweep_manifest.json"):
+        tsweep.run(tables, base_dir=case.folder)
+
+    tables["continuation"]["resume"] = False
+    written = {}
+
+    def stop(out_dir, ladder, fingerprint, *, version):
+        written.update(ladder=ladder, fingerprint=fingerprint, version=version)
+        raise KeyboardInterrupt
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tsweep, "write_manifest", stop)
+        with pytest.raises(KeyboardInterrupt):
+            tsweep.run(tables, base_dir=case.folder)
+    os.makedirs(case.path("tsweep"), exist_ok=True)
+    tsweep.write_manifest(case.path("tsweep"), written["ladder"], written["fingerprint"],
+                          version=written["version"])
+    assert case.check().findings == ()
+    case.edit("Nmat = 64", "Nmat = 128")
+    assert "fingerprint" in _only(case.check(), "conflict").message
 
 
 def test_sweep_of_another_solver(tutorial):

@@ -13,9 +13,10 @@ _INTERACTION = "file.input.interaction"
 _PAIRING = "eliashberg"
 _TWO_BODY = ("Coulomb", "CoulombIntra", "CoulombInter", "Hund", "Exchange", "Ising",
              "PairLift", "PairHop")
-#: keys for an archive of an earlier run, and the array read from it
-_ARCHIVES = {"chi0q_init": "chi0q", "trans_mod": "trans_mod", "green_init": "green",
-             "sigma_init": "sigma", "bond_green": "green", "seed_eigenvector": "gap"}
+#: keys for an archive of an earlier run, and the arrays of which one is read
+_ARCHIVES = {"chi0q_init": ("chi0q",), "trans_mod": ("trans_mod", "trans_mod_sublattice"),
+             "green_init": ("green", "green_sublattice"), "sigma_init": ("sigma",),
+             "bond_green": ("green",), "seed_eigenvector": ("gap",)}
 
 
 def contents(tables, name):
@@ -35,15 +36,38 @@ def _named(tables, table, solver):
 
 def _pairing_files(tables, solver):
     """The keys of ``[eliashberg]`` with a file that this calculation reads."""
+    from hwave.solver.eliashberg import config
     pairing = contents(tables, _PAIRING)
     if solver == "FLEX":
-        in_flex = contents(tables, "mode.param").get("longitudinal_bond_pairing") is True
-        return ("seed_eigenvector",) if in_flex else ()
+        channels = contents(tables, "mode.param").get("longitudinal_bond_pairing", "none")
+        return () if str(channels).strip().lower() == "none" else ("seed_eigenvector",)
     if solver != "hwave_sc":
         return ()
     dynamic = str(pairing.get("frequency", "static")).lower() == "dynamic"
-    return (("seed_eigenvector",) if dynamic else ()) + (
-        ("bond_green",) if pairing.get("bond_channels") is True else ())
+    try:
+        bond = config._bond_bool_option(pairing, "bond_channels")
+    except ValueError:      # reported with the other values
+        bond = False
+    return (("seed_eigenvector",) if dynamic else ()) + (("bond_green",) if bond else ())
+
+
+def _band_ignored(tables, solver):
+    """Why hwave_sc reads no one-body terms other than Transfer, or None."""
+    if solver != "hwave_sc":
+        return None
+    from hwave.solver.eliashberg import config
+    pairing = contents(tables, _PAIRING)
+    try:
+        if config._resolve_spin_orbital_flag(tables):
+            return None
+        bond = config._bond_bool_option(pairing, "bond_channels")
+    except ValueError:      # reported with the other values
+        return None
+    if str(pairing.get("frequency", "static")).lower() == "dynamic":
+        return 'frequency = "dynamic"'
+    if str(pairing.get("chi0q_mode", "load")).lower() == "flex":
+        return 'chi0q_mode = "flex"'
+    return "bond_channels with bond_green" if bond and pairing.get("bond_green") else None
 
 
 def _folder(tables, table):
@@ -60,25 +84,31 @@ def check(found, tables, solver, settings_good, base, other_runs="warning"):
     found.checked.append("the input files exist and can be read")
     files = {}
     folder = _folder(tables, _FILES)
+    ignored = ("trans_mod", "green_init", "Extern") if _band_ignored(tables, solver) else ()
     for key, name in _named(tables, _INTERACTION, solver).items():
         # UHFr has one directory for all files
         inner = folder if solver == "UHFr" else _folder(tables, _INTERACTION)
-        files[_INTERACTION, key] = os.path.join(inner, name)
+        if key not in ignored:
+            files[_INTERACTION, key] = os.path.join(inner, name)
     for key, name in _named(tables, _FILES, solver).items():
-        files[_FILES, key] = os.path.join(folder, name)
+        if key not in ignored:
+            files[_FILES, key] = os.path.join(folder, name)
     # the results that hwave_sc takes from an earlier run are looked up by _results
     for key in _pairing_files(tables, solver):
         name = contents(tables, _PAIRING).get(key)
         if isinstance(name, str) and name:
             files[_PAIRING, key] = name
 
-    required = () if solver == "UHFr" else ("Geometry",) if solver == "UHFk" else (
-        "Geometry", "Transfer")
+    # RPA and FLEX can take the one-body terms from elsewhere; that is checked
+    # with the values
+    required = {"UHFr": ("Trans",), "hwave_sc": ("Geometry", "Transfer")}.get(
+        solver, ("Geometry",))
     missing = 0
     for key in required:
-        if not contents(tables, _INTERACTION).get(key):
+        name = contents(tables, _INTERACTION).get(key)
+        if not (isinstance(name, str) and name):
             missing += 1
-            if not any(f.code == "missing-key" and f.key == key for f in found.findings):
+            if not any(f.level == "error" and f.key == key for f in found.findings):
                 found.add("error", "missing-key", "{} needs this file.".format(solver),
                           _INTERACTION, key)
     for (table, key), path in files.items():
@@ -102,21 +132,24 @@ def check(found, tables, solver, settings_good, base, other_runs="warning"):
         found.not_checked.append("the settings against the contents of the files: "
                                  "the files have errors")
         return
-    if not _finite(found, model, files):
-        return
-    if not settings_good:
-        found.not_checked.append("the settings against the contents of the files: "
-                                 "the settings have errors")
-        return
-    found.checked.append("the settings and the contents of the files fit together")
-    if solver == "UHFr":
-        _uhfr(found, tables, model, files)
-    elif solver == "UHFk":
-        _uhfk(found, tables, model, files)
-    elif solver == "hwave_sc":
-        _pairing(found, tables, model, files, other_runs)
-    else:
-        _susceptibility(found, tables, model, files, solver)
+    try:
+        if not _finite(found, model, files):
+            return
+        if not settings_good:
+            found.not_checked.append("the settings against the contents of the files: "
+                                     "the settings have errors")
+            return
+        found.checked.append("the settings and the contents of the files fit together")
+        if solver == "UHFr":
+            _uhfr(found, tables, model, files)
+        elif solver == "UHFk":
+            _uhfk(found, tables, model, files)
+        elif solver == "hwave_sc":
+            _pairing(found, tables, model, files, other_runs)
+        else:
+            _susceptibility(found, tables, model, files, solver)
+    finally:
+        model.close()
 
 
 # reading ---------------------------------------------------------------------
@@ -306,15 +339,23 @@ def _uhfr(found, tables, model, files):
                       len(unused), sites, ", ".join(str(i) for i in unused[:10]),
                       ", ..." if len(unused) > 10 else ""), "mode.param", "Nsite")
     _uhfr_hermitian(found, solver, model, files)
-    if solver.param_mod["2Sz"] is not None:
-        flips = [row for row, value in _rows(model.ham.get("Transfer") or {})
-                 if value != 0 and row[1] != row[3]]
-        if flips:
-            found.add("error", "conflict", "the transfer {} changes the spin, which a fixed 2Sz "
-                      "does not allow; remove 2Sz from [mode.param].".format(_written(flips[0])),
-                      **_place(files, "Transfer"))
+    if solver.param_mod["2Sz"] is not None and model.ham.get("Transfer"):
+        good, hopping = found.call(uhfr.Transfer_UHFr, model.ham["Transfer"], sites,
+                                   **_place(files, "Transfer"))
+        if good:
+            found.call(solver._check_spin_flip_with_fixed_sz, np.abs(hopping.get_data()), sites,
+                       code="conflict", **_place(files, "Transfer"))
+    _output_names(found, tables, solver)
     if model.green.get("Initial"):
         found.call(solver._initial_G, model.green, **_place(files, "Initial"))
+
+
+def _output_names(found, tables, solver):
+    """The output names that depend on the solver, as qlms.run checks them."""
+    output = copy.deepcopy(contents(tables, "file.output"))
+    output.setdefault("path_to_output", "output")
+    found.call(solver.check_output_paths, output, contents(tables, "log").get("print_check"),
+               code="conflict", table="file.output")
 
 
 def _sites(found, key, table, width, sites, files):
@@ -362,23 +403,28 @@ def _copied(ham):
 
 def _uhfk(found, tables, model, files):
     from hwave.solver import uhfk
-    try:
-        good, solver = found.call(uhfk.UHFk, _copied(model.ham), _log_table(tables),
-                                  _mode_table(tables))
-        if not good:
-            return
-        for key in ("initial", "initial_uhf"):
-            if key in model.green:
-                found.call(solver._initial_green, model.green, table=_FILES, key=key,
-                           file=files[_FILES, key])
-        if "onebodyg_uhf" in model.green:
-            place = dict(table=_FILES, key="onebodyg_uhf", file=files[_FILES, "onebodyg_uhf"])
-            if "geometry_uhf" not in model.green:
-                found.add("error", "missing-key", "this needs geometry_uhf as well.", **place)
-            else:
-                found.not_checked.append("the indices in onebodyg_uhf")
-    finally:
-        model.close()
+    good, solver = found.call(uhfk.UHFk, _copied(model.ham), _log_table(tables),
+                              _mode_table(tables))
+    if not good:
+        return
+    # the steps of UHFk.solve() before its first iteration
+    good, _ = found.call(solver._make_ham_trans, **_place(files, "Transfer"))
+    if good:
+        good, _ = found.call(solver._make_ham_inter, code="conflict", table=_INTERACTION)
+    if good:
+        found.call(solver._detect_blocks, code="conflict", table="mode.param", key="2Sz")
+    for key in ("initial", "initial_uhf"):
+        if key in model.green:
+            found.call(solver._initial_green, model.green, table=_FILES, key=key,
+                       file=files[_FILES, key])
+    _output_names(found, tables, solver)
+    if contents(tables, "file.output").get("onebodyg"):
+        if not {"onebodyg_uhf", "geometry_uhf"} <= set(model.green):
+            found.add("warning", "missing-key", "this file is not written without "
+                      "onebodyg_uhf and geometry_uhf in [file.input].", "file.output",
+                      "onebodyg")
+        else:
+            found.not_checked.append("the indices in onebodyg_uhf")
 
 
 # RPA, FLEX and hwave_sc --------------------------------------------------------
@@ -419,8 +465,8 @@ def _interactions_in_range(found, ham, files, norb_phys):
                 break
 
 
-def _electrons(found, param, states):
-    for key in ("Ncond", "Nelec", "filling"):
+def _electrons(found, param, states, keys=("Ncond", "Nelec", "filling")):
+    for key in keys:
         value = param.get(key)
         if value is None:
             continue
@@ -453,7 +499,9 @@ def _susceptibility(found, tables, model, files, solver):
     resolved = spin_orbital.spin_resolved_transfer_format(ham) is not None
     found.call(spin_orbital.check_spin_resolved_clash, ham, so, **transfer)
     found.call(spin_orbital.check_spin_resolved_norb, ham, norb, "RPA/FLEX", **transfer)
-    if resolved:
+    if "Transfer" not in ham:
+        pass        # trans_mod or chi0q_init replaces it
+    elif resolved:
         found.call(spin_orbital.validate_spin_resolved_closure, ham["Transfer"], norb,
                    source=transfer["file"], **transfer)
     else:
@@ -508,38 +556,49 @@ def _scheme(found, mode, ham):
 
 # archives of other runs ----------------------------------------------------------
 
-def _members(path):
-    """``{name: shape}`` of an ``.npz`` file, from the headers."""
-    shapes = {}
+def _contents_of_archive(path, members):
+    """The names in the ``.npz`` file ``path``, and its scalars that record the
+    settings. Of the arrays ``members`` only the headers are read."""
+    from hwave.solver.npy_header import read_npy_header_shape
+    recorded = {}
     with zipfile.ZipFile(path) as archive:
-        for name in archive.namelist():
-            with archive.open(name) as stream:
-                version = np.lib.format.read_magic(stream)
-                read = (np.lib.format.read_array_header_1_0 if version == (1, 0)
-                        else np.lib.format.read_array_header_2_0)
-                shapes[name[:-4] if name.endswith(".npy") else name] = read(stream)[0]
-    return shapes
+        inside = {name[:-4] if name.endswith(".npy") else name: name
+                  for name in archive.namelist()}
+        for member in members:
+            if member in inside:
+                with archive.open(inside[member]) as stream:
+                    read_npy_header_shape(stream)
+        for name in ("nmat", "state_nmat", "state_beta"):
+            if name in inside:
+                with archive.open(inside[name]) as stream:
+                    if read_npy_header_shape(stream) != ():
+                        continue
+                with archive.open(inside[name]) as stream:
+                    recorded[name] = np.lib.format.read_array(stream, allow_pickle=False)[()]
+    return sorted(inside), recorded
 
 
-def _archive(found, path, member, param, table, key):
-    """Whether ``path`` holds the array ``member``, and whether it was made
-    with the same settings, as far as it records them."""
+def _archive(found, path, members, param, table, key):
+    """Whether ``path`` holds one of the arrays ``members``, and whether it was
+    made with the same settings, as far as it records them."""
     place = dict(table=table, key=key, file=path)
     try:
-        names = _members(path)
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
-        found.add("error", "unreadable-file", "this is not a NumPy .npz file ({}).".format(error),
-                  **place)
+        names, scalars = _contents_of_archive(path, members)
+    except Exception as error:      # zipfile and NumPy raise many kinds for a broken file
+        found.add("error", "unreadable-file", "this is not a NumPy .npz file ({}).".format(
+            str(error) or type(error).__name__), **place)
         return
-    if member is not None and not {member, member + "_sublattice"} & set(names):
+    if members and not set(members) & set(names):
         found.add("error", "unreadable-file", "the file has no array {!r}; it has {}.".format(
-            member, ", ".join(sorted(names)) or "none"), **place)
+            members[0], ", ".join(names) or "none"), **place)
         return
     recorded = {}
-    with np.load(path, allow_pickle=False) as data:
-        for name in ("nmat", "state_nmat", "state_beta"):
-            if name in names and names[name] == ():
-                recorded[name] = float(data[name])
+    for name, value in scalars.items():
+        try:
+            recorded[name] = float(value)
+        except (TypeError, ValueError):
+            found.add("warning", "archive-mismatch", "the value {} in the file is not a number."
+                      .format(name), **place)
     nmat = recorded.get("state_nmat", recorded.get("nmat"))
     wanted = param.get("Nmat")
     if nmat is not None and wanted is not None and nmat != wanted:
@@ -564,7 +623,7 @@ def _archives(found, param, files):
 
 def _pairing(found, tables, model, files, other_runs):
     from hwave.solver import so_pairing, spin_orbital
-    from hwave.solver.eliashberg import config, io, vertex
+    from hwave.solver.eliashberg import band, config, io, vertex
     found.not_checked.append("the remaining checks that hwave_sc makes when it starts, in "
                              "particular the memory it needs")
     tables = copy.deepcopy(tables)
@@ -615,7 +674,11 @@ def _pairing(found, tables, model, files, other_runs):
         elif bond:
             good, _ = found.call(config._validate_bond_prereqs, mode, norb, interactions,
                                  table=_INTERACTION)
-    _electrons(found, param, int(np.prod(cell)) * 2 * norb_phys)
+    # hwave_sc does not read Ncond and Nelec
+    _electrons(found, param, int(np.prod(cell)) * 2 * norb_phys, ("filling",))
+    ignored = _band_ignored(tables, "hwave_sc")
+    if ignored:
+        found.call(band._warn_one_body_band_ignored, tables, ignored, table=_FILES)
     _archives(found, param, files)
     if not good:
         return
@@ -647,23 +710,25 @@ def _results(found, tables, mode, so, dynamic, bond, param, other_runs):
     wanted = []
     if bond:
         if dynamic and mode == "flex":
-            wanted = [("flex_bond_archive", "longitudinal_bond.npz", None)]
+            wanted = [("flex_bond_archive", "longitudinal_bond.npz", ()),
+                      ("flex_green", "green.npz", ("green",))]
     elif mode == "flex" or (dynamic and not so):
-        wanted = [("flex_green", "green.npz", "green")]
+        wanted = [("flex_green", "green.npz", ("green",))]
         if so:
-            wanted += [("flex_chiq", "chiq.npz", "chiq"), ("flex_chi0q", "chi0q.npz", "chi0q"),
-                       ("flex_sigma", "sigma.npz", "sigma")]
+            wanted += [("flex_chiq", "chiq.npz", ("chiq",)),
+                       ("flex_chi0q", "chi0q.npz", ("chi0q",)),
+                       ("flex_sigma", "sigma.npz", ("sigma",))]
         else:
-            wanted += [("flex_chi_s", "chiq_s.npz", None), ("flex_chi_c", "chiq_c.npz", None)]
+            wanted += [("flex_chi_s", "chiq_s.npz", ()), ("flex_chi_c", "chiq_c.npz", ())]
     elif mode == "load":
         folder = None
-    found_files = [(_PAIRING, key, os.path.join(folder, str(options.get(key, name))), member)
-                   for key, name, member in wanted]
+    found_files = [(_PAIRING, key, os.path.join(folder, str(options.get(key, name))), members)
+                   for key, name, members in wanted]
     if folder is None:
-        found_files = [("file.output", "chi0q", io._resolve_chi0q_path(tables), "chi0q")]
-    for table, key, path, member in found_files:
+        found_files = [("file.output", "chi0q", io._resolve_chi0q_path(tables), ("chi0q",))]
+    for table, key, path, members in found_files:
         if os.path.isfile(path):
-            _archive(found, path, member, param, table, key)
+            _archive(found, path, members, param, table, key)
         elif other_runs is not None:
             found.add(other_runs, "missing-archive", "{}: no such file yet; hwave_sc reads the "
                       "result of an earlier {} run from it.".format(

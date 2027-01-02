@@ -14,18 +14,28 @@ values and default (GitHub issue #376)::
     from hwave.check import key_schema
     key_schema("FLEX")["mode.param"]["Mix"].default    # 0.2
 """
+import importlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Optional
 
 from hwave import input_spec
-from hwave.check._report import CheckReport, Finding
-from hwave.check._validate import validate
 
 __all__ = ["CheckReport", "Finding", "KeyInfo", "key_schema", "validate"]
 
+#: loaded when they are used: the solvers import this package's key list
+_LAZY = {"CheckReport": "_report", "Finding": "_report", "validate": "_validate"}
+
 _MODES = input_spec.SOLVER_MODES + ("hwave_sc",)
+
+
+def __getattr__(name):
+    if name not in _LAZY:
+        raise AttributeError("module {!r} has no attribute {!r}".format(__name__, name))
+    value = getattr(importlib.import_module("hwave.check." + _LAZY[name]), name)
+    globals()[name] = value
+    return value
 
 
 @dataclass(frozen=True)

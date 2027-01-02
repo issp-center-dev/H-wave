@@ -13,7 +13,10 @@ file.
    $ hwave_check input.toml
 
 Start it in the directory in which you will start the calculation: the programs
-take the file names of an input relative to the current directory.
+take the file names of an input relative to the current directory. Only
+``hwave_tsweep`` takes ``path_to_input`` relative to the directory of the input
+file. Instead of the file you can give a directory that holds exactly one
+``.toml`` file.
 
 For example, with a misspelled key, a number in quotes and a missing file in the
 input of the RPA tutorial (``docs/tutorial/Hubbard/RPA``), the output is::
@@ -71,18 +74,21 @@ What is checked
 
   - sites, spins and orbitals of the files are within the range of the model;
   - Hermiticity of the one-body terms. UHFr and UHFk treat a violation as
-    ``strict_hermite`` says. RPA, FLEX and ``hwave_sc`` do not check it
-    themselves, and it is a warning here;
+    ``strict_hermite`` says. RPA, FLEX and ``hwave_sc`` do not check a
+    ``Transfer`` with seven columns themselves, and it is a warning here. In a
+    ``Transfer`` with nine columns or in ``Extern`` it is an error;
   - the number of electrons fits into the states;
   - ``calc_scheme`` and the pairing options support the given interactions;
   - an archive of an earlier run has the array that is read from it. When it
-    records another ``Nmat`` or temperature, there is a warning.
+    records another ``Nmat`` or temperature, there is a warning;
+  - with ``[continuation] resume = true``, the output directory has a sweep that
+    these settings can resume.
 
 UHFr and UHFk are checked up to the point where their iteration starts. RPA,
 FLEX and ``hwave_sc`` allocate large arrays early, so some of their own checks
 are left to the run, and the output says so under ``Not checked``.
 
-With ``--no-files`` only the input file itself is read.
+With ``--no-files`` only the TOML file itself is read.
 
 Levels and exit status
 ======================
@@ -107,7 +113,8 @@ is no input to read. Warnings do not change it, so a job script can use
 
    hwave_check input.toml && hwave input.toml
 
-``--json`` prints the same report as JSON for other programs.
+``--json`` prints the same report as JSON for other programs. It also has
+``ok``, and it lists a finding once for each program.
 
 From Python
 ===========
@@ -121,7 +128,7 @@ From Python
        for finding in report.findings:
            print(finding.level, finding.line, finding.message)
 
-``validate(path, program=None, files=True)`` has the same choices as the command.
+``validate(path, program=None, *, files=True)`` has the same choices as the command.
 The report has these attributes:
 
 - ``findings``: each with ``level``, ``code``, ``message``, ``table``, ``key``,
@@ -129,8 +136,10 @@ The report has these attributes:
   the kind of problem, such as ``"unknown-key"`` or ``"missing-file"``; use it
   rather than the text of the message.
 - ``ok``: true when no finding is an error.
+- ``path``: the TOML file that was checked.
 - ``programs``, ``checked`` and ``not_checked``: what the output of the command
   lists.
 
 Problems of the input do not raise an exception. ``OSError`` is raised when the
-input cannot be read, and ``ValueError`` for an unknown ``program``.
+input cannot be read, and ``ValueError`` for an unknown ``program``. Do not call
+``validate`` while another thread of the same process runs a calculation.

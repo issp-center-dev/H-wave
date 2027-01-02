@@ -1,4 +1,5 @@
 """The check of an input file without a calculation."""
+import copy
 import glob
 import os
 import re
@@ -29,9 +30,13 @@ def validate(path, program=None, *, files=True):
 
     The names in the input are taken relative to the current directory, as the
     programs do; ``hwave_tsweep`` takes ``path_to_input`` relative to the
-    directory of the input file. Nothing is computed or written. Problems of the input never raise: they are in
-    ``findings``. OSError is raised when there is no input to read, and
-    ValueError for an unknown ``program``."""
+    directory of the input file. Nothing is computed or written. Problems of the
+    input never raise: they are in ``findings``. OSError is raised when there is
+    no input to read, and ValueError for an unknown ``program``.
+
+    Do not call this while another thread of the process runs a calculation:
+    the timing records of the solvers are put back at the end, and a Python
+    warning of the other thread may be taken for one of the input."""
     if program is not None and program not in PROGRAMS:
         raise ValueError("program must be one of {}, got {!r}".format(
             ", ".join(repr(name) for name in PROGRAMS), program))
@@ -41,7 +46,7 @@ def validate(path, program=None, *, files=True):
     tables, text, problem = _parse(content, path)
     if problem is not None:
         programs = (program or "hwave",)
-        return CheckReport(path, programs, (replace(problem, program=program),),
+        return CheckReport(path, programs, (replace(problem, program=programs[0]),),
                            ("the TOML syntax",),
                            ("everything else: the file is not valid TOML",))
     programs = (program,) if program else _programs(tables)
@@ -100,6 +105,11 @@ def _programs(tables):
     return ("hwave", "hwave_sc") if "eliashberg" in sections else ("hwave",)
 
 
+# strings and comments, as a valid TOML file has them
+_TEXT = re.compile(r'''"""(?:\\.|(?!""").)*"{3,5}|\'{3}.*?\'{3,5}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*''',
+                   re.DOTALL)
+
+
 # lines of the input ------------------------------------------------------------
 
 def _names(dotted):
@@ -114,11 +124,13 @@ def _canonical(table, name):
 
 
 def _lines(text):
-    """``{(table, key): [line, ...]}`` of the keys and the table headers. A
-    line inside a longer string may look like one of them, so only a single
-    match is used."""
+    """``{(table, key): [line, ...]}`` of the keys and the table headers."""
+    # the lines inside a longer string may look like one of them
+    text = _TEXT.sub(lambda found: "\n" * found.group().count("\n")
+                     if found.group().startswith(('"""', "'''")) else found.group(), text)
     places, table = {}, []
-    for number, line in enumerate(text.splitlines(), 1):
+    # splitlines() also breaks at characters that TOML allows in a line
+    for number, line in enumerate(text.split("\n"), 1):
         header, key = _HEADER.match(line), _KEY.match(line)
         if header:
             table = _names(header.group(1))
@@ -201,7 +213,10 @@ def _sweep(found, tables, base, files):
         if one.level == "error" and one.key is not None and one.code != "duplicate-key":
             inner = _files.contents(tables, one.table) if one.table else tables
             inner.pop(one.key, None)
-    good, plan = _refusals(found, input_values.checked_sweep, tables.get(_SWEEP), table=_SWEEP)
+    good = not any(one.code == "not-a-table" and one.key == _SWEEP for one in findings)
+    if good:
+        good, plan = _refusals(found, input_values.checked_sweep, tables.get(_SWEEP),
+                               table=_SWEEP)
     if good:
         good, ladder = _refusals(found, tsweep.build_ladder, plan, table=_SWEEP)
     if not good:
@@ -226,6 +241,7 @@ def _sweep(found, tables, base, files):
             if pairing:
                 _refusals(found, tsweep._check_flex_handover, tables, outputs,
                           table="file.output")
+    original = copy.deepcopy(tables)
     if not isinstance(_files.contents(tables, "mode").get("param"), dict):
         if files:
             found.not_checked.append("the files: [mode.param] is missing")
@@ -245,10 +261,23 @@ def _sweep(found, tables, base, files):
         if step is not None:
             step, findings = input_values.check_settings(step, program)
             checked.append((solver, step))
-            if not usable:
-                # the sweep's own checks were left out
-                _take(found, [one for one in findings if one.level == "error"])
+            # the sweep's own checks give the errors, unless they were left out
+            _take(found, [one for one in findings if one.level == "warning"
+                          and one.code != "unused-key" or one.level == "error" and not usable])
     settings_good = found.errors() == 0
     if files:
         for solver, step in checked:
             _files.check(found, step, solver, settings_good, base, other_runs=None)
+    if plan.get("resume") is not True:
+        return
+    if not files or found.errors():
+        found.not_checked.append("whether the sweep in {} can be resumed".format(folder))
+        return
+
+    def resume():
+        tsweep._validate_resume(
+            tsweep.load_manifest(folder), ladder,
+            tsweep.config_fingerprint(original, pairing, base_dir=base),
+            version=tsweep._manifest_version(original, pairing))
+    found.checked.append("whether the sweep in {} can be resumed".format(folder))
+    found.call(resume, code="conflict", table=_SWEEP, key="resume")

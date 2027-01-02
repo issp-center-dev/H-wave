@@ -1,6 +1,9 @@
 """Calling the code of the solvers without its side effects."""
 import contextlib
+import functools
+import importlib
 import logging
+import pkgutil
 import threading
 import warnings
 
@@ -10,11 +13,26 @@ from hwave.check._report import Finding
 _LOGGERS = ("qlms", "hwave", "run")
 
 
+@functools.lru_cache(maxsize=None)
+def _make_loggers():
+    """Import the modules that a check can reach. A filter does not see the
+    records of a child logger, so every logger has to exist before the filters
+    are added."""
+    import hwave.qlmsio
+    import hwave.solver
+    for package in (hwave.qlmsio, hwave.solver):
+        for module in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
+            importlib.import_module(module.name)
+    for name in ("qlms", "qlms.uhfr", "qlms.uhfk", "hwave_sc"):     # made by the code itself
+        logging.getLogger(name)
+
+
 @contextlib.contextmanager
 def _captured():
     """The log records and the Python warnings of this thread, as a list of
     ``(levelno, text)``; they do not reach any handler. The configuration of
     the loggers stays as it is, and so do the records of other threads."""
+    _make_loggers()
     entries = []
     thread = threading.get_ident()
 
@@ -24,9 +42,8 @@ def _captured():
         entries.append((record.levelno, record.getMessage()))
         return False
 
-    known = [name for name in list(logging.root.manager.loggerDict)
-             if name.split(".")[0].split("_")[0] in _LOGGERS]
-    loggers = [logging.getLogger(name) for name in dict.fromkeys(["qlms", "hwave_sc"] + known)]
+    loggers = [logging.getLogger(name) for name in list(logging.root.manager.loggerDict)
+               if name.split(".")[0].split("_")[0] in _LOGGERS]
     for logger in loggers:
         logger.addFilter(keep)
     try:
