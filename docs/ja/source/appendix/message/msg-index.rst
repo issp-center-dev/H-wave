@@ -53,7 +53,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 ------------------
 
 これらは、相互作用のファイルを読む前に出るメッセージである。どのプログラムが出すかは、
-**プログラム** の行に示す。
+**プログラム** の行に示す。\ ``hwave_check`` を使うと、計算をせずに確認できる（\ :ref:`check_input`\ ）。
 
 - ``tomli._parser.TOMLDecodeError:`` *description* ``(at line`` *L*\ ``, column`` *C*\ ``)``
 
@@ -133,7 +133,7 @@ H-wave は、問題を次の 3 つの形のどれかで知らせる。
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` （選んだモードについて）と ``hwave_sc`` は、ファイルを読む前に、すべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。FLEX は、\ ``longitudinal_bond_pairing`` が ``"none"`` でないときに ``[eliashberg]`` も検査する。\ ``hwave_tsweep`` は、FLEX の値と、\ ``hwave_sc`` を実行するときはその値も、すべての温度について最初の計算の前に検査する。この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
+  **原因 :** 値の型が違う（数や真偽値を引用符で囲んだ、整数が必要なところに小数を書いたなど）、そのキーが受け付ける語でない、または範囲の外にある。\ ``hwave`` （選んだモードについて）と ``hwave_sc`` は、ファイルを読む前に、すべての値をキーの一覧と照合し、見つかった問題をまとめて報告する。その計算で使われない値も対象になる。FLEX は、\ ``longitudinal_bond_pairing`` が ``"none"`` でないときに ``[eliashberg]`` も検査する。\ ``hwave_tsweep`` は、\ ``[continuation]`` を検査し、FLEX の値と、\ ``hwave_sc`` を実行するときはその値も、すべての温度について最初の計算の前に検査する。この場合、ファイルは何も書かれない。整数は ``8.0`` と書いてもよい。
 
   以下の節には、同じ値についてソルバーのクラスが出すメッセージも載せてある。それらは、クラスを Python から直接使ったときや、ほかのプログラムが使ったときに出る。
 
@@ -1736,11 +1736,11 @@ hwave_sc（エリアシュベルグ方程式）
 hwave_tsweep（温度の掃引）
 --------------------------
 
-``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。セクションやキーの名前の誤りと、FLEX や ``hwave_sc`` の値の誤りはログ行になり（\ :ref:`troubleshooting_toml`\ ）、終了ステータスは 1 である。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
+``hwave_tsweep`` は、最初の温度の前に入力の全体を検査するので、多くの誤りはすぐにトレースバックで止まる。セクションやキーの名前の誤りと、値の誤りはログ行になり（\ :ref:`troubleshooting_toml`\ ）、終了ステータスは 1 である。掃引の途中である温度が失敗すると、要約のファイルに記録され（\ ``status = error``\ ）、終了ステータスは 1 になる。\ :ref:`sc_tsweep` を参照。
 
-- ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
+- ``[continuation] a sweep needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 
-  ``[continuation] num must be >= 1.``
+  ``[continuation] num must be >= 1, got 0.``
 
   **原因 :** ``[continuation]`` セクションが、温度を定めていない。
 

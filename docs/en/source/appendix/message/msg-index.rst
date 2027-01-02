@@ -55,7 +55,8 @@ The parameter file
 ------------------
 
 These messages come before any interaction file is read. The line **Program**
-names the programs that print them.
+names the programs that print them. ``hwave_check`` shows them without a
+calculation (:ref:`check_input`).
 
 - ``tomli._parser.TOMLDecodeError:`` *description* ``(at line`` *L*\ ``, column`` *C*\ ``)``
 
@@ -135,7 +136,7 @@ names the programs that print them.
 
   ``[``\ *table*\ ``]`` *key* ``must be`` *what is expected*\ ``, got`` *value*\ ``. Remove the quotes.``
 
-  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` (for the chosen mode) and ``hwave_sc`` compare every value with the key list before they read a file, also those that the run would not use, and report all the problems at once. FLEX checks ``[eliashberg]`` as well when ``longitudinal_bond_pairing`` is not ``"none"``. ``hwave_tsweep`` checks the values of FLEX, and of ``hwave_sc`` when it runs it, for every temperature before the first calculation. Nothing is written in this case. An integer may be written as ``8.0``.
+  **Cause :** The value has the wrong type (a number or a boolean in quotation marks, or a fraction where an integer is needed), is not one of the words the key accepts, or is outside its range. ``hwave`` (for the chosen mode) and ``hwave_sc`` compare every value with the key list before they read a file, also those that the run would not use, and report all the problems at once. FLEX checks ``[eliashberg]`` as well when ``longitudinal_bond_pairing`` is not ``"none"``. ``hwave_tsweep`` checks ``[continuation]``, and the values of FLEX and, when it runs it, of ``hwave_sc`` for every temperature before the first calculation. Nothing is written in this case. An integer may be written as ``8.0``.
 
   The messages of a solver class on the same values, which are listed in the following sections, appear when the class is used directly from Python or by another program.
 
@@ -1738,11 +1739,11 @@ The eigenvalue
 hwave_tsweep (temperature sweep)
 --------------------------------
 
-``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key, and a wrong value of the FLEX step or of ``hwave_sc``, give log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
+``hwave_tsweep`` examines the whole input before the first temperature, so most mistakes stop it at once with a traceback; a wrong name of a section or key, and a wrong value, give log lines instead (:ref:`troubleshooting_toml`) and exit status 1. During the sweep a failure of one temperature is recorded in the summary file (``status = error``) and the exit status is 1; see :ref:`sc_tsweep`.
 
-- ``[continuation] needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
+- ``[continuation] a sweep needs either `temperatures` or `T_start`/`T_stop`/`num` (+ optional `spacing`).``
 
-  ``[continuation] num must be >= 1.``
+  ``[continuation] num must be >= 1, got 0.``
 
   **Cause :** The ``[continuation]`` section does not define the temperatures.
 

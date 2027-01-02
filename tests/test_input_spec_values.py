@@ -647,11 +647,12 @@ class TestValues(unittest.TestCase):
         ladder = {"T_start": 0.2, "T_stop": 0.1, "num": 2}
         # accepted: the resulting temperatures
         for key, cases in {
-                "num": ((1, [0.2]), (0, None), (1.5, [0.2]), (2.0, [0.2, 0.1])),
+                "num": ((1, [0.2]), (0, None), (1.5, None), (2.0, [0.2, 0.1])),
                 "spacing": (("linear", [0.2, 0.1]), ("log", [0.2, 0.1]), ("LOG", None),
                             ("no-such-word", None)),
-                "T_start": ((0.3, [0.3, 0.1]),), "T_stop": ((0.05, [0.2, 0.05]),),
-                "temperatures": (([0.5, 0.4, 0.3], [0.5, 0.4, 0.3]),)}.items():
+                "T_start": ((0.3, [0.3, 0.1]), (0, None), (-0.1, None)),
+                "T_stop": ((0.05, [0.2, 0.05]), (0, None)),
+                "temperatures": (([0.5, 0.4, 0.3], [0.5, 0.4, 0.3]), ([0.5, 0], None))}.items():
             spec = input_spec.find("continuation", key).for_program("hwave_tsweep")
             for value, expected in cases:
                 with self.subTest(key=key, value=value):

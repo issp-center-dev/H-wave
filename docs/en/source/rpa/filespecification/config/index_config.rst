@@ -1885,11 +1885,12 @@ keys are read in any case.
      - Description
    * - ``temperatures``
      - List of floats (not set)
-     - The temperatures, visited in the order written. It takes precedence over
+     - The temperatures (each > 0), visited in the order written. It takes precedence over
        ``T_start``, ``T_stop`` and ``num``.
    * - ``T_start``, ``T_stop``, ``num``
      - Float, float, integer (required without ``temperatures``)
-     - First and last temperature and the number of temperatures.
+     - First and last temperature (both > 0) and the number of temperatures
+       (1 or more).
    * - ``spacing``
      - String (``"linear"``)
      - Spacing between ``T_start`` and ``T_stop``: ``"linear"`` or ``"log"``.

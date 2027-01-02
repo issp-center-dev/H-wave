@@ -595,6 +595,9 @@
 
         $ python3 path_to_H-wave/src/qlms.py input.toml
 
+     ``hwave_check input.toml`` を使うと、計算をせずに入力ファイルの誤りを調べられます
+     （\ :doc:`check_input`\ ）。
+
      計算終了後、計算結果が出力ディレクトリに出力されます。
      出力ファイルの詳細については、ファイルフォーマットの章を参照してください。
 
@@ -607,6 +610,7 @@
 .. toctree::
    :hidden:
 
+   check_input
    initial_states
    results_scan
    results_symmetry

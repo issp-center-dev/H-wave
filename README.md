@@ -67,6 +67,9 @@ Optional (plots of results): `pip install "hwave[plot]"` (matplotlib) for
 ## Quick Start
 
 ```bash
+# Check the input files without a calculation
+hwave_check input.toml
+
 # Run UHF / RPA / FLEX calculation (mode selected in input.toml)
 hwave input.toml
 

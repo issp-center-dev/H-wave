@@ -85,6 +85,7 @@ coverage = "^7.0.0"
 
 [tool.poetry.scripts]
 hwave = "hwave.qlms:main"
+hwave_check = "hwave.check.cli:main"
 hwave_dos = "hwave.dos:main"
 hwave_sc = "hwave.sc:main"
 hwave_sigma_split = "hwave.sigma_split:main"

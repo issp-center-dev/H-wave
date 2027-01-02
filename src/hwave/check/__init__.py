@@ -1,4 +1,12 @@
-"""Information about the input files of H-wave.
+"""Checks of the input files of H-wave, and information about them.
+
+:func:`validate` checks an input file, and the files it names, without a
+calculation (GitHub issue #359; the command is ``hwave_check``)::
+
+    from hwave.check import validate
+    report = validate("input.toml")
+    for finding in report.findings:
+        print(finding.level, finding.line, finding.message)
 
 :func:`key_schema` returns the keys a program reads, with type, accepted
 values and default (GitHub issue #376)::
@@ -6,6 +14,7 @@ values and default (GitHub issue #376)::
     from hwave.check import key_schema
     key_schema("FLEX")["mode.param"]["Mix"].default    # 0.2
 """
+import importlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -13,9 +22,20 @@ from typing import Any, Optional
 
 from hwave import input_spec
 
-__all__ = ["KeyInfo", "key_schema"]
+__all__ = ["CheckReport", "Finding", "KeyInfo", "key_schema", "validate"]
+
+#: loaded when they are used: the solvers import this package's key list
+_LAZY = {"CheckReport": "_report", "Finding": "_report", "validate": "_validate"}
 
 _MODES = input_spec.SOLVER_MODES + ("hwave_sc",)
+
+
+def __getattr__(name):
+    if name not in _LAZY:
+        raise AttributeError("module {!r} has no attribute {!r}".format(__name__, name))
+    value = getattr(importlib.import_module("hwave.check." + _LAZY[name]), name)
+    globals()[name] = value
+    return value
 
 
 @dataclass(frozen=True)
