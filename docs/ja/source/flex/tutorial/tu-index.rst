@@ -3603,7 +3603,7 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
    以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
    ソルバーを使ってください。
 
-   スピン軌道モードでは\ ``orbital_site``\ の値は読まれず、不正な値も無視されます。
+   スピン軌道モードでは\ ``orbital_site``\ の値は使われませんが、空でない、0 以上の整数のリストである必要があります。
    キーが指定されていると、計算ごとに WARNING が 1 回出ます: ``orbital_site is
    ignored in spin-orbital mode; all R=0 rows are treated exactly (see migration
    note)``

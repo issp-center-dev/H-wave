@@ -28,6 +28,7 @@ from hwave.solver.eliashberg import band as sc_band
 from hwave.solver.eliashberg import io as sc_io
 from hwave.solver.eliashberg import static as sc_static
 from tests.bit_identity import same_values
+from tests.solver_checks import solver_checks_only
 
 #: the spin-polarized pointer of every spin-dependent-band refusal (#88)
 _SO_POINTER = ("run it with [mode] enable_spin_orbital = true (see the "
@@ -672,6 +673,7 @@ class TestFlexPathsUnchanged(unittest.TestCase):
         self.assertTrue(any("trans_mod is ignored" in m for m in logs.output),
                         logs.output)
 
+    @solver_checks_only()
     def test_dynamic_warns(self):
         from hwave.solver.eliashberg import dynamic as eliashberg_dynamic
         saved_solve = eliashberg_dynamic.solve_dynamic
@@ -1109,7 +1111,7 @@ class TestNonFiniteRefused(unittest.TestCase):
                          eliashberg={"bond_channels": True} if bond else None)
             with _ForbidDownstream(), self.assertRaises(ValueError) as cm:
                 sc.calc_eliashberg(inp)
-        self.assertIn("non-finite", str(cm.exception))
+        self.assertRegex(str(cm.exception), "non-finite|must be finite")
 
     def test_nan_inf_coeff_and_nan_table(self):
         for mode, bond in (("calc", False), ("load", False), ("calc", True)):

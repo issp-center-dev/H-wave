@@ -29,6 +29,7 @@ from hwave.solver.eliashberg import config as sc_config
 from tests import so_bond_entry_fixtures as F
 from tests import so_bond_flex_fixtures as X
 from tests.initial_reference_capture import dump_toml
+from tests.solver_checks import solver_checks_only
 
 NMAT = 8
 
@@ -354,6 +355,7 @@ class TestFlexArchive(unittest.TestCase):
                          ["WARNING:{}:{}".format(dynamic_so.logger.name,
                                                  dynamic_so._SO_BOND_ARCHIVE_UNCONVERGED % path)])
 
+    @solver_checks_only()
     def test_unused_values_are_not_read(self):
         A, basis, _ = _so_operator(self.inp)
         with self.assertLogs(level="INFO") as log:
@@ -438,6 +440,7 @@ class TestEntry(unittest.TestCase):
         self.assertGreater(abs(lam), 1e-3)
         self.assertAlmostEqual(it, lam, delta=1e-6)
 
+    @solver_checks_only()
     def test_max_iter_zero(self):
         # not used by the eigenvalue solver
         with tempfile.TemporaryDirectory() as d:
@@ -462,6 +465,7 @@ class TestEntry(unittest.TestCase):
                                                        bond_memory_cap_gb=1e-6))
             bubble.assert_not_called()
 
+    @solver_checks_only()
     def test_unused_fft_workers_is_not_checked(self):
         with tempfile.TemporaryDirectory() as d:
             inp = _calc_case(d, F.SOC_ALL_TYPES, fft_workers="many")

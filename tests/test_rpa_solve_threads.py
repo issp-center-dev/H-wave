@@ -26,6 +26,7 @@ import numpy as np
 import hwave.solver.rpa as rpa_module
 from hwave.solver import threaded as tl
 from tests.scratch_dirs import scratch_dir
+from tests.solver_checks import solver_checks_only
 
 
 def _stub(nvol):
@@ -567,6 +568,7 @@ class TestFftWorkersValidation(_CapReset):
                                                        "SubShape": [1, 1, 1], "Nmat": 8,
                                                        "fft_workers": -8}})
 
+    @solver_checks_only()
     def test_dynamic_eliashberg_refuses_it_before_reading_anything(self):
         from hwave.solver.eliashberg import dynamic
         with mock.patch("os.cpu_count", return_value=8), \
@@ -603,6 +605,7 @@ class TestFftWorkersValidation(_CapReset):
                                                pairing_types=("singlet",))
                 self.assertEqual(c.fft_workers, expected)
 
+    @solver_checks_only()
     def test_spin_orbital_dynamic_eliashberg_refuses_it_before_reading_anything(self):
         from hwave.solver.eliashberg import dynamic_so
         with mock.patch("os.cpu_count", return_value=8), \

@@ -3,9 +3,9 @@ accept (issue #376): every program is run on a chain of four sites, once per
 key, value and path, with values at and just outside the listed bounds, the
 choices, also in another case, and an unknown one.
 
-``hwave`` checks the values against the list before its solver starts. Here
-that check is left out of the runs, so that the list is compared with the
-solvers, and is called by itself on the same inputs."""
+``hwave`` and ``hwave_sc`` check the values against the list before a solver
+starts. Here that check is left out of the runs, so that the list is compared
+with the solvers, and is called by itself on the same inputs."""
 import contextlib
 import copy
 import io
@@ -15,10 +15,10 @@ import shutil
 import tempfile
 import unittest
 import warnings
-from unittest import mock
 from importlib.util import find_spec
 
 from hwave import input_spec, input_values
+from tests.solver_checks import solver_checks_only
 
 E, P, I = "eliashberg", "mode.param", "file.input.interaction"
 _UHF, _PH = ("UHFr", "UHFk"), ("RPA", "FLEX")
@@ -177,6 +177,8 @@ _NOT_LISTED = {
     (P, "Mix", "FLEX"): (-0.25, 1.25),
     ("mode", "calc_scheme", "RPA"): ("no-such-word",),
     (E, "chi0q_tensor", "hwave_sc"): ("no-such-word", "AUTO", "REDUCED"),
+    # no step and no eigenvalue
+    (E, "max_iter", "hwave_sc"): (0,), (E, "num_eigenvalues", "hwave_sc"): (0,),
 }
 
 #: Listed, but refused by the paths above.
@@ -186,14 +188,13 @@ _LISTED_ONLY = {
     (P, "Nelec", "UHFr"): (0,), (P, "Nelec", "UHFk"): (0,),
     # any_case holds for the other word, "none"
     (E, "spectral_shift", "FLEX"): ("AUTO",), (E, "spectral_shift", "hwave_sc"): ("AUTO",),
+    # any_case holds for the solver by bond, which does not take this word
+    (E, "eigenvalue_method", "hwave_sc"): ("SUBSPACE",),
     # shorter than the interaction or the hopping files of the model
     (P, "Nsite", "UHFr"): (1, 3),
-    # A list has three numbers, but one may do where a number may. The
-    # shortest cell is too short for the bonds of the only solver of hwave_sc
-    # that takes a number.
+    # A list has three numbers, but one may do where a number may.
     (P, "CellShape", "UHFk"): ([1], [4], [4, 1]),
     (P, "SubShape", "UHFk"): ([1], [1, 1]),
-    (P, "CellShape", "hwave_sc"): (1,),
     # the calculation needs an off-site interaction
     (P, "transverse_bond_max_shells", "RPA"): (0,),
     # needs gpu = true
@@ -401,13 +402,12 @@ class _Runs:
         text = io.StringIO()
         try:
             with contextlib.redirect_stdout(text), contextlib.redirect_stderr(text), \
-                    warnings.catch_warnings():
+                    warnings.catch_warnings(), solver_checks_only():
                 warnings.simplefilter("ignore")
                 if program == "hwave_sc":
                     calc_eliashberg(run)
                 else:
-                    with mock.patch.object(input_values, "checked", input_spec.checked):
-                        qlms.run(input_dict=run)
+                    qlms.run(input_dict=run)
         except (Exception, SystemExit) as exc:
             return "{}: {}".format(type(exc).__name__, exc)
         # a failure of the pairing step does not end a FLEX run
@@ -446,15 +446,19 @@ class _Runs:
         return paths, messages
 
     def refused(self, program, table, key, value):
-        """The paths for which the check of ``hwave`` refuses this ``value``,
-        under whatever key."""
+        """The paths for which the check refuses this ``value``, under
+        whatever key."""
         paths = []
         for path in _READ_BY[table, key][program]:
             run = self.with_value(program, path, table, key, value)
-            findings = input_values.check_settings(run, "hwave")[1]
+            findings = input_values.check_settings(run, _command(program))[1]
             if any(f.level == "error" for f in findings):
                 paths.append(path)
         return paths
+
+
+def _command(program):
+    return program if program == "hwave_sc" else "hwave"
 
 
 def _allows(spec, value):
@@ -528,8 +532,7 @@ class TestValues(unittest.TestCase):
             with self.subTest(program=program, path=path):
                 run = self.runs.inputs[program][path]
                 self.assertIsNone(self.runs.error(program, run))
-                if program != "hwave_sc":
-                    self.assertEqual(input_values.check_settings(run, "hwave"), (run, []))
+                self.assertEqual(input_values.check_settings(run, _command(program)), (run, []))
 
     def test_covered_keys(self):
         """Every key but the names of files and tables is tested or named in
@@ -572,8 +575,6 @@ class TestValues(unittest.TestCase):
                             self.assertTrue(paths, messages)
                         else:
                             self.assertFalse(paths)
-                        if program == "hwave_sc" or table == E:    # not checked there
-                            continue
                         refused = self.runs.refused(program, table, key, value)
                         if not listed:
                             self.assertEqual(refused, list(programs[program]))
@@ -604,13 +605,13 @@ class TestValues(unittest.TestCase):
                         self.assertNotIn(programs[program][0], paths)
                     else:
                         self.assertTrue(paths, messages)
-                    if program != "hwave_sc" and table != E:
-                        self.assertEqual(self.runs.refused(program, table, key, value), [])
-                        # the solver takes what the check makes of it
-                        for path in {programs[program][0], *paths}:
-                            tables, _ = input_values.check_settings(
-                                self.runs.with_value(program, path, table, key, value), "hwave")
-                            self.assertIsNone(self.runs.error(program, tables), path)
+                    self.assertEqual(self.runs.refused(program, table, key, value), [])
+                    # the solver takes what the check makes of it
+                    for path in {programs[program][0], *paths}:
+                        tables, _ = input_values.check_settings(
+                            self.runs.with_value(program, path, table, key, value),
+                            _command(program))
+                        self.assertIsNone(self.runs.error(program, tables), path)
 
     def test_booleans(self):
         """True and false for every switch, and what else it accepts."""
@@ -631,8 +632,6 @@ class TestValues(unittest.TestCase):
                     with self.subTest(table=table, key=key, program=program, value=value):
                         self.assertEqual(bool(paths), expected, messages)
                         # a word only where the solver knows it as a word
-                        if program == "hwave_sc" or table == E:
-                            continue
                         if value != "no-such-word":
                             if value == "yes" and (key in _TRUTH_VALUES or
                                                    (key, program) in _TRUTH_VALUES):

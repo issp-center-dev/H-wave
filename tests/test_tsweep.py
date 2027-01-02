@@ -75,10 +75,22 @@ def test_rung_dir_format():
     assert ts.rung_dir("/out", 12, 0.002).endswith("012_T0.002")
 
 
+_INTERACTION = {"Geometry": "geom.dat", "Transfer": "transfer.dat", "CoulombIntra": "u.dat"}
+
+
 def _valid_base():
-    return {"mode": {"param": {"CellShape": [2, 2, 1], "Nmat": 16, "filling": 0.5}},
-            "file": {"input": {}, "output": {}},
-            "eliashberg": {"frequency": "dynamic", "solver_mode": "eigenvalue"}}
+    return {"mode": {"mode": "FLEX", "calc_scheme": "general",
+                     "param": {"CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
+                               "Nmat": 16, "filling": 0.5}},
+            "file": {"input": {"interaction": dict(_INTERACTION)}, "output": {}},
+            "eliashberg": {"frequency": "dynamic", "chi0q_mode": "flex",
+                           "solver_mode": "eigenvalue"}}
+
+
+def _solve_pairing_in_flex(param, key="longitudinal_bond_pairing"):
+    """Ask for the pairing step of FLEX, with the settings it needs."""
+    param.update({key: "singlet", "longitudinal_bond_channels": True,
+                  "flex_hartree_fock": True})
 
 
 def test_preflight_ok():
@@ -103,9 +115,10 @@ def test_documented_example_passes_preflight():
     # docs/{en,ja}/source/rpa/tutorial/sc-index.rst so a copy-paste of the
     # tutorial does not fail hwave_tsweep preflight (issue #61).
     base = {
-        "mode": {"param": {"T": 0.02, "CellShape": [32, 32, 1],
-                           "Nmat": 512, "filling": 0.75}},
-        "file": {"input": {}, "output": {"path_to_output": "output",
+        "mode": {"mode": "FLEX",
+                 "param": {"T": 0.02, "CellShape": [32, 32, 1],
+                           "SubShape": [1, 1, 1], "Nmat": 512, "filling": 0.75}},
+        "file": {"input": {"interaction": dict(_INTERACTION)}, "output": {"path_to_output": "output",
                                          "green": "green"}},
         "eliashberg": {"frequency": "dynamic", "chi0q_mode": "flex",
                        "pairing_type": "singlet",
@@ -131,6 +144,26 @@ def test_preflight_missing_filling_and_ncond():
         ts.preflight(base, {"run_eliashberg": True})
 
 
+def test_preflight_requires_filling_also_when_mu_is_fixed():
+    """FLEX would run with mu alone, and hwave_sc refuse the rung after it."""
+    base = _valid_base()
+    base["mode"]["param"].update(filling=None, mu=0.0)
+    del base["eliashberg"]["frequency"]
+    with pytest.raises(ValueError, match="filling"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_path_to_input_none_is_refused_before_anything_is_written(tmp_path):
+    base = _valid_base()
+    base["file"]["output"]["green"] = "green"
+    base["file"]["input"]["path_to_input"] = None
+    out = tmp_path / "sweep"
+    with pytest.raises(ValueError, match="path_to_input must be"):
+        ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(out)}),
+               dry_run=True)
+    assert not out.exists()
+
+
 def test_preflight_run_eliashberg_without_section():
     base = _valid_base()
     del base["eliashberg"]
@@ -147,8 +180,8 @@ def test_preflight_refuses_an_unknown_frequency():
         ts.preflight(base, {"run_eliashberg": True})
 
 
-def test_preflight_refuses_ncond_for_the_static_solver():
-    """hwave_sc refuses Ncond in the static solver, after the FLEX step."""
+def test_preflight_refuses_ncond_with_hwave_sc():
+    """hwave_sc would refuse Ncond after the FLEX step."""
     base = _valid_base()
     del base["mode"]["param"]["filling"]
     base["mode"]["param"]["Ncond"] = 4
@@ -157,7 +190,50 @@ def test_preflight_refuses_ncond_for_the_static_solver():
         ts.preflight(base, {"run_eliashberg": True})
     ts.preflight(base, {"run_eliashberg": False})
     base["eliashberg"]["frequency"] = "dynamic"
+    with pytest.raises(ValueError, match="does not support Ncond"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_none_in_eliashberg_is_not_given(tmp_path):
+    base = _valid_base()
+    base["eliashberg"].update(output_eigenvalue=None, solver_mode=None)
+    base["file"]["output"]["green"] = "green"
+    rows = ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(tmp_path)}),
+                  dry_run=True)
+    assert [row["status"] for row in rows] == ["dry"]
+
+
+def test_none_in_mode_param_is_not_given():
+    base = _valid_base()
+    base["mode"]["param"]["Ncond"] = None
     ts.preflight(base, {"run_eliashberg": True})
+
+
+@pytest.mark.parametrize("mode", ["RPA", "UHFk"])
+def test_preflight_requires_flex(mode):
+    base = _valid_base()
+    base["mode"]["mode"] = mode
+    for run_eliashberg in (True, False):
+        with pytest.raises(ValueError, match="a temperature sweep runs FLEX"):
+            ts.preflight(base, {"run_eliashberg": run_eliashberg})
+
+
+def test_empty_ladder_is_refused(tmp_path):
+    out = tmp_path / "sweep"
+    with pytest.raises(ValueError, match="temperatures must not be empty"):
+        ts.run(dict(_valid_base(), continuation={"temperatures": [], "output_dir": str(out)}),
+               dry_run=True)
+    assert not out.exists()
+
+
+def test_path_objects_are_names(tmp_path):
+    from pathlib import Path
+    base = _valid_base()
+    base["file"]["output"].update(green=Path("green"), sigma=Path("sigma"))
+    base["file"]["input"]["path_to_input"] = tmp_path
+    rows = ts.run(dict(base, continuation={"temperatures": [0.5, 0.4],
+                                           "output_dir": tmp_path / "sweep"}), dry_run=True)
+    assert [row["status"] for row in rows] == ["dry", "dry"]
 
 
 @pytest.mark.parametrize("key", ["fft_workers", "FFT_Workers"])
@@ -170,9 +246,10 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
         ts.preflight(base, {"run_eliashberg": False})
     base["eliashberg"][key] = -1
     ts.preflight(base, {"run_eliashberg": True})
-    # the static solver does not read the key
+    # the static solver does not read the key, but hwave_sc checks its value
     base["eliashberg"].update({key: 1.5, "frequency": "static"})
-    ts.preflight(base, {"run_eliashberg": True})
+    with pytest.raises(ValueError, match="fft_workers must be an integer"):
+        ts.preflight(base, {"run_eliashberg": True})
 
 
 def _check_green_of_sweep(base, tmp_path, run_eliashberg=True):
@@ -286,7 +363,7 @@ def test_sweep_does_not_pick_up_an_unrequested_green(tmp_path, frequency):
 
 def test_static_load_needs_the_chi0q_output_unless_it_computes_the_bubble(tmp_path):
     base = _valid_base()
-    base["eliashberg"]["frequency"] = "static"
+    base["eliashberg"].update(frequency="static", chi0q_mode="load")
     with pytest.raises(ValueError, match=r"\[file.output\] chi0q"):
         _check_green_of_sweep(base, tmp_path)
     base["file"]["output"]["chi0q"] = "bare.npz"
@@ -310,23 +387,31 @@ def test_dynamic_bond_sweep_uses_the_bond_archive_instead(tmp_path):
     base["mode"]["param"].update(SubShape=[1, 1, 1], flex_hartree_fock=True,
                                   longitudinal_bond_channels=True, longitudinal_bond_output_full=True)
     _check_green_of_sweep(base, tmp_path)
+    # the solver by bond takes its words in any case
+    base["eliashberg"]["solver_mode"] = "Eigenvalue"
+    ts.preflight(base, {"run_eliashberg": True})
+    # integral floats are integers, as in the FLEX step
+    base["mode"]["param"].update(Nmat=16.0, IterationMax=10.0)
+    _check_green_of_sweep(base, tmp_path)
+    ts.run(dict(base, continuation={"temperatures": [0.5], "output_dir": str(tmp_path)}),
+           dry_run=True)
 
 
 @pytest.mark.parametrize("frequency", ["static", "dynamic"])
 def test_preflight_checks_num_eigenvalues(frequency):
     base = _valid_base()
     base["eliashberg"]["frequency"] = frequency
-    for value in ("many", None, 4.5, float("nan"), "4", True):
+    for value in ("many", 4.5, float("nan"), "4", True):
         base["eliashberg"]["Num_Eigenvalues"] = value
-        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
+        with pytest.raises(ValueError, match="num_eigenvalues must be"):
             ts.preflight(base, {"run_eliashberg": True})
         ts.preflight(base, {"run_eliashberg": False})
         # the FLEX step reads the key too when it solves the pairing itself
-        base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
-        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
-            ts.preflight(base, {"run_eliashberg": False})
-        del base["mode"]["param"]["longitudinal_bond_pairing"]
-    for value in (4, 4.0):
+        pairing = copy.deepcopy(base)
+        _solve_pairing_in_flex(pairing["mode"]["param"])
+        with pytest.raises(ValueError, match="num_eigenvalues must be"):
+            ts.preflight(pairing, {"run_eliashberg": False})
+    for value in (4, 4.0, None):       # None: not given
         base["eliashberg"]["Num_Eigenvalues"] = value
         ts.preflight(base, {"run_eliashberg": True})
 
@@ -337,16 +422,16 @@ def test_preflight_checks_solver_mode_of_the_in_process_pairing():
     summary and manifest."""
     base = _valid_base()
     param = base["mode"]["param"]
-    for value in ("bogus", "", None, 1):
+    for value in ("bogus", "", 1):
         base["eliashberg"]["Solver_Mode"] = value
         base["eliashberg"].pop("solver_mode", None)
         ts.preflight(base, {"run_eliashberg": False})      # not read
-        param["longitudinal_bond_pairing"] = "singlet"
+        _solve_pairing_in_flex(param)
         for run_eli in (False, True):
             with pytest.raises(ValueError, match=r"\[eliashberg\] solver_mode"):
                 ts.preflight(base, {"run_eliashberg": run_eli})
         del param["longitudinal_bond_pairing"]
-    param["longitudinal_bond_pairing"] = "singlet"
+    _solve_pairing_in_flex(param)
     for value in ("iteration", "Eigenvalue", "BOTH"):
         base["eliashberg"]["Solver_Mode"] = value
         ts.preflight(base, {"run_eliashberg": False})
@@ -357,7 +442,7 @@ def test_preflight_checks_solver_mode_of_the_in_process_pairing():
 def test_unknown_in_process_solver_mode_leaves_the_checkpoint(monkeypatch, tmp_path):
     _install_fake_solvers(monkeypatch, tmp_path)
     base = _cont_base(tmp_path, [0.01, 0.008], run_eli=False)
-    base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+    _solve_pairing_in_flex(base["mode"]["param"])
     ts.run(base, base_dir=str(tmp_path))
     files = [p for p in sorted((tmp_path / "sweep").rglob("*")) if p.is_file()]
     before = [p.read_bytes() for p in files]
@@ -481,7 +566,7 @@ def test_write_summary_schema(tmp_path):
 
 def _cont_base(tmp_path, temps, run_eli=True):
     base = _valid_base()
-    base["file"]["output"]["chi0q"] = "chi0q"  # used by the static load cases
+    base["file"]["output"]["green"] = "green"
     base["continuation"] = {"temperatures": temps, "output_dir": "sweep",
                             "run_eliashberg": run_eli, "warm_start": True,
                             "seed_gap": True, "summary_file": "lambda_vs_T.dat"}
@@ -643,8 +728,9 @@ def test_main_dry_run(monkeypatch, tmp_path, capsys):
     # instead of relying on it (see plan Task 8 fallback).
     toml_path = tmp_path / "in.toml"
     toml_path.write_text(
-        '[mode.param]\nCellShape=[2,2,1]\nNmat=16\nfilling=0.5\n'
-        '[file.input]\n[file.output]\n'
+        '[mode]\nmode="FLEX"\n'
+        '[mode.param]\nCellShape=[2,2,1]\nSubShape=[1,1,1]\nNmat=16\nfilling=0.5\n'
+        '[file.input.interaction]\nGeometry="geom.dat"\nTransfer="transfer.dat"\n[file.output]\n'
         '[continuation]\ntemperatures=[0.01,0.008]\noutput_dir="sweep"\n'
         'run_eliashberg=false\n')
     monkeypatch.setattr("sys.argv", ["hwave_tsweep", str(toml_path), "--dry-run"])
@@ -657,8 +743,9 @@ def _run_main(monkeypatch, tmp_path, *options, frequency="static", output=""):
     """Exit status of the command ``hwave_tsweep`` over three temperatures."""
     toml_path = tmp_path / "in.toml"
     toml_path.write_text(
-        '[mode.param]\nCellShape=[2,2,1]\nNmat=16\nfilling=0.5\n'
-        '[file.input]\n[file.output]\n%s\n'
+        '[mode]\nmode="FLEX"\n'
+        '[mode.param]\nCellShape=[2,2,1]\nSubShape=[1,1,1]\nNmat=16\nfilling=0.5\n'
+        '[file.input.interaction]\nGeometry="geom.dat"\nTransfer="transfer.dat"\n[file.output]\n%s\n'
         '[eliashberg]\nfrequency="%s"\nchi0q_mode="flex"\n'
         '[continuation]\ntemperatures=[0.01,0.008,0.006]\noutput_dir="sweep"\n'
         % (output, frequency))
@@ -832,7 +919,7 @@ def test_resume_config_mismatch_fails_fast(monkeypatch, tmp_path):
     base = _cont_base(tmp_path, [0.01, 0.008])
     ts.run(base, base_dir=str(tmp_path))
     base2 = copy.deepcopy(base)
-    base2["mode"]["param"]["Nmat"] = 999                     # shape change
+    base2["mode"]["param"]["Nmat"] = 998                     # shape change
     with pytest.raises(ValueError, match="configuration mismatch"):
         ts.run(base2, base_dir=str(tmp_path), resume=True)
 
@@ -951,7 +1038,7 @@ def test_only_dynamic_shift_invert_eigenvalue_sweeps_change_version(
     base["eliashberg"].update(frequency=frequency, solver_mode=mode,
                               eigenvalue_method="shift-invert-gmres")
     if in_process:
-        base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+        _solve_pairing_in_flex(base["mode"]["param"])
     ts.run(base, base_dir=str(tmp_path))
     folder = tmp_path / "sweep"
     manifest = ts.load_manifest(folder)
@@ -1143,6 +1230,7 @@ def test_in_process_pairing_needs_version_five(monkeypatch, tmp_path, run_eli, f
     _install_fake_solvers(monkeypatch, tmp_path)
     base = _cont_base(tmp_path, [0.01, 0.008], run_eli=run_eli)
     base["eliashberg"]["frequency"] = frequency
+    _solve_pairing_in_flex(base["mode"]["param"], key)
     base["mode"]["param"][key] = "both"
     ts.run(base, base_dir=str(tmp_path))
     path = tmp_path / "sweep" / ts.MANIFEST_NAME
@@ -1219,7 +1307,7 @@ class TestFingerprintCaseInsensitivity(unittest.TestCase):
 
     def _base(self, d, key, fname):
         return {
-            "mode": {"mode": "RPA", "param": {"T": 1.0,
+            "mode": {"mode": "FLEX", "param": {"T": 1.0,
                                               "CellShape": [2, 2, 1]}},
             "file": {"input": {"interaction": {"path_to_input": d,
                                                key: fname}}},
@@ -1348,14 +1436,14 @@ class TestRunTimePathResolutionCase(unittest.TestCase):
 
         d = tempfile.mkdtemp()
         cfg = {
-            "mode": {"mode": "RPA", "param": {"T": 1.0, "Nmat": 16,
+            "mode": {"mode": "FLEX", "param": {"T": 1.0, "Nmat": 16,
                                               "CellShape": [2, 2, 1],
                                               "filling": 0.5}},
             "continuation": {"temperatures": [1.0],
                              "run_eliashberg": False,
                              "output_dir": os.path.join(d, "tsweep")},
-            "file": {"input": {"interaction": {
-                        "Path_To_Input": "relative_inputs"}},
+            "file": {"input": {"interaction": dict(
+                        _INTERACTION, Path_To_Input="relative_inputs")},
                      "output": {"path_to_output": "out"}},
         }
         cfg_backup = copy.deepcopy(cfg)

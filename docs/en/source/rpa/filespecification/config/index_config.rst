@@ -358,7 +358,7 @@ they have no effect under the current settings.
   Assigns each orbital of the original cell to a site (atom or molecule).
   Orbitals with the same label are on the same site. **In spin-orbital mode the
   key is ignored** (``mode.enable_spin_orbital = true``): its value is
-  not read (an invalid value is ignored too), one WARNING is logged, and
+  not used (it must still be a non-empty list of non-negative integers), one WARNING is logged, and
   every ``R = 0`` row is treated exactly, exchange crossing included (see
   the :ref:`migration note <so_migration_note>`). The rest of this entry
   describes the non-spin-orbital solvers. Read by ``hwave`` (RPA, FLEX)
@@ -1482,6 +1482,10 @@ The following table lists the general keys. Each of them is described in detail
 in :doc:`the tutorial of the Eliashberg solver <../../tutorial/sc-index>`, in
 the section linked in the table where there is one.
 
+Every value is checked before any file is read, also one that the run would not
+use. ``hwave_sc`` checks the keys that it knows in the other sections in the same
+way; the in-process pairing of FLEX checks only the keys of this section that it uses.
+
 .. list-table::
    :header-rows: 1
    :widths: 24 24 52
@@ -1517,15 +1521,15 @@ the section linked in the table where there is one.
      - ``"eigenvalue"``, ``"iteration"`` (power iteration) or ``"both"``.
    * - ``eigenvalue_method``
      - String (``"arnoldi"``)
-     - ``"arnoldi"``, ``"subspace"``, ``"shift-invert-gmres"``,
+     - ``"arnoldi"``, ``"subspace"`` (static solver only), ``"shift-invert-gmres"``,
        ``"shift-invert-bicgstab"`` or ``"shift-invert-lgmres"``. Spin-orbital
        mode supports ``"arnoldi"`` only.
    * - ``num_eigenvalues``
      - Integer (10)
-     - Number of eigenvalues to compute.
+     - Number of eigenvalues to compute (at least 1).
    * - ``max_iter``
      - Integer (1000)
-     - Maximum number of iterations.
+     - Maximum number of iterations (at least 1).
    * - ``convergence_tol``
      - Float (1e-5)
      - Convergence criterion of the power iteration

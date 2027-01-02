@@ -566,10 +566,13 @@ class TestListingLeadsWithTheReportedLeader(unittest.TestCase):
             np.savez(os.path.join(out, "gap_dynamic.npz"), gap=np.ones((1,)))
             with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
                 fw.write(text)
-        base = {"mode": {"param": {"CellShape": [2, 2, 1], "Nmat": 16,
-                                   "filling": 0.5}},
-                "file": {"input": {}, "output": {}},
-                "eliashberg": {"frequency": "dynamic",
+        base = {"mode": {"mode": "FLEX", "calc_scheme": "general",
+                         "param": {"CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
+                                   "Nmat": 16, "filling": 0.5}},
+                "file": {"input": {"interaction": {"Geometry": "geom.dat",
+                                                   "Transfer": "transfer.dat"}},
+                         "output": {"green": "green"}},
+                "eliashberg": {"frequency": "dynamic", "chi0q_mode": "flex",
                                "solver_mode": "eigenvalue"},
                 "continuation": {"temperatures": [0.01], "output_dir": "sweep",
                                  "run_eliashberg": True, "warm_start": True,

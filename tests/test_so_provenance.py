@@ -1278,8 +1278,7 @@ class TestConsumerChecks(_Dir):
 
     def test_dynamic_requires_filling(self):
         _flex_for_sc(self.inp_soc)
-        with self.assertRaisesRegex(ValueError, r"\[mode\.param\] filling must be specified "
-                                                r"\(the spin-orbital archive checks"):
+        with self.assertRaisesRegex(ValueError, r"\[mode\.param\] filling must be specified"):
             _sc("flex", self.inp_soc, frequency="dynamic", filling=None)
 
     def test_missing_sigma_refused(self):

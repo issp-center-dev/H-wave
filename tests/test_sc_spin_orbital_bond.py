@@ -40,6 +40,7 @@ from tests import so_bond_entry_fixtures as F
 from tests import so_bond_flex_fixtures as _flex_fixtures
 from tests import so_zero_field as Z
 from tests.so_bond_oracles import CELL, closed_row, rel
+from tests.solver_checks import solver_checks_only
 
 #: the modules of the static entry; a function of the package is called from
 #: the namespace of the module that makes the call
@@ -58,6 +59,7 @@ class TestDynamicRefusal(unittest.TestCase):
                                 "eliashberg": eli})
         return str(cm.exception)
 
+    @solver_checks_only()
     def test_dynamic_bond_ir_refused(self):
         dyn = {"Frequency": "dynamic", "Bond_Channels": True, "Chi0q_Mode": "calc"}
         self.assertEqual(self._refusal(dict(dyn, Matsubara_Basis="ir")),
@@ -256,6 +258,7 @@ class TestConfigParsing(unittest.TestCase):
         sc_config._so_bond_entry_warnings(CaseInsensitiveDict(), log)
         self.assertEqual(h.seen, [])
 
+    @solver_checks_only()
     def test_onsite_run_parses_first(self):
         """A public spin-orbital on-site static run: the spin-orbital bond
         options are parsed before the backend is selected, and a stray
@@ -2447,6 +2450,7 @@ def _dat_count(text, key):
     return sum(1 for line in text.splitlines() if line.startswith("# %s = " % key))
 
 
+@solver_checks_only()
 def _exit_status(value):
     """The exit status of the ``hwave_sc`` command whose run returned
     ``value`` (``main`` with the run replaced by that value)."""
@@ -4082,6 +4086,7 @@ class TestRefusalMatrix(unittest.TestCase):
             "longitudinal_bond_channels = true. (With frequency = \"dynamic\", chi0q_mode = "
             "\"flex\" reads the bond susceptibility of that run.)"))
 
+    @solver_checks_only()
     def test_rows(self):
         rows = _refusal_rows()
         self.assertEqual(len(rows), 23)

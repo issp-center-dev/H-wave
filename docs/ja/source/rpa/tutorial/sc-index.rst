@@ -156,7 +156,9 @@ Eliashberg方程式ソルバーの設定です。入力のほかのセクショ�
 変えて二度書いた名前があると、\ ``hwave_sc``\ はエラーで停止します（以前の版では、警告する
 だけか、何も表示せずに無視していました）。FLEX 実行内のペアリング（\ ``[mode.param]
 longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読みます。正しいキーで、選んだ
-モードでは効果がないだけのものは表示しません。主なパラメータ:
+モードでは効果がないだけのものは表示しませんが、その値も正しくなければなりません。値の型の
+誤り、範囲や選択肢の外の値があると、ファイルを読む前に停止し、見つかったものをまとめて表示
+します。主なパラメータ:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi固有値解析。既定 -- この版からの
   ``hwave_sc``\ の既定であり、FLEX 実行内のボンドペアリング
@@ -306,7 +308,7 @@ longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読み
   恒等的に消えるため無効です。三重項には\ ``"p_y"``/``"p_z"``\ を、面内\ :math:`d`\ 波
   には\ :math:`(\pi,0)`\ と\ :math:`(0,\pi)`\ でノードを持つ\ ``"d_yz"``\ ではなく、
   同点で逆符号のアンチノードを持つ\ ``"d_y2z2"``\ を用いてください。
-- ``max_iter``: 自己無撞着反復の最大回数（整数、既定\ ``1000``\ ）。これに達しても収束
+- ``max_iter``: 自己無撞着反復の最大回数（正の整数、既定\ ``1000``\ ）。これに達しても収束
   しないべき乗反復は固有値を報告しません（\ ``NaN``\ と
   ``eigen_converged = false``\ 、\ :ref:`sc_eigen_convergence`\ を参照）。シフト付き
   反復（既定の\ ``spectral_shift = "auto"``\ ）は、主固有値と次の固有値の差が
@@ -332,7 +334,7 @@ longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読み
   場合も実部最大の主固有値は\ ``num_eigenvalues``\ に依存しません。カーネルが
   セクターを保存しない場合は、計算した状態の中から主固有値を選ぶので、値が
   小さすぎるとチャネルの状態が1つも含まれず\ ``NaN``\ になることがあります。
-- ``eigenvalue_method``: ``"arnoldi"``\ （デフォルト）、\ ``"subspace"``\ 、
+- ``eigenvalue_method``: ``"arnoldi"``\ （デフォルト）、\ ``"subspace"``\ （静的ソルバーのみ）、
   ``"shift-invert-gmres"`` / ``"shift-invert-bicgstab"`` /
   ``"shift-invert-lgmres"``\ 。
 - ``spin_free_tol``: 平均場の一体バンドのスピン非依存性判定の絶対許容誤差
@@ -379,7 +381,8 @@ longitudinal_bond_pairing``\ ）も、同じ規則でこのテーブルを読み
   代わりに\ ``spectral_shift``\ を使ってください。
 - ``spectral_shift``\ （Arnoldi 固有値ソルバー\ ``eigenvalue_method = "arnoldi"``\ 、
   およびべき乗反復\ ``solver_mode = "iteration"``\ / ``"both"``\ で使用）: 正の数値、\ ``"auto"``\ 、または
-  ``"none"``\ 。**既定:** べき乗反復（\ ``solver_mode = "iteration"``\ 、および
+  ``"none"``\ 。\ ``solver_mode = "eigenvalue"``\ / ``"both"``\ では、\ ``"none"``\ 以外の値を
+  他の\ ``eigenvalue_method``\ と組み合わせることはできません。**既定:** べき乗反復（\ ``solver_mode = "iteration"``\ 、および
   ``"both"``\ の反復側）では\ ``"auto"``\ 、固有値ソルバーではシフトなし。
   ``"none"``\ は両方でシフトを無効にします（以前の版のシフトなしべき乗反復。
   *絶対値* 最大の固有値を追うため、それが負だと収束できません）。素の ARPACK の
@@ -829,8 +832,8 @@ Arnoldi固有値解析は複数の固有値を検出します。
   規則で得られます。全体の固有値解析の集合が何を含んでいても（チャネルの主固有値を
   含まず、絶対値の大きいチャネルの固有対だけを含むこともあります）同様です。
   セクターの求解は\ ``spectral_shift``\ を考慮する実部最大の Arnoldi 求解です。
-  ``eigenvalue_method = "subspace"``\ や shift-invert 法では、その手法を使うのは全体の
-  表だけです。
+  ``eigenvalue_method = "subspace"``\ や shift-invert 法（\ ``spectral_shift``\ は指定
+  できません）では、その手法を使うのは全体の表だけです。
 
   *記録のされ方。* 主固有値は\ ``eigenvalue.dat``\ の表の 0 行目（\ ``match``\ 1）と、
   機械可読な行\ ``# leading_eigenvalue = <Re> <Im>``\ に書かれ、その出所は
@@ -905,9 +908,8 @@ Arnoldi固有値解析は複数の固有値を検出します。
   示し、\ ``eigenvalue.dat``\ のコメント行にも書かれます。\ ``solver_mode = "iteration"``\ で
   ``NaN``\ と一緒に書かれるギャップは最後の反復ベクトルであり、指定チャネルの
   **収束した固有ベクトルではありません** 。反復が一度も行われなかった場合は初期ギャップです。
-  これは、\ ``max_iter = 0``\ の場合（ボンド分解ソルバーは、スピン軌道
-  相互作用のない静的なものを除き、受け付けません）と、初期ギャップ自体が固有ベクトルの場合です
-  （上記。その対称性のセクターのモードですが、主モードとは限りません）。静的な\ ``"both"``\ の
+  これは、初期ギャップ自体が固有ベクトルの場合です（上記。その対称性の
+  セクターのモードですが、主モードとは限りません）。静的な\ ``"both"``\ の
   計算では、固有値解析が成功すれば、反復の結果によらず、そのギャップを書き出します。
   失敗すれば、反復のギャップ（収束したギャップ、最後の反復ベクトル、または初期ギャップ）を
   書き出します。反復が
@@ -1864,10 +1866,9 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   すべての温度で同じファイルになります。
 - ``run_eliashberg``\ （デフォルト\ ``true``\ ）: 各段で Eliashberg ソルバーも実行します。
   これにはベース TOML に\ ``[eliashberg]``\ セクションが必要で、無い場合は pre-flight
-  が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、整数でない
-  ``num_eigenvalues``\ 、
-  動的ソルバーの誤った\ ``fft_workers``\ 、静的ソルバーでの\ ``Ncond``\ （\ ``filling``\ が
-  必要です）も、最初の FLEX の計算の前に拒否します。\ ``false``\ にすると
+  が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、最初の
+  FLEX の計算の前に、FLEX と\ ``hwave_sc``\ の値をすべての温度について検査します。
+  ``hwave_sc``\ には\ ``filling``\ が必要なので、\ ``Ncond``\ は拒否します。\ ``false``\ にすると
   ``sigma_init``\ のみを連鎖させる FLEX 専用の掃引になります。
 - ``warm_start``\ （デフォルト\ ``true``\ ）: 各段の最終的な自己エネルギー（収束の
   有無を問わない）を次の段の\ ``sigma_init``\ として連鎖させます。
@@ -3053,7 +3054,7 @@ pairing vertex と、reduced スキームが保存していない横成分感受
    以前の結果を再現するには、該当する行や虚部を取り除くか、非スピン軌道の
    ソルバーを使ってください。
 
-   スピン軌道モードでは\ ``orbital_site``\ の値は読まれず、不正な値も無視されます。
+   スピン軌道モードでは\ ``orbital_site``\ の値は使われませんが、空でない、0 以上の整数のリストである必要があります。
    キーが指定されていると、計算ごとに WARNING が 1 回出ます: ``orbital_site is
    ignored in spin-orbital mode; all R=0 rows are treated exactly (see migration
    note)``
@@ -4682,8 +4683,9 @@ Green 関数の行は裸のバンドの経路と同じです。
      [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true and frequency = "static" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With frequency = "dynamic", chi0q_mode = "flex" reads the bond susceptibility of that run.)
 
   すべてのスピン軌道の計算の値の検査が先に適用されます。\ ``"calc"``\ 、\ ``"load"``\ 、
-  ``"flex"``\ 以外の値（値は大文字小文字を区別するので\ ``"FLEX"``\ も含む）は、その
-  検査のメッセージで拒否されます。その他の\ ``chi0q_mode``\ や\ ``chi0q_tensor``\ は
+  ``"flex"``\ 以外の値（値は大文字小文字を区別するので\ ``"FLEX"``\ も含む）は、
+  ファイルを読む前に拒否されます。\ ``"auto"``\ 、\ ``"general"``\ 、\ ``"reduced"``\ 以外の
+  ``chi0q_tensor``\ も同じです。その他の正しい\ ``chi0q_mode``\ や\ ``chi0q_tensor``\ は
   受け付けますが使われず、WARNING を 1 回出します（\ ``unset``\ は指定のないキー）::
 
      [eliashberg] bond_channels=true in spin-orbital mode builds its own bond-resolved bubble directly from the Green function, so chi0q_mode = '<value>' and chi0q_tensor = '<value>' are not used: no chi0q file is read or computed on this path.

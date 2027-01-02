@@ -1,5 +1,5 @@
 """``hwave.input_values.check_settings``: the values of an input of ``hwave``
-(GitHub issue #376). ``tests/test_input_spec_values.py`` compares the bounds
+and ``hwave_sc`` (GitHub issue #376). ``tests/test_input_spec_values.py`` compares the bounds
 and the words of every key with the solvers."""
 import copy
 import glob
@@ -63,19 +63,21 @@ class TestValues(unittest.TestCase):
             self.assertEqual(given, before)
 
     def test_every_input_of_the_repository_passes(self):
-        """The [eliashberg] table is not checked."""
-        count = 0
+        count = {"hwave": 0, "hwave_sc": 0}
         for directory in ("docs", "samples", "sample", "tests", "examples"):
             for path in glob.glob(os.path.join(ROOT, directory, "**", "*.toml"), recursive=True):
                 with open(path, "rb") as f:
                     tables = tomli.load(f)
-                if "mode" not in tables.get("mode", {}):
-                    continue
-                count += 1
-                with self.subTest(path=path):
-                    findings = check_settings(tables, "hwave")[1]
-                    self.assertEqual([f for f in findings if f.level == "error"], [])
-        self.assertGreater(count, 30)
+                for program, wanted in (("hwave", "mode" in tables.get("mode", {})),
+                                        ("hwave_sc", "eliashberg" in tables)):
+                    if not wanted:
+                        continue
+                    count[program] += 1
+                    with self.subTest(path=path, program=program):
+                        findings = check_settings(tables, program)[1]
+                        self.assertEqual([f for f in findings if f.level == "error"], [])
+        self.assertGreater(count["hwave"], 30)
+        self.assertGreater(count["hwave_sc"], 3)
 
     def test_wrong_types(self):
         wrong = "wrong-type"
@@ -292,7 +294,7 @@ class TestValues(unittest.TestCase):
             self.assertEqual(len(findings), 1)
 
     def test_other_programs(self):
-        self.assertRaises(ValueError, check_settings, {}, "hwave_sc")
+        self.assertRaises(ValueError, check_settings, {}, "hwave_dos")
 
 
 class TestRules(unittest.TestCase):
@@ -420,6 +422,247 @@ class TestRules(unittest.TestCase):
             with self.subTest(solver=solver, output=output):
                 self.assertEqual(_found(solver, param, output=output),
                                  [("same-output", key)] if key else [])
+
+
+def _pairing(eliashberg=None, param=None, mode=None, **tables):
+    """A complete input of ``hwave_sc``; None leaves a key of ``param`` out."""
+    given = _input("FLEX", dict({"SubShape": [1, 1, 1], "Nmat": 64}, **(param or {})),
+                   mode, **dict({"output": {"path_to_output": "output"}}, **tables))
+    del given["mode"]["mode"]
+    given["eliashberg"] = dict({"pairing_type": "singlet", "chi0q_mode": "calc"},
+                               **(eliashberg or {}))
+    return given
+
+
+class TestPairing(unittest.TestCase):
+    """The values of ``hwave_sc``."""
+
+    SO = {"enable_spin_orbital": True}
+
+    def found(self, *args, level="error", direct=False, **kwargs):
+        findings = check_settings(_pairing(*args, **kwargs), "hwave_sc", dynamic=direct)[1]
+        return [(f.code, f.key) for f in findings if f.level == level]
+
+    def check(self, cases):
+        for eliashberg, expected in cases:
+            with self.subTest(eliashberg=eliashberg):
+                self.assertEqual(self.found(eliashberg), expected)
+
+    def test_complete_input_passes_unchanged(self):
+        for eliashberg in ({}, {"frequency": "dynamic", "chi0q_mode": "flex"},
+                           {"frequency": "dynamic", "chi0q_mode": "flex", "spectral_shift": 0.5, "fft_workers": -1}):
+            given = _pairing(eliashberg)
+            before = copy.deepcopy(given)
+            self.assertEqual(check_settings(given, "hwave_sc"), (before, []))
+            self.assertEqual(given, before)
+
+    def test_values(self):
+        self.check([
+            ({"max_iter": "50"}, [("wrong-type", "max_iter")]),
+            ({"max_iter": 0}, [("out-of-range", "max_iter")]),
+            ({"num_eigenvalues": 0}, [("out-of-range", "num_eigenvalues")]),
+            ({"num_eigenvalues": None}, []),
+            ({"alpha": "0.5"}, [("wrong-type", "alpha")]),
+            ({"chi0q_mode": "rpa"}, [("unknown-value", "chi0q_mode")]),
+            ({"matsubara_basis": "dlr"}, [("unknown-value", "matsubara_basis")]),
+            # also a value that the run does not use
+            ({"fft_workers": 1.5}, [("wrong-type", "fft_workers")]),
+            ({"max_iter": "50", "alpha": "0.5"},
+             [("wrong-type", "alpha"), ("wrong-type", "max_iter")])])
+        self.assertEqual(self.found(param={"T": "0.5"}), [("wrong-type", "T")])
+
+    def test_static_bond_solver_reads_no_flex_susceptibility(self):
+        self.check([({"bond_channels": True, "chi0q_mode": "flex"}, [("conflict", None)]),
+                    ({"bond_channels": True, "chi0q_mode": "calc"}, []),
+                    ({"bond_channels": False, "chi0q_mode": "flex"}, [])])
+
+    def test_direct_solver_by_bond_reads_words_in_any_case(self):
+        given = {"chi0q_mode": "flex", "pairing_type": "Triplet"}
+        self.assertEqual(self.found(given, direct="bond"), [])
+        self.assertEqual(self.found(given, direct=True), [("unknown-value", "pairing_type")])
+
+    def test_none_is_not_given(self):
+        given = _pairing({"max_iter": None})
+        tables, findings = check_settings(given, "hwave_sc")
+        self.assertEqual(findings, [])
+        self.assertNotIn("max_iter", tables["eliashberg"])
+        self.assertIn("max_iter", given["eliashberg"])
+
+    def test_spectral_shift(self):
+        unused = [("conflict", "spectral_shift")]
+        self.check([
+            ({"spectral_shift": "auto"}, []),
+            ({"spectral_shift": "Auto"}, [("unknown-value", "spectral_shift")]),
+            ({"spectral_shift": "none", "eigenvalue_method": "subspace"}, []),
+            ({"spectral_shift": 1.0, "eigenvalue_method": "subspace"}, unused),
+            ({"spectral_shift": 1.0, "eigenvalue_method": "shift-invert-gmres",
+              "solver_mode": "both"}, unused),
+            ({"spectral_shift": 1.0, "eigenvalue_method": "shift-invert-gmres",
+              "solver_mode": "iteration"}, [])])
+
+    def test_exact_words(self):
+        """Only the bond route of the dynamic solver ignores the case."""
+        for key, value in (("solver_mode", "Eigenvalue"), ("pairing_type", "Singlet"),
+                           ("eigenvalue_method", "Arnoldi")):
+            self.check([({key: value}, [("unknown-value", key)]),
+                        ({key: value, "frequency": "dynamic"}, [("unknown-value", key)])])
+            self.assertEqual(self.found({
+                key: value, "frequency": "dynamic", "chi0q_mode": "flex",
+                "bond_channels": True}), [])
+
+    def test_subspace_is_static(self):
+        self.check([({"eigenvalue_method": "subspace"}, []),
+                    ({"eigenvalue_method": "subspace", "frequency": "dynamic"},
+                     [("conflict", "eigenvalue_method")])])
+
+    def test_mode_param(self):
+        self.assertEqual(self.found(param={"filling": None}), [("missing-key", "filling")])
+        # one report for one key
+        for key, other in (("filling", "Filling"), ("T", "t")):
+            given = _pairing()
+            given["mode"]["param"].update({key: None, other: 0.5})
+            with self.subTest(key=key):
+                self.assertEqual([(f.code, f.key) for f in check_settings(given, "hwave_sc")[1]],
+                                 [("duplicate-key", key)])
+        (finding,) = check_settings(_pairing(param={"filling": None, "Ncond": 4}),
+                                    "hwave_sc")[1]
+        self.assertIn("Ncond not yet supported", finding.message)
+        for param, expected in (
+                ({"SubShape": None}, [("conflict", "SubShape")]),
+                ({"SubShape": [2, 2, 1]}, [("conflict", "SubShape")]),
+                ({"CellShape": 4}, [("wrong-type", "CellShape")]),
+                ({"T": 1e-320}, [("out-of-range", "T")]),
+                ({"CellShape": [2, 2, 1, 1], "SubShape": [1, 1, 1, 1]},
+                 [("out-of-range", "CellShape"), ("out-of-range", "SubShape")]),
+                ({"Nmat": 63}, [("out-of-range", "Nmat")])):
+            with self.subTest(param=param):
+                self.assertEqual(self.found(param=param), expected)
+
+    def test_a_dynamic_solver_called_itself(self):
+        """It needs neither ``frequency`` nor, without spin-orbital coupling, ``filling``."""
+        for param, expected in (({"filling": None}, []),
+                                ({"Nmat": 63}, [("out-of-range", "Nmat")])):
+            with self.subTest(param=param):
+                self.assertEqual(self.found(param=param, direct=True), expected)
+        self.assertEqual(self.found(param={"filling": None}, mode=self.SO, direct=True),
+                         [("missing-key", "filling")])
+        # the spin-orbital one needs no enable_spin_orbital
+        flex = {"pairing_type": None, "chi0q_mode": "flex"}
+        self.assertEqual(self.found(flex, {"filling": None}, direct="spin-orbital"),
+                         [("missing-key", "filling")])
+        self.assertEqual(self.found(flex, {"CellShape": 4}, direct="spin-orbital"), [])
+        from hwave.solver.eliashberg.dynamic_so import solve_dynamic_so
+        with self.assertRaisesRegex(input_spec.InputError, "filling must be specified"):
+            solve_dynamic_so(_pairing(flex, {"filling": None}))
+        # and the one by bond refuses what it would ignore
+        for key, value in (("zero_chi_s", True), ("zero_chi_c", "true"), ("bond_green", "g"),
+                           ("bond_max_shells", 1)):
+            with self.subTest(key=key):
+                self.assertEqual(self.found({"chi0q_mode": "flex", key: value}, direct="bond"),
+                                 [("conflict", None)])
+        self.assertEqual(self.found({"chi0q_mode": "flex", "zero_chi_s": False}, direct="bond"),
+                         [])
+
+    def test_the_dynamic_solver_by_bond_refuses_spin_orbital_mode(self):
+        (finding,) = check_settings(_pairing({"chi0q_mode": "flex"}, mode=self.SO),
+                                    "hwave_sc", dynamic="bond")[1]
+        self.assertIn("enable_spin_orbital = true is not supported", finding.message)
+
+    def test_path_to_input_none_is_refused(self):
+        for solver in ("hwave", "hwave_sc"):
+            for table in ("input", "interaction"):
+                given = _pairing() if solver == "hwave_sc" else _input("RPA")
+                files = given["file"]["input"]
+                (files if table == "input" else files["interaction"])["path_to_input"] = None
+                with self.subTest(solver=solver, table=table):
+                    self.assertEqual([(f.code, f.key) for f in check_settings(given, solver)[1]],
+                                     [("wrong-type", "path_to_input")])
+
+    def test_rules_of_the_solvers(self):
+        """Each solver check adds one finding, without its log."""
+        for eliashberg, mode, text in (
+                ({"frequency": "dynamic", "chi0q_mode": "load"}, None, "chi0q_mode"),
+                ({"pairing_type": "singlet"}, self.SO, "pairing_type")):
+            with self.subTest(eliashberg=eliashberg):
+                with self.assertRaises(AssertionError), self.assertLogs(level="INFO"):
+                    findings = check_settings(_pairing(eliashberg, mode=mode), "hwave_sc")[1]
+                self.assertEqual([f.code for f in findings], ["conflict"])
+                self.assertIn(text, findings[0].message)
+
+    def test_gpu_required_without_gpu(self):
+        self.assertEqual(self.found({"gpu_required": True}, level="warning"),
+                         [("no-effect", "gpu_required")])
+        self.assertEqual(self.found({"gpu_required": True, "gpu": True}, level="warning"), [])
+
+    def test_two_outputs_in_one_file(self):
+        names = {"output_gap": "a.dat", "output_eigenvalue": "./a.dat"}
+        self.assertEqual([code for code, _ in self.found(names)], ["same-output"])
+        self.assertEqual(self.found({"output_gap": "a.dat"}), [])
+
+    def test_empty_output_name(self):
+        for key in ("output_gap", "output_eigenvalue"):
+            with self.subTest(key=key):
+                self.assertEqual(self.found({key: ""}), [("unknown-value", key)])
+
+    def test_entries_refuse_before_reading(self):
+        from hwave.solver.eliashberg.static import calc_eliashberg
+        given = _pairing({"max_iter": "50", "alpha": "x"})
+        before = copy.deepcopy(given)
+        with self.assertRaises(input_spec.InputError) as caught:
+            calc_eliashberg(given)
+        self.assertEqual({f.key for f in caught.exception.findings}, {"max_iter", "alpha"})
+        self.assertEqual(given, before)
+
+
+class TestPairingInFlex(unittest.TestCase):
+    """``[eliashberg]`` of a FLEX run with ``longitudinal_bond_pairing``."""
+
+    PARAM = {"SubShape": [1, 1, 1], "flex_hartree_fock": True,
+             "longitudinal_bond_channels": True, "longitudinal_bond_pairing": "singlet"}
+
+    def found(self, eliashberg, **param):
+        given = _input("FLEX", dict(self.PARAM, **param), {"calc_scheme": "general"})
+        given["eliashberg"] = eliashberg
+        return [(f.code, f.key) for f in check_settings(given, "hwave")[1] if f.level == "error"]
+
+    def test_values(self):
+        for eliashberg, expected in (
+                ({}, []),
+                ({"solver_mode": "both", "max_iter": 10}, []),
+                ({"max_iter": "10"}, [("wrong-type", "max_iter")]),
+                ({"init_gap": "nowave"}, [("unknown-value", "init_gap")]),
+                ({"spectral_shift": "large"}, [("unknown-value", "spectral_shift")]),
+                ({"sigma_shift": "x"}, [("wrong-type", "sigma_shift")]),
+                ({"pairing_type": "singlet"}, [("conflict", "pairing_type")])):
+            with self.subTest(eliashberg=eliashberg):
+                self.assertEqual(self.found(eliashberg), expected)
+                # a run without the pairing step does not read the table
+                self.assertEqual(self.found(eliashberg, longitudinal_bond_pairing="none"), [])
+                if expected:
+                    with self.assertRaises(input_spec.InputError) as caught:
+                        input_values.checked_pairing(eliashberg)
+                    self.assertEqual([(f.code, f.key) for f in caught.exception.findings],
+                                     expected)
+                else:
+                    self.assertEqual(input_values.checked_pairing(eliashberg), eliashberg)
+        self.assertEqual(input_values.checked_pairing(None), {})
+        # one report for one key
+        self.assertEqual(self.found({"pairing_type": "singlet", "Pairing_Type": "singlet"}),
+                         [("duplicate-key", "pairing_type")])
+
+
+class TestSweep(unittest.TestCase):
+
+    def test_every_problem_once(self):
+        """Both steps read T and Nmat; each key is reported once."""
+        from hwave import tsweep
+        given = _pairing({"frequency": "dynamic", "chi0q_mode": "flex", "max_iter": "50"},
+                         {"Nmat": 63, "Mix": 2})
+        given["mode"]["mode"] = "FLEX"
+        with self.assertRaises(input_spec.InputError) as caught:
+            tsweep.run(dict(given, continuation={"temperatures": [0.5, 0.4]}))
+        self.assertEqual(sorted(f.key for f in caught.exception.findings),
+                         ["Mix", "Nmat", "max_iter"])
 
 
 class TestRun(unittest.TestCase):

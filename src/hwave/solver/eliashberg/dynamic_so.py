@@ -66,7 +66,7 @@ import numpy as np
 from requests.structures import CaseInsensitiveDict
 from scipy.sparse.linalg import LinearOperator
 
-from hwave import input_spec
+from hwave import input_values
 from hwave.solver import backend
 from hwave.solver.eliashberg.dynamic import (
     _fix_gauge, _ir_axes_for_run, _ir_compress, _ir_keep_static_requested,
@@ -511,6 +511,8 @@ def _grid(mode_param):
             "omitting SubShape defaults it to CellShape -- the whole "
             "cell as one supercell -- per the package convention, so it "
             "must be set explicitly here.)")
+    # the nested RPA needs shapes of the same length
+    mode_param["CellShape"], mode_param["SubShape"] = list(cs), ss
     return tuple(int(x) for x in cs)
 
 
@@ -1161,7 +1163,7 @@ def solve_dynamic_so(input_dict):
     from hwave.solver.eliashberg.input_keys import read_max_iter, read_num_eigenvalues
     from hwave.solver import so_pairing, spin_orbital
 
-    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+    input_dict = input_values.checked(input_dict, "hwave_sc", None, dynamic="spin-orbital")
     t_start = time.time()
     # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
     # called directly, without a frequency key): check the configuration as a

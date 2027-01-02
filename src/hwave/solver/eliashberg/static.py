@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 import hwave
-from hwave import input_spec
+from hwave import input_spec, input_values
 from hwave.solver import backend
 from hwave.solver import bond_channels
 from hwave.solver.pair_space import restrict
@@ -336,6 +336,8 @@ def _read_mode_params(input_dict, spin_orbital_mode):
             "cell as one supercell -- per the package convention, so it "
             "must be set explicitly here.)")
     sub_shape = _ss
+    # the nested RPA needs shapes of the same length
+    mode_param["SubShape"] = list(_ss)
     run.nmat = mode_param.get("Nmat", _DEFAULT_NMAT)
 
     # Filling
@@ -460,7 +462,7 @@ def _read_model(run):
             run.norb, True, source="the Geometry file ({})".format(
                 run.input_dict["file"]["input"]["interaction"].get("Geometry", "")))
         # every R = 0 row is treated exactly; [mode.param] orbital_site is
-        # never parsed (one WARNING when given, from the entry context)
+        # not used (one WARNING when given, from the entry context)
         so_pairing.check_so_supported(run.input_dict, run.interactions, norb_phys=run.norb_phys)
         # the entry context: the interaction compiled once for the whole
         # run (the nested RPA runs reuse it)
@@ -1768,7 +1770,7 @@ def calc_eliashberg(input_dict):
     # spin-orbital gap equation; every combination it does not support is
     # refused here, before any file is read (check_so_config), and after the
     # interaction files are read (check_so_supported, _read_model).
-    input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+    input_dict = input_values.checked(input_dict, "hwave_sc", logger.name)
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
     read_max_iter(input_dict.get("eliashberg"))
     read_num_eigenvalues(input_dict.get("eliashberg"))
@@ -1852,7 +1854,8 @@ def main():
         input_dict = tomli.load(f)
 
     with input_spec.exit_on_input_error(logger.name):
-        input_dict = input_spec.checked(input_dict, "hwave_sc", logger.name)
+        # calc_eliashberg logs the warnings
+        input_dict = input_values.checked(input_dict, "hwave_sc", None)
         lam = calc_eliashberg(input_dict)
     if lam is None:
         logger.error("The calculation returned no eigenvalue: nothing was solved.")

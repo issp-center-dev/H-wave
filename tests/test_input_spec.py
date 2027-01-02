@@ -554,8 +554,10 @@ class TestChoices(unittest.TestCase):
             self._equal("mode.param", key, "FLEX", accepted)
         for program in ("FLEX", "hwave_sc"):
             self._equal("eliashberg", "solver_mode", program, bond_io._SOLVER_MODES)
-            self._equal("eliashberg", "eigenvalue_method", program,
-                        bond_io._EIGENVALUE_METHODS)
+        self._equal("eliashberg", "eigenvalue_method", "FLEX", bond_io._EIGENVALUE_METHODS)
+        # the static solvers have one more
+        self._equal("eliashberg", "eigenvalue_method", "hwave_sc",
+                    bond_io._EIGENVALUE_METHODS + ("subspace",))
         self._equal("eliashberg", "so_bond_layout", "hwave_sc", so_bond.LAYOUT_KEY_VALUES)
 
     def test_literals_of_the_parsers(self):

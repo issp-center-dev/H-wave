@@ -176,11 +176,17 @@ class TestMaxIter(unittest.TestCase):
                         self.assertRaisesRegex(
                             ValueError, r"\[eliashberg\] max_iter must be an integer, got '50'"):
                     call(inp)
-        for run, extra in ((True, {}), (False, {"longitudinal_bond_pairing": "singlet"})):
+        for run, extra in ((True, {}), (False, {"longitudinal_bond_pairing": "singlet",
+                                          "longitudinal_bond_channels": True,
+                                          "flex_hartree_fock": True})):
             with self.subTest(run_eliashberg=run), self.assertRaisesRegex(
                     ValueError, "max_iter must be an integer, got '50'"):
-                tsweep.preflight({"mode": {"param": dict(param, **extra)}, "eliashberg": {
-                    "solver_mode": "both", "max_iter": "50"}}, {"run_eliashberg": run})
+                tsweep.preflight({
+                    "mode": {"mode": "FLEX", "calc_scheme": "general",
+                             "param": dict(param, **extra)},
+                    "file": {"input": files, "output": {}},
+                    "eliashberg": {"solver_mode": "both", "max_iter": "50",
+                                   "chi0q_mode": "calc"}}, {"run_eliashberg": run})
 
     def test_num_eigenvalues(self):
         """``num_eigenvalues`` follows the same rule."""
@@ -210,7 +216,7 @@ class TestMaxIter(unittest.TestCase):
                                       frequency=frequency), _quiet(), \
                             self.assertRaisesRegex(
                                 ValueError,
-                                r"\[eliashberg\] num_eigenvalues must be an integer, got"):
+                                r"\[eliashberg\] num_eigenvalues must be (an integer|finite), got"):
                         call(inp)
 
     def test_in_process_pairing(self):

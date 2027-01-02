@@ -80,7 +80,7 @@ class TestSolverMode(unittest.TestCase):
             for call, frequency in ((sc.calc_eliashberg, "static"),
                                     (sc.calc_eliashberg, "dynamic"),
                                     (dynamic.solve_dynamic, "dynamic")):
-                for value in _BAD:
+                for value in (v for v in _BAD if v is not None):    # None: not given
                     with self.subTest(so=so, entry=call.__name__, frequency=frequency,
                                       value=value), _quiet(), \
                             self.assertRaisesRegex(ValueError, _MESSAGE):
@@ -89,7 +89,7 @@ class TestSolverMode(unittest.TestCase):
     def test_bond_entries_refuse_before_reading(self):
         # the dynamic bond path accepts the three names in any case
         for frequency in ("static", "dynamic"):
-            for value in ("bogus", "", 1, None):
+            for value in ("bogus", "", 1):
                 with self.subTest(frequency=frequency, value=value), _quiet(), \
                         self.assertRaisesRegex(ValueError, _MESSAGE):
                     sc.calc_eliashberg(_config(value, frequency, bond_channels=True))
@@ -150,8 +150,11 @@ class TestCommand(unittest.TestCase):
                 mock.patch.object(sc_static, "_read_model") as model, \
                 mock.patch.object(sc_static, "_write_results") as write, \
                 mock.patch("sys.argv", ["hwave_sc", "-q", self._toml("bogus")]), \
-                self.assertRaisesRegex(ValueError, _MESSAGE):
+                self.assertLogs(sc_static.logger, "ERROR") as log, \
+                self.assertRaises(SystemExit) as cm:
             sc.main()
+        self.assertEqual(cm.exception.code, 1)
+        self.assertRegex(log.output[0], _MESSAGE)
         for stage in (read, model, write):
             stage.assert_not_called()
 

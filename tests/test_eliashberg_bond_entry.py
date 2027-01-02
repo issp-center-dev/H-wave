@@ -756,10 +756,10 @@ class TestPostProcessingGuards(unittest.TestCase):
         self._refused("zero_chi", zero_chi_c=True)
         import hwave.sc as sc
         inp = _sc_input(self.tmp, self.tmp, 0.5, 9, (4, 4, 1))
-        with self.assertRaisesRegex(ValueError, "even Nmat"):
+        with self.assertRaisesRegex(ValueError, "Nmat must be even"):
             sc.calc_eliashberg(inp)
         inp = _sc_input(self.tmp, self.tmp, 0.5, 8, (4, 4, 1))
-        inp["eliashberg"]["chi0q_mode"] = "rpa"
+        inp["eliashberg"]["chi0q_mode"] = "load"
         with self.assertRaisesRegex(ValueError, "chi0q_mode='flex'"):
             sc.calc_eliashberg(inp)
         # the archive is missing in tmp: the message names the FLEX prerequisite
